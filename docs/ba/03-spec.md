@@ -32,7 +32,9 @@ CREATE TABLE users (
   strike_count   INT NOT NULL DEFAULT 0,
   locked_until   TIMESTAMPTZ,                 -- NULL = không bị khóa
   is_active      BOOLEAN NOT NULL DEFAULT true,
-  -- OTP (gộp trực tiếp, không cần bảng riêng)
+  password_hash  VARCHAR(255),                -- BCrypt hash
+  email_verified BOOLEAN NOT NULL DEFAULT false,
+  -- OTP (gộp trực tiếp, dùng khi SV đăng ký tài khoản)
   otp_hash       VARCHAR(128),                -- bcrypt/SHA-256, NULL khi chưa gửi
   otp_expires_at TIMESTAMPTZ,                 -- NOW() + 5 min
   otp_attempts   INT NOT NULL DEFAULT 0,      -- max 5, reset khi gửi OTP mới
@@ -172,39 +174,45 @@ INSERT INTO system_configs (key, value) VALUES
 
 ---
 
-### US-01: Đăng nhập & Xác thực OTP | `P0` | `STUDENT` / `COORDINATOR` / `ADMIN`
+### US-01: Đăng ký OTP (SV) & Đăng nhập Mật khẩu | `P0` | `STUDENT` / `COORDINATOR` / `ADMIN`
 
 **Preconditions:** Chưa đăng nhập.
 
-**Inputs — `POST /api/auth/request-otp`:**
+**Inputs — `POST /api/auth/register/request-otp` (Đăng ký SV):**
 | Field | Type | Required | Validation | On Invalid |
 |---|---|---|---|---|
-| `student_id` | `string` | Có (SV) | Regex `^SE\d{6}$` | `400`: *"MSSV không đúng định dạng (vd: SE180001)"* |
-| `email` | `string` | Có (SV mới / ĐPV / Admin) | Email hợp lệ, max 255 ký tự | `400`: *"Email không hợp lệ"* |
-| `full_name` | `string` | Có (SV mới) | 2–100 ký tự | `400`: *"Họ tên phải từ 2 đến 100 ký tự"* |
+| `studentId` | `string` | Có | Regex `^[A-Z]{2}\d{6}$` | `400`: *"MSSV phải gồm 2 chữ + 6 số (vd: CE180001)"* |
+| `email` | `string` | Có | Email hợp lệ, max 255 ký tự | `400`: *"Email không hợp lệ"* |
+| `fullName` | `string` | Có | 2–100 ký tự | `400`: *"Họ tên phải từ 2 đến 100 ký tự"* |
+| `password` | `string` | Có | Min 6 ký tự | `400`: *"Mật khẩu phải từ 6 ký tự trở lên"* |
 
-**Processing:**
-1. Nếu `student_id` đã tồn tại trong DB → gửi OTP về email đã gắn, **bỏ qua** `email` nhập tay → trả `200` với `email` đã mask (`s***@fpt.edu.vn`).
-2. Nếu `student_id` mới → tạo user `STUDENT` với `email` + `full_name` → gửi OTP → trả `201`.
-3. Nếu gửi OTP lần cuối cách đây < 60 giây → `429`: *"Vui lòng chờ 60 giây trước khi gửi lại"*.
-4. OTP = 6 số, hạn 5 phút, tối đa 5 lần nhập sai. Gửi qua SMTP; nếu SMTP lỗi, log OTP ra `console` + bảng `notifications` (cờ `DEV_OTP_PREVIEW`).
+**Processing (Request OTP):**
+1. Nếu `studentId` đã tồn tại & `email_verified = true` → `409`: *"MSSV đã được đăng ký, vui lòng đăng nhập"*.
+2. Nếu `email` đã thuộc tài khoản khác → `409`: *"Email này đã được gắn với tài khoản khác"*.
+3. Nếu gửi OTP lần cuối < 60 giây → `429`: *"Vui lòng chờ 60 giây trước khi gửi lại"*.
+4. Lưu user tạm (`email_verified = false`, `password_hash = BCrypt`), sinh OTP 6 số (hạn 5 phút, max 5 lần sai), gửi qua Gmail SMTP (log fallback khi `DEV_OTP_PREVIEW=true`) → trả `201`.
 
-**Inputs — `POST /api/auth/verify-otp`:**
+**Inputs — `POST /api/auth/register/verify-otp`:**
 | Field | Type | Required | Validation | On Invalid |
 |---|---|---|---|---|
-| `student_id` hoặc `email` | `string` | Có | Phải trùng với lần `request-otp` | `400` |
+| `studentId` | `string` | Có | Phải khớp lần `request-otp` | `400` |
 | `otp` | `string` | Có | 6 chữ số | `400` |
 
-**Processing:**
-1. Kiểm tra OTP hash match, `expires_at > NOW()`, `attempts < 5`.
-2. Sai → `attempts + 1`; đủ 5 lần → `403`: *"Vượt quá số lần thử, vui lòng yêu cầu OTP mới"*.
-3. Đúng → Set `HttpOnly` session cookie `{ userId, role }` → `200` trả `{ user, redirectUrl }`.
+**Processing (Verify OTP):** Kiểm tra OTP hash match, `expires_at > NOW()`, `attempts < 5` (sai 5 lần → `403`). Đúng → set `email_verified = true`, xóa OTP → trả `200` kèm `{ token, user, redirectUrl: "/trips" }`.
+
+**Inputs — `POST /api/auth/login` (Đăng nhập chung):**
+| Field | Type | Required | Validation | On Invalid |
+|---|---|---|---|---|
+| `identifier` | `string` | Có | `MSSV` hoặc `Email` | `400` |
+| `password` | `string` | Có | Không trống | `400` |
+
+**Processing (Login):** Tìm theo `student_id` hoặc `email` → kiểm tra `email_verified = true`, `is_active = true`, `BCrypt.matches` → trả `200` kèm `{ token, user, redirectUrl }`.
 
 **Acceptance Criteria:**
-- `AC-1 (Happy)`: Given SV nhập MSSV `SE180001` lần đầu kèm email `se180001@fpt.edu.vn` → When bấm "Gửi OTP" → Then OTP 6 số gửi về email, nhập đúng OTP → đăng nhập thành công, chuyển tới `/trips`.
-- `AC-2 (Edge)`: Given MSSV `SE180001` đã gắn email `a@fpt.edu.vn` → When nhập email khác `b@gmail.com` → Then hệ thống bỏ qua email khác, gửi OTP về `a@fpt.edu.vn` và trả `email = "a***@fpt.edu.vn"`.
-- `AC-3 (Edge)`: Given SV vừa gửi OTP xong → When bấm "Gửi OTP" lần nữa trong 60 giây → Then `429 Too Many Requests`.
-- `AC-4 (Edge)`: Given SV nhập sai OTP 5 lần → When nhập lần thứ 6 → Then `403 Forbidden`, phải request OTP mới.
+- `AC-1 (Happy - Register)`: Given SV nhập MSSV `SE180001`, email, họ tên, mật khẩu → When gửi OTP & nhập đúng OTP → Then tài khoản kích hoạt, nhận JWT token và chuyển tới `/trips`.
+- `AC-2 (Happy - Login)`: Given tài khoản đã kích hoạt → When nhập `MSSV` hoặc `Email` + đúng mật khẩu → Then `200` trả JWT token & điều hướng đúng role.
+- `AC-3 (Edge - Cooldown)`: Given SV vừa gửi OTP đăng ký → When bấm gửi lại trong 60 giây → Then `429 Too Many Requests`.
+- `AC-4 (Edge - Brute-force)`: Given SV nhập sai OTP 5 lần → When nhập lần 5 → Then `403 Forbidden`, phải request OTP mới.
 
 ---
 
@@ -501,7 +509,7 @@ Hoặc nếu `WAITLISTED`: `status: "WAITLISTED"`, `waitlistPosition: 1`.
 **8E. `POST /api/coordinator/trips/{id}/boarding/walk-in`:**
 | Field | Type | Required | Validation | On Invalid |
 |---|---|---|---|---|
-| `student_id` | `string` | Có | `^SE\d{6}$`, user tồn tại | `400` |
+| `student_id` | `string` | Có | `^[A-Z]{2}\d{6}$`, user tồn tại | `400` |
 
 **Processing:** *(Lưu ý: KHÔNG chặn `locked_until`, vì khóa Strike chỉ cấm đặt online, SV có thẻ tháng vẫn được đi walk-in nếu còn ghế).*
 1. Kiểm tra SV có Thẻ tháng `valid_until >= departure_time`.
@@ -579,11 +587,12 @@ Hoặc nếu `WAITLISTED`: `status: "WAITLISTED"`, `waitlistPosition: 1`.
 | `maps_url` | `string` | Không | URL hợp lệ | `400` |
 | `is_active` | `boolean` | Không | — | — |
 
-**10B. CRUD Điều phối viên — `GET/POST /api/admin/coordinators`:**
+**10B. CRUD Điều phối viên — `GET/POST /api/admin/coordinators` & `PATCH /api/admin/coordinators/{id}/status`:**
 | Field | Type | Required | Validation | On Invalid |
 |---|---|---|---|---|
 | `email` | `string` | Có | Email unique | `400` / `409` |
-| `full_name` | `string` | Có | 2–100 | `400` |
+| `fullName` | `string` | Có | 2–100 | `400` |
+| `password` | `string` | Có | Min 6 ký tự | `400` |
 
 **10C. Đối soát giao dịch — `GET /api/admin/transactions?page=1&status=PAID`:** Danh sách phân trang.
 

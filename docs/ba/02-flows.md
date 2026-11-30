@@ -6,11 +6,10 @@
 
 ## 1. Luồng Nghiệp Vụ Chính (Happy Path Flows)
 
-### Flow 1: Đăng nhập & Xác thực Email OTP (`STUDENT` / `COORDINATOR` / `ADMIN`)
-1. **Actor** nhập `MSSV` (với Sinh viên) hoặc `Email` (với ĐPV/Admin) trên `/login` (lần đầu với SV mới: nhập kèm `Email` + `Họ tên`) → bấm **"Gửi mã OTP"** (button disable ngay).
-2. **System** kiểm tra khóa `1 MSSV ↔ 1 Email` (nếu MSSV đã tồn tại, bắt buộc gửi OTP về đúng Email đã gắn với MSSV đó, bỏ qua email lạ nhập tay) và kiểm tra **cooldown 60 giây** giữa các lần gửi → sinh mã OTP 6 số (hạn 5 phút, tối đa 5 lần nhập sai, lưu hash), gửi qua Email SMTP (kèm log server fallback).
-3. **Actor** nhập OTP → bấm **"Xác nhận"**.
-4. **System** kiểm tra OTP hợp lệ, chưa hết hạn & `attempts < 5` → cấp HttpOnly Session Cookie chứa `{ userId, role }` → điều hướng đúng trang theo role (`/trips`, `/coordinator/trips`, `/admin`).
+### Flow 1: Đăng ký OTP (SV) & Đăng nhập Mật khẩu (`STUDENT` / `COORDINATOR` / `ADMIN`)
+1. **Đăng ký Sinh viên (`/login` tab Đăng ký):** SV nhập `MSSV`, `Email`, `Họ tên`, `Mật khẩu` → bấm **"Gửi mã OTP"**. System kiểm tra `MSSV` & `Email` chưa tồn tại (khóa `1 MSSV ↔ 1 Email`), kiểm tra cooldown 60 giây → gửi OTP 6 số qua Gmail SMTP → SV nhập OTP → kích hoạt tài khoản (`email_verified = true`) và cấp JWT Bearer token.
+2. **Đăng nhập (`/login` tab Đăng nhập):** SV / ĐPV / Admin nhập `MSSV hoặc Email` + `Mật khẩu` → bấm **"Đăng nhập"**.
+3. **System** kiểm tra `email_verified = true`, `is_active = true`, và đối chiếu BCrypt password → cấp JWT Bearer token (`Authorization: Bearer`) → điều hướng đúng trang theo role (`/trips`, `/coordinator`, `/admin`). *(Tài khoản ĐPV do Admin tạo kèm mật khẩu ban đầu).*
 
 ### Flow 2: Mua / Gia hạn Thẻ tháng qua PayOS (`STUDENT`)
 1. **Student** vào `/pass` → bấm **"Mua / Gia hạn Thẻ tháng (30 ngày)"** (button disable).

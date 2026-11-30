@@ -9,9 +9,18 @@ out/
 build/
 dist/
 
+# Java / Maven / IDE
+target/
+*.jar
+*.war
+.idea/
+*.iml
+.vscode/
+
 # Environment variables
 .env
 .env*.local
+backend/.env
 
 # Logs & OS
 npm-debug.log*
@@ -19,3 +28,6 @@ yarn-debug.log*
 pnpm-debug.log*
 .DS_Store
 Thumbs.db
+*.bkp
+~$*
+*.$*

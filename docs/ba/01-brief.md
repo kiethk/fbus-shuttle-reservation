@@ -10,13 +10,13 @@ Xây dựng hệ thống web quản lý đăng ký chỗ và điểm danh lên x
 
 | Vai trò | Mục tiêu chính | Quyền truy cập |
 | :--- | :--- | :--- |
-| **Sinh viên (`STUDENT`)** | Mua/gia hạn thẻ tháng (PayOS), tra cứu chuyến, đặt hoặc hủy vé, xem vé QR và nhận thông báo. | Xác thực khóa cứng `1 MSSV ↔ 1 Email` qua OTP; bắt buộc có Thẻ tháng còn hạn để đặt vé; chỉ thao tác trên vé của mình. |
+| **Sinh viên (`STUDENT`)** | Mua/gia hạn thẻ tháng (PayOS), tra cứu chuyến, đặt hoặc hủy vé, xem vé QR và nhận thông báo. | Đăng ký khóa cứng `1 MSSV ↔ 1 Email` qua Email OTP; đăng nhập bằng `MSSV/Email + Mật khẩu`; bắt buộc có Thẻ tháng còn hạn để đặt vé; chỉ thao tác trên vé của mình. |
 | **Điều phối viên (`COORDINATOR`)** | Mở/sửa/hủy chuyến (từ điểm đón chuẩn), theo dõi 2 danh sách (Có chỗ / Hàng chờ), quét QR điểm danh, vớt khách tại bến và chốt xuất bến. | Toàn quyền vận hành chuyến & điểm danh (mọi thao tác sửa/hủy chuyến đều ghi `Audit Log` kèm lý do); **không hủy lẻ vé của sinh viên**, không tự sửa tiền hay mở khóa Strike. |
 | **Quản trị viên (`ADMIN`)** | Quản lý điểm đón chuẩn, tài khoản ĐPV, đối soát giao dịch PayOS, cấu hình mốc Cut-off, xem Audit Log và mở khóa Strike. | Trang quản trị `/admin` siêu gọn (1 màn hình đa tab); không can thiệp điểm danh tại bến. |
 
 ## 3. Phạm vi triển khai — Trong phạm vi (In-Scope MVP)
 
-1. **Xác thực chống mạo danh & Thẻ tháng PayOS:** Khóa cứng `1 MSSV ↔ 1 Email` khi đăng nhập qua Email OTP (SMTP); phân quyền `STUDENT` / `COORDINATOR` / `ADMIN` ở mọi API. Sinh viên mua **Thẻ tháng** (30 ngày, gia hạn cộng dồn) qua PayOS (idempotent theo `orderCode`, mỗi SV giữ tối đa 1 đơn `PENDING`, có API polling song song webhook); chặn đặt chuyến mới nếu không có thẻ hoặc `ngày khởi hành > ngày hết hạn thẻ`.
+1. **Xác thực chống mạo danh & Thẻ tháng PayOS:** Đăng ký Sinh viên khóa cứng `1 MSSV ↔ 1 Email` qua Email OTP (Gmail SMTP); đăng nhập chung bằng `MSSV hoặc Email + Mật khẩu` (JWT Bearer); phân quyền `STUDENT` / `COORDINATOR` / `ADMIN` ở mọi API. Sinh viên mua **Thẻ tháng** (30 ngày, gia hạn cộng dồn) qua PayOS (idempotent theo `orderCode`, mỗi SV giữ tối đa 1 đơn `PENDING`, có API polling song song webhook); chặn đặt chuyến mới nếu không có thẻ hoặc `ngày khởi hành > ngày hết hạn thẻ`.
 2. **Mô hình Chuyến & Tra cứu thời gian thực:** Mỗi chuyến chạy theo mô hình **`1 Điểm đón duy nhất → 1 Điểm đến duy nhất`** (cả điểm đón và điểm đến/trường đều chọn từ danh mục Địa điểm chuẩn `locations` do Admin quản lý, kèm ghi chú vị trí đứng chờ / link Google Maps tĩnh, không dùng Map SDK). Lọc theo ngày và điểm đón; xem giờ chạy, sức chứa, chỗ trống, số người chờ và trạng thái.
 3. **Đặt chỗ Atomic, Chống trùng & Hàng chờ FIFO bất biến:** Dùng `SELECT ... FOR UPDATE` đảm bảo 2 request đặt ghế cuối đồng thời chỉ 1 người nhận `CONFIRMED`, người còn lại vào `WAITLISTED (#1)`. Chặn đặt trùng 1 chuyến, chặn đặt 2 chuyến cùng ngày lệch `< 60 phút`, giới hạn tối đa 2 lần hủy/chuyến (đặt lại luôn xếp cuối). Thứ tự hàng chờ dùng `waitlist_seq` tăng dần bất biến + tính hạng động (không bao giờ lệch `#1, #2`).
 4. **Hủy vé, Hai mốc Cut-off & Điểm vi phạm (Strike):**
