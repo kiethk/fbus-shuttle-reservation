@@ -23,7 +23,7 @@ fbus-shuttle-reservation/
 | **JDK (Java)** | **21** trở lên | `java -version` |
 | **Apache Maven** | **3.9+** | `mvn -v` |
 | **Node.js** | **20+** (kèm `npm`) | `node -v` |
-| **PostgreSQL** | **15+** (kèm pgAdmin 4) | Mở được pgAdmin 4 |
+| **PostgreSQL** | **15+** (dùng pgAdmin 4, DBeaver hoặc `psql` tùy ý) | Kết nối được DB |
 
 ---
 
@@ -38,10 +38,9 @@ cd fbus-shuttle-reservation
 
 ## 3. Tạo Database PostgreSQL
 
-1. Mở **pgAdmin 4** → kết nối tới Server PostgreSQL trên máy bạn.
-2. Nhấn chuột phải vào **Databases** → **Create** → **Database...**
-3. Nhập tên Database là **`fbus`** → bấm **Save**.
-4. Ghi nhớ **Port** (thường là `5432` hoặc `5434`) và **Password** của user `postgres` trên máy bạn để điền ở Bước 4.
+1. Mở **pgAdmin 4** hoặc **DBeaver** → kết nối tới Server PostgreSQL trên máy bạn.
+2. Tạo một database mới tên là **`fbus`** (hoặc chạy lệnh SQL: `CREATE DATABASE fbus;`).
+3. Ghi nhớ **Port** (thường là `5432` hoặc `5434`) và **Password** của user `postgres` trên máy bạn để điền ở Bước 4.
 
 *(Lưu ý: Bạn **không cần** tự chạy script tạo bảng thủ công. Khi chạy Backend ở Bước 4, Flyway sẽ tự động tạo toàn bộ 10 bảng và tài khoản Admin mẫu).*
 
