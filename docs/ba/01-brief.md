@@ -39,9 +39,9 @@ Xây dựng hệ thống web quản lý đăng ký chỗ và điểm danh lên x
 ## 5. Ràng buộc, Giả định & Rủi ro (Constraints, Assumptions & Open Risks)
 
 - **Phân công nhóm (5 thành viên):**
-  - **Bạn (BA/PM/Fullstack):** Dựng khung Next.js + kết nối PostgreSQL (local dev, deploy Render + Vercel), DB schema, transaction `FOR UPDATE` (đặt ghế/đôn hàng chờ/boarding), State Machine, PayOS integration + concurrency test.
-  - **Phúc (BE chính):** Auth Email OTP (khóa `1 MSSV ↔ 1 Email`), API chuyến xe & điểm danh, In-app + SMTP notification, trigger các mốc T-60p / T-30p, Audit Log.
-  - **Tùng (BE phụ — Sinh viên năm nhất):** Seed data mẫu, các API CRUD nhẹ cho `/admin` (điểm đón chuẩn, mở khóa Strike, danh sách giao dịch PayOS) & tra cứu chuyến, chạy checklist test tay.
+  - **Bạn (BA/PM/Fullstack):** Dựng khung Monorepo (`apps/web` Next.js + `apps/api` Spring Boot 3) & kết nối PostgreSQL (local dev, deploy Render + Vercel), DB schema, transaction `FOR UPDATE` (`PESSIMISTIC_WRITE` cho đặt ghế/đôn hàng chờ/boarding), State Machine, PayOS integration + concurrency test.
+  - **Phúc (BE chính — Spring Boot):** Auth Email OTP (khóa `1 MSSV ↔ 1 Email`), API chuyến xe & điểm danh, In-app + SMTP notification (`JavaMailSender`), `@Scheduled` trigger T-60p / T-30p, Audit Log.
+  - **Tùng (BE phụ — Data Analyst):** SQL DDL + Seed data mẫu, các API CRUD nhẹ cho `/admin` (điểm đón chuẩn, mở khóa Strike, giao dịch PayOS, thống kê `GROUP BY`) & tra cứu chuyến, chạy checklist test tay & concurrency script.
   - **Thành (FE — Sinh viên):** Mua thẻ tháng (PayOS QR), tra chuyến, đặt/hủy vé, Vé của tôi + QR, chuông thông báo, đăng nhập.
   - **Kỳ (FE — Điều phối viên & Admin):** Tạo/sửa/hủy chuyến, xem 2 danh sách, màn hình Boarding + quét QR camera + tìm MSSV vớt waitlist/walk-in + thanh đối chiếu, và trang `/admin` siêu gọn.
 - **Quy chuẩn chống double-submit & Múi giờ:** Mọi button hành động trên FE bắt buộc chuyển trạng thái `disabled` + loading ngay khi bấm cho tới khi xử lý xong; BE vẫn khóa transaction (`FOR UPDATE` / hủy link PayOS `PENDING` cũ) để chặn trường hợp mở 2 tab hoặc gọi API trực tiếp. Lưu DB dạng `TIMESTAMPTZ` và ép hiển thị/lọc ngày thống nhất theo `Asia/Ho_Chi_Minh` (`UTC+7`) trên cả local và Render.
