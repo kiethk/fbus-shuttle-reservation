@@ -131,8 +131,12 @@ public class PassService {
 
     @Transactional
     public void completePayment(long orderCode) {
-        PaymentTransaction tx = txRepository.findByOrderCodeForUpdate(orderCode)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch"));
+        var txOpt = txRepository.findByOrderCodeForUpdate(orderCode);
+        if (txOpt.isEmpty()) {
+            // PayOS sends a signed test webhook (e.g., orderCode=123) when saving webhook URL
+            return;
+        }
+        PaymentTransaction tx = txOpt.get();
 
         // Idempotent: if already PAID or CANCELLED, ignore duplicate webhook/poll
         if (tx.getStatus() != PaymentStatus.PENDING) {

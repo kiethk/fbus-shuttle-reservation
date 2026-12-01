@@ -26,6 +26,11 @@ public class PassController {
         return passService.checkout(user);
     }
 
+    @GetMapping("/webhook")
+    public ResponseEntity<Map<String, Boolean>> webhookPing() {
+        return ResponseEntity.ok(Map.of("success", true));
+    }
+
     @PostMapping("/webhook")
     public ResponseEntity<Map<String, Boolean>> webhook(@RequestBody Map<String, Object> payload) {
         passService.handleWebhook(payload);
