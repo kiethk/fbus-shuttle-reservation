@@ -139,13 +139,13 @@ Trước khi code, đọc kỹ 4 tài liệu trong `docs/ba/`:
 3. [03-spec.md](docs/ba/03-spec.md) — Database Schema & API Contracts chi tiết
 4. [04-tasks.md](docs/ba/04-tasks.md) — Bảng phân công task theo ngày
 
-**Khi bắt đầu làm một task (ví dụ `T-08`):**
+**Khi bắt đầu làm một task (ví dụ `T-08`) — luôn tách nhánh từ `dev`:**
 ```bash
-git checkout main
-git pull origin main
+git checkout dev
+git pull origin dev
 git checkout -b feat/t08-my-tickets
 ```
-Code xong → test chạy ổn → `git push origin feat/t08-my-tickets` và tạo Pull Request vào `main`.
+Code xong → test chạy ổn → `git push origin feat/t08-my-tickets` và tạo Pull Request vào **`dev`** *(không push/PR thẳng vào `main`; `main` chỉ dùng để release/demo)*.
 
 ---
 
