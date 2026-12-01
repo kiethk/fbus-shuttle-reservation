@@ -15,7 +15,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto"; -- gen_random_uuid()
 CREATE TYPE user_role        AS ENUM ('STUDENT', 'COORDINATOR', 'ADMIN');
 CREATE TYPE location_kind    AS ENUM ('PICKUP_POINT', 'CAMPUS');
 CREATE TYPE trip_status      AS ENUM ('OPEN', 'DEPARTED', 'CANCELLED');
-CREATE TYPE reservation_status AS ENUM ('CONFIRMED', 'WAITLISTED', 'BOARDED', 'CANCELLED', 'NO_SHOW', 'EXPIRED');
+CREATE TYPE reservation_status AS ENUM ('PENDING_PAYMENT', 'CONFIRMED', 'WAITLISTED', 'BOARDED', 'CANCELLED', 'NO_SHOW', 'EXPIRED');
 CREATE TYPE entry_type       AS ENUM ('BOOKED', 'WALK_IN');
 CREATE TYPE payment_status   AS ENUM ('PENDING', 'PAID', 'CANCELLED');
 CREATE TYPE appeal_status    AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
@@ -32,6 +32,7 @@ CREATE TABLE users (
   strike_count   INT NOT NULL DEFAULT 0,
   locked_until   TIMESTAMPTZ,                 -- NULL = không bị khóa
   is_active      BOOLEAN NOT NULL DEFAULT true,
+  wallet_balance INT NOT NULL DEFAULT 0,      -- Số dư Ví nội bộ F-BUS (VNĐ)
   password_hash  VARCHAR(255),                -- BCrypt hash
   email_verified BOOLEAN NOT NULL DEFAULT false,
   -- OTP (gộp trực tiếp, dùng khi SV đăng ký tài khoản)
@@ -165,7 +166,13 @@ INSERT INTO system_configs (key, value) VALUES
   ('max_strikes',         '3'),
   ('lock_duration_days',  '7'),
   ('max_cancel_per_trip', '2'),
-  ('overlap_window_mins', '60');
+  ('overlap_window_mins', '60'),
+  ('single_trip_price', '7000'),
+  ('weekly_pass_price', '15000'),
+  ('weekly_pass_duration_days', '7'),
+  ('single_trip_window_hours', '48'),
+  ('pending_payment_mins', '10'),
+  ('backup_trigger_waitlist_count', '10');
 ```
 
 ---
@@ -216,11 +223,13 @@ INSERT INTO system_configs (key, value) VALUES
 
 ---
 
-### US-02: Mua / Gia hạn Thẻ tháng (PayOS) | `P0` | `STUDENT`
+### US-02: Mua / Gia hạn Thẻ Tuần-Tháng, Vé lẻ & Ví nội bộ (PayOS) | `P0` | `STUDENT`
 
 **Preconditions:** Đã đăng nhập `STUDENT`.
 
-**Inputs — `POST /api/passes/checkout`:** Không cần body (giá lấy từ `system_configs.pass_price`).
+**Inputs — `POST /api/passes/checkout`:** `{ "plan": "MONTHLY" | "WEEKLY" }` (mặc định `MONTHLY`; giá `50.000đ / 30 ngày` hoặc `15.000đ / 7 ngày`).
+**Inputs — `POST /api/reservations/{id}/pay`:** Thanh toán PayOS cho vé lẻ đang giữ chỗ `PENDING_PAYMENT` (`7.000đ`, hết hạn sau `10 phút`).
+**Inputs — `GET /api/wallet/me`:** Trả `{ "balance": 0 }` (số dư Ví nội bộ F-BUS dùng trừ vé lẻ hoặc nhận hoàn tiền).
 
 **Processing:**
 1. Tìm giao dịch `PENDING` cũ → gọi PayOS Cancel + cập nhật DB `CANCELLED`.

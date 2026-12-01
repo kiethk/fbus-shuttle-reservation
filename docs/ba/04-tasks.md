@@ -45,17 +45,17 @@
 | ID | Story | Role | Task | Priority | Depends On | Est (h) | Done Criteria |
 |---|---|---|---|---|---|---|---|
 | `T-07` | `US-01` | BE | ✅ Auth Đăng ký OTP + Đăng nhập MSSV/Email + Mật khẩu + JWT Bearer + RBAC (`AuthService`, `SecurityConfig`) | `P0` | `T-02` | 5h | **DONE** |
-| `T-08` | `US-06` | BE | API Vé của tôi `GET /api/reservations/my?tab=active\|history` (tính động `waitlistPosition` bằng `ROW_NUMBER()`, `canCancel`, `cancelDeadline`) | `P0` | `T-04` | 2h | `AC-1..2` US-06 pass; `BOARDED` trả `canCancel: false` |
-| `T-09` | `US-07` | BE | CRUD Chuyến ĐPV (`POST /api/trips`, `PATCH /api/trips/{id}`, `POST /api/trips/{id}/cancel`): check capacity/boarded, đôn hàng chờ khi tăng ghế, Audit Log + thông báo trùng lịch | `P0` | `T-07` | 5h | `AC-1..4` US-07 pass; ghi đủ `audit_logs`; hủy chuyến 0 Strike |
-| `T-10` | `US-08` | BE | API Boarding & Xuất bến (`open-demo`, `scan`, `no-show`, `undo-no-show`, `walk-in`, `depart`, `roster`): State Machine chặt chẽ, vớt waitlist, walk-in không chặn strike | `P0` | `T-04, T-09` | 6h | `AC-1..7` US-08 pass; quét nhầm chuyến báo `400`; `DEPARTED` chốt sổ đúng |
-| `T-11` | `US-09` | BE | Service Notification + SMTP (`JavaMailSender`) + `@Scheduled` cron 1 phút (T-60p, T-30p) + `POST /api/demo/trigger-reminders` | `P0` | `T-07` | 4h | `AC-1..3` US-09 pass; SMTP fail không làm API 500 (`email_sent = false`) |
+| `T-08` | `US-06` | BE | ✅ API Vé của tôi `GET /api/reservations/my?tab=active\|history` | `P0` | `T-04` | 2h | **DONE** |
+| `T-09` | `US-07` | BE | ✅ CRUD Chuyến ĐPV + Backup Trip (`TripController`, `BackupTripService`) | `P0` | `T-07` | 5h | **DONE** |
+| `T-10` | `US-08` | BE | ✅ API Boarding QR, No-show, Vớt chờ, Walk-in & Xuất bến (`CoordinatorBoardingController`) | `P0` | `T-04, T-09` | 6h | **DONE** |
+| `T-11` | `US-09` | BE | ✅ Service Notification + SMTP + `@Scheduled` cron + `DemoReminderController` | `P0` | `T-07` | 4h | **DONE** |
 
 ### C. SQL, Seed Data, Admin APIs & QA (Tùng)
 | ID | Story | Role | Task | Priority | Depends On | Est (h) | Done Criteria |
 |---|---|---|---|---|---|---|---|
-| `T-12` | All | DB | Viết `seed.sql` chuẩn demo (1 Admin, 2 ĐPV, 30 SV có đủ case: còn thẻ/hết thẻ/2 strike/bị khóa, 4 locations, 8 trips, vé mẫu + 1 chuyến còn 1 ghế cuối) | `P0` | `T-02` | 3h | Chạy `seed.sql` sạch, có dữ liệu test ngay cho cả FE và buổi demo T6 |
-| `T-13` | `US-03` | BE | API Tra cứu chuyến `GET /api/trips?date=&origin_id=` (tính `availableSeats`, `waitlistCount`, `myReservation`, lọc theo `UTC+7`) + `GET /api/notifications` | `P0` | `T-07, T-12` | 3h | `AC-1..2` US-03 pass; trả đúng giờ `UTC+7` và trạng thái `myReservation` |
-| `T-14` | `US-10` | BE | API Admin CRUD Địa điểm (`/api/admin/locations`) & Cấu hình (`/api/admin/configs`) *(phần ĐPV `/coordinators` đã DONE)* | `P1` | `T-07` | 2.5h | `AC-1` US-10 pass; chặn non-ADMIN (`403`) |
+| `T-12` | All | DB | ✅ Flyway `V202612012000__seed_demo_data.sql` | `P0` | `T-02` | 3h | **DONE** |
+| `T-13` | `US-03` | BE | ✅ API Tra cứu chuyến `GET /api/trips` + `GET /api/notifications` | `P0` | `T-07, T-12` | 3h | **DONE** |
+| `T-14` | `US-10` | BE | ✅ API Admin CRUD Địa điểm & Cấu hình (`AdminDirectoryController`) | `P1` | `T-07` | 2.5h | **DONE** |
 | `T-16` | All | QA | Chạy checklist test tay toàn bộ 10 US + kiểm tra toàn vẹn DB (không double booking, `waitlist_seq` liên tục) trước Code Freeze | `P0` | `T-06..T-15` | 4h | Checklist 100% `PASS`, không còn bug `P0` |
 
 ### D. Frontend — Sinh viên (Thành)
