@@ -15,44 +15,60 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.fpt.fbus.admin.service.SystemConfigService;
 import vn.edu.fpt.fbus.common.ApiException;
+import vn.edu.fpt.fbus.notification.service.NotificationService;
+import vn.edu.fpt.fbus.reservation.entity.Reservation;
+import vn.edu.fpt.fbus.reservation.enums.ReservationStatus;
+import vn.edu.fpt.fbus.reservation.repository.ReservationRepository;
 import vn.edu.fpt.fbus.user.entity.User;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 public class PassService {
 
     private final MonthlyPassRepository passRepository;
     private final PaymentTransactionRepository txRepository;
+    private final ReservationRepository reservationRepository;
     private final SystemConfigService configService;
     private final PayosClient payosClient;
+    private final NotificationService notificationService;
 
     public PassService(
             MonthlyPassRepository passRepository,
             PaymentTransactionRepository txRepository,
+            ReservationRepository reservationRepository,
             SystemConfigService configService,
-            PayosClient payosClient) {
+            PayosClient payosClient,
+            NotificationService notificationService) {
         this.passRepository = passRepository;
         this.txRepository = txRepository;
+        this.reservationRepository = reservationRepository;
         this.configService = configService;
         this.payosClient = payosClient;
+        this.notificationService = notificationService;
     }
 
     @Transactional
     public CheckoutResponse checkout(User user) {
-        List<PaymentTransaction> oldPending = txRepository.findAllByUserIdAndStatus(user.getId(), PaymentStatus.PENDING);
-        for (PaymentTransaction old : oldPending) {
-            old.setStatus(PaymentStatus.CANCELLED);
-            txRepository.save(old);
-            payosClient.cancelPaymentLink(old.getOrderCode());
-        }
+        return checkout(user, "MONTHLY");
+    }
 
-        int price = configService.getInt("pass_price", 50000);
+    @Transactional
+    public CheckoutResponse checkout(User user, String plan) {
+        boolean isWeekly = "WEEKLY".equalsIgnoreCase(plan);
+        String purpose = isWeekly ? "WEEKLY_PASS" : "MONTHLY_PASS";
+        int price = isWeekly
+                ? configService.getInt("weekly_pass_price", 15000)
+                : configService.getInt("pass_price", 50000);
+
+        cancelOldPendingTransactions(user.getId());
+
         long orderCode = System.currentTimeMillis();
-        String desc = "FBUS " + (user.getStudentId() != null ? user.getStudentId() : "PASS");
+        String desc = "FBUS " + (isWeekly ? "WK " : "MO ") + (user.getStudentId() != null ? user.getStudentId() : "PASS");
 
         CreateLinkResult link = payosClient.createPaymentLink(orderCode, price, desc);
 
@@ -61,10 +77,51 @@ public class PassService {
         tx.setOrderCode(orderCode);
         tx.setAmount(price);
         tx.setStatus(PaymentStatus.PENDING);
+        tx.setPurpose(purpose);
         tx.setCheckoutUrl(link.checkoutUrl());
         txRepository.save(tx);
 
         return new CheckoutResponse(orderCode, price, link.checkoutUrl(), link.qrCode(), payosClient.isMock());
+    }
+
+    @Transactional
+    public CheckoutResponse checkoutSingleTrip(User user, UUID reservationId) {
+        Reservation reservation = reservationRepository.findByIdAndUserIdForUpdate(reservationId, user.getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy vé"));
+        if (reservation.getStatus() != ReservationStatus.PENDING_PAYMENT) {
+            throw new ApiException(HttpStatus.CONFLICT, "Vé không ở trạng thái chờ thanh toán");
+        }
+        if (reservation.getPaymentExpiresAt() != null && reservation.getPaymentExpiresAt().isBefore(Instant.now())) {
+            throw new ApiException(HttpStatus.GONE, "Đã quá hạn giữ chỗ thanh toán, vui lòng đặt lại");
+        }
+
+        cancelOldPendingTransactions(user.getId());
+
+        int price = configService.getInt("single_trip_price", 7000);
+        long orderCode = System.currentTimeMillis();
+        String desc = "FBUS " + reservation.getTicketCode();
+        CreateLinkResult link = payosClient.createPaymentLink(orderCode, price, desc);
+
+        PaymentTransaction tx = new PaymentTransaction();
+        tx.setUser(user);
+        tx.setOrderCode(orderCode);
+        tx.setAmount(price);
+        tx.setStatus(PaymentStatus.PENDING);
+        tx.setPurpose("SINGLE_TRIP");
+        tx.setReservation(reservation);
+        tx.setCheckoutUrl(link.checkoutUrl());
+        txRepository.save(tx);
+
+        return new CheckoutResponse(orderCode, price, link.checkoutUrl(), link.qrCode(), payosClient.isMock());
+    }
+
+    private void cancelOldPendingTransactions(UUID userId) {
+        List<PaymentTransaction> oldPending = txRepository.findAllByUserIdAndStatus(userId, PaymentStatus.PENDING);
+        for (PaymentTransaction old : oldPending) {
+            old.setStatus(PaymentStatus.CANCELLED);
+            txRepository.save(old);
+            payosClient.cancelPaymentLink(old.getOrderCode());
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -148,7 +205,28 @@ public class PassService {
         tx.setPaidAt(now);
         txRepository.save(tx);
 
-        int durationDays = configService.getInt("pass_duration_days", 30);
+        if ("SINGLE_TRIP".equalsIgnoreCase(tx.getPurpose()) && tx.getReservation() != null) {
+            Reservation res = reservationRepository.findByIdForUpdate(tx.getReservation().getId()).orElse(null);
+            if (res != null && res.getStatus() == ReservationStatus.PENDING_PAYMENT) {
+                res.setStatus(ReservationStatus.CONFIRMED);
+                res.setPaidAmount(tx.getAmount());
+                res.setPaymentExpiresAt(null);
+                reservationRepository.save(res);
+
+                notificationService.createInApp(
+                        tx.getUser(),
+                        res.getTrip(),
+                        "SINGLE_TRIP_PAID",
+                        "Thanh toán vé lượt thành công!",
+                        "Vé " + res.getTicketCode() + " đã được xác nhận chỗ ngồi."
+                );
+            }
+            return;
+        }
+
+        int durationDays = "WEEKLY_PASS".equalsIgnoreCase(tx.getPurpose())
+                ? configService.getInt("weekly_pass_duration_days", 7)
+                : configService.getInt("pass_duration_days", 30);
         var latestPassOpt = passRepository.findTopByUserIdOrderByValidUntilDesc(tx.getUser().getId());
 
         MonthlyPass newPass = new MonthlyPass();

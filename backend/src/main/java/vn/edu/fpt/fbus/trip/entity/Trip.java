@@ -45,6 +45,13 @@ public class Trip {
     @Column(name = "cancel_reason")
     private String cancelReason;
 
+    @Column(name = "is_backup", nullable = false)
+    private boolean backup = false;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_trip_id")
+    private Trip parentTrip;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -73,6 +80,10 @@ public class Trip {
     public void setWaitlistSeqCounter(int waitlistSeqCounter) { this.waitlistSeqCounter = waitlistSeqCounter; }
     public String getCancelReason() { return cancelReason; }
     public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
+    public boolean isBackup() { return backup; }
+    public void setBackup(boolean backup) { this.backup = backup; }
+    public Trip getParentTrip() { return parentTrip; }
+    public void setParentTrip(Trip parentTrip) { this.parentTrip = parentTrip; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
