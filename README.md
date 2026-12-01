@@ -182,9 +182,10 @@ src/
 
 ## 9. CI/CD & Môi trường Deploy
 
-- **CI/CD ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** Tự động chạy mỗi khi `push` hoặc tạo PR vào `dev` / `main`:
-  - **CI:** `backend` (PostgreSQL 17 + Flyway + `mvn -B test`) & `frontend` (`npm ci && npm run build`).
-  - **CD:** Khi `push` vào `dev` / `main` và cả 2 job CI pass xanh, tự động gọi `RENDER_DEPLOY_HOOK` & `VERCEL_DEPLOY_HOOK`:
+- **CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** Tự động chạy mỗi khi `push` hoặc tạo PR vào `dev` / `main`:
+  - `backend`: Khởi tạo PostgreSQL 17, chạy Flyway + `mvn -B test` (`ReservationConcurrencyTest`).
+  - `frontend`: Chạy `npm ci` + `npm run build`.
+- **CD ([.github/workflows/cd.yml](.github/workflows/cd.yml)):** Tự động chạy sau khi CI pass xanh trên `push` vào `dev` / `main`, gọi `RENDER_DEPLOY_HOOK` & `VERCEL_DEPLOY_HOOK`:
   - **Frontend (Vercel):** `https://fbus-shuttle-reservation.vercel.app`
   - **Backend (Render + Supabase):** `https://fbus-shuttle-reservation.onrender.com`
 

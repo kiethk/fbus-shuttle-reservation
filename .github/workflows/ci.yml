@@ -1,4 +1,4 @@
-name: CI/CD — Build, Test & Deploy
+name: CI — Build & Concurrency Test
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
 
 jobs:
   backend:
-    name: CI Backend (Spring Boot + PostgreSQL)
+    name: Backend (Spring Boot + PostgreSQL Test)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -43,7 +43,7 @@ jobs:
         run: mvn -B test
 
   frontend:
-    name: CI Frontend (Next.js Build)
+    name: Frontend (Next.js Build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,37 +57,3 @@ jobs:
         run: |
           npm ci
           npm run build
-
-  deploy-backend-render:
-    name: CD Backend (Render)
-    needs: [backend, frontend]
-    runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') }}
-    steps:
-      - name: Trigger Render Deploy Hook
-        env:
-          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
-        run: |
-          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
-            echo "RENDER_DEPLOY_HOOK secret not set — skipping."
-            exit 0
-          fi
-          curl -fsS -X POST "$RENDER_DEPLOY_HOOK"
-          echo "Triggered Render deploy."
-
-  deploy-frontend-vercel:
-    name: CD Frontend (Vercel)
-    needs: [backend, frontend]
-    runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') }}
-    steps:
-      - name: Trigger Vercel Deploy Hook
-        env:
-          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
-        run: |
-          if [ -z "$VERCEL_DEPLOY_HOOK" ]; then
-            echo "VERCEL_DEPLOY_HOOK secret not set — skipping."
-            exit 0
-          fi
-          curl -fsS -X POST "$VERCEL_DEPLOY_HOOK"
-          echo "Triggered Vercel deploy."
