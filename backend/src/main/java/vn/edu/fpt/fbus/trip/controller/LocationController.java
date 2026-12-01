@@ -1,26 +1,35 @@
 package vn.edu.fpt.fbus.trip.controller;
 
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import vn.edu.fpt.fbus.trip.dto.LocationSummary;
-import vn.edu.fpt.fbus.trip.service.TripService;
+import vn.edu.fpt.fbus.trip.dto.PublicLocationResponse;
+import vn.edu.fpt.fbus.trip.enums.LocationKind;
+import vn.edu.fpt.fbus.trip.repository.LocationRepository;
 
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/locations")
 public class LocationController {
 
-    private final TripService tripService;
+    private final LocationRepository locationRepository;
 
-    public LocationController(TripService tripService) {
-        this.tripService = tripService;
+    public LocationController(LocationRepository locationRepository) {
+        this.locationRepository = locationRepository;
     }
 
     @GetMapping
-    public Map<String, List<LocationSummary>> list() {
-        return Map.of("locations", tripService.listActiveLocations());
+    @Transactional(readOnly = true)
+    public List<PublicLocationResponse> listActiveLocations() {
+        return locationRepository.findAllByActiveTrueAndKindOrderByNameAsc(LocationKind.PICKUP_POINT).stream()
+                .map(location -> new PublicLocationResponse(
+                        location.getId(),
+                        location.getName(),
+                        location.getKind(),
+                        location.getAddressNote(),
+                        location.getMapsUrl()))
+                .toList();
     }
 }

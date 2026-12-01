@@ -51,4 +51,22 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
             @Param("end") Instant end,
             @Param("originId") UUID originId
     );
+
+    @Query("""
+            SELECT t FROM Trip t
+            JOIN FETCH t.origin
+            JOIN FETCH t.destination
+            WHERE t.departureTime >= :start
+              AND t.departureTime < :end
+              AND t.departureTime > :now
+              AND t.status = :status
+              AND (:originId IS NULL OR t.origin.id = :originId)
+            ORDER BY t.departureTime ASC
+            """)
+    List<Trip> findSearchTrips(
+            @Param("start") Instant start,
+            @Param("end") Instant end,
+            @Param("now") Instant now,
+            @Param("originId") UUID originId,
+            @Param("status") TripStatus status);
 }
