@@ -69,6 +69,7 @@
 | `T-19` | `US-03, US-04` | FE | Trang Tra cứu & Đặt chuyến (`/trips`): chọn ngày/điểm đón, badge ghế trống/hàng chờ, modal đặt vé + disable nút chống double-submit | `P0` | `T-04, T-13` | 5h | Hiện đúng "Đã đặt" nếu có vé; đặt thành công chuyển sang thẻ vé hoặc báo lỗi 409/403 rõ |
 | `T-20` | `US-05, US-06` | FE | Trang Vé của tôi (`/my-tickets`): tab Active/History, hiển thị QR Code (`qrcode.react`) + mã `FBUS-XXXX` + hạng `#N`, nút Hủy kèm cảnh báo Strike | `P0` | `T-05, T-08` | 5h | QR sắc nét quét được bằng camera; vé `BOARDED` ẩn nút Hủy |
 | `T-21` | `US-09, US-10E` | FE | Chuông thông báo In-app + Modal gửi đơn xin mở khóa Strike (`/api/appeals`) khi SV bị khóa 7 ngày | `P0` | `T-11, T-15` | 3h | Đọc thông báo đánh dấu đã đọc; SV bị khóa thấy banner + gửi được 1 đơn `PENDING` |
+| `T-26` | `US-02, US-04` | FE | Bổ sung UI Ví nội bộ (`/api/wallet/me`), chọn Thẻ Tuần (`15k`) / Thẻ Tháng (`50k`) trên `/pass` & thanh toán Vé lẻ (`PENDING_PAYMENT` `7k`) trên `/trips`, `/my-tickets` | `P1` | `T-18, T-19` | 3h | SV xem được số dư Ví, chọn mua Thẻ Tuần/Tháng, thanh toán vé lẻ 7k mượt |
 
 ### E. Frontend — Điều phối viên & Admin (Kỳ)
 | ID | Story | Role | Task | Priority | Depends On | Est (h) | Done Criteria |
