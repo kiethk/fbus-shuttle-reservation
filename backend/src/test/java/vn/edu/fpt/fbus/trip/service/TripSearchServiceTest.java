@@ -84,9 +84,9 @@ class TripSearchServiceTest {
                 List.of(tripId),
                 List.of(ReservationStatus.CONFIRMED, ReservationStatus.BOARDED, ReservationStatus.WAITLISTED)))
                 .thenReturn(List.of(
-                        new TripReservationCount(tripId, ReservationStatus.CONFIRMED, 1),
-                        new TripReservationCount(tripId, ReservationStatus.BOARDED, 1),
-                        new TripReservationCount(tripId, ReservationStatus.WAITLISTED, 2)));
+                        new TripReservationCount(tripId, ReservationStatus.CONFIRMED, 1L),
+                        new TripReservationCount(tripId, ReservationStatus.BOARDED, 1L),
+                        new TripReservationCount(tripId, ReservationStatus.WAITLISTED, 2L)));
         when(reservationRepository.findByUserIdAndTripIdInAndStatusIn(
                 userId,
                 List.of(tripId),
