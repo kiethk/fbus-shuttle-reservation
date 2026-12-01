@@ -129,6 +129,22 @@ Mở trình duyệt vào **`http://localhost:3000/login`**.
 2. **Đăng ký Sinh viên mới:**
    - Chuyển sang tab **Đăng ký (SV)** → nhập MSSV (2 chữ + 6 số, vd: `CE180001`), Email thật của bạn, Họ tên, Mật khẩu → kiểm tra hộp thư Gmail lấy mã OTP 6 số để kích hoạt.
 
+### Tài khoản & dữ liệu demo
+
+Flyway tự tạo dữ liệu demo khi khởi động lần đầu trên database mới: 30 sinh viên, 2 điều phối viên, 4 địa điểm, 8 chuyến và các vé mẫu. Mật khẩu của các tài khoản demo bên dưới là `Demo@123`:
+
+| Tài khoản | Email / MSSV | Trạng thái |
+|---|---|---|
+| Sinh viên | `demo.student01@fpt.edu.vn` / `DM000001` | Thẻ còn hạn |
+| Sinh viên | `demo.student11@fpt.edu.vn` / `DM000011` | Thẻ hết hạn |
+| Sinh viên | `demo.student29@fpt.edu.vn` / `DM000029` | 2 Strike |
+| Sinh viên | `demo.student30@fpt.edu.vn` / `DM000030` | Đang bị khóa |
+| Điều phối viên | `demo.coordinator01@fpt.edu.vn` | Đang hoạt động |
+
+Admin mẫu tiếp tục dùng `admin@fpt.edu.vn` / `Admin@123`. Không dùng các tài khoản demo để thay thế dữ liệu production.
+
+Checklist test nghiệm thu và truy vấn kiểm tra toàn vẹn DB nằm tại [docs/qa/t16-checklist.md](docs/qa/t16-checklist.md).
+
 ---
 
 ## 7. Quy trình làm việc cho thành viên
