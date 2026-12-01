@@ -1,4 +1,6 @@
-package vn.edu.fpt.fbus.auth;
+package vn.edu.fpt.fbus.auth.service;
+
+import vn.edu.fpt.fbus.auth.dto.*;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,9 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.fpt.fbus.common.ApiException;
 import vn.edu.fpt.fbus.security.JwtService;
-import vn.edu.fpt.fbus.user.User;
-import vn.edu.fpt.fbus.user.UserRepository;
-import vn.edu.fpt.fbus.user.UserRole;
+import vn.edu.fpt.fbus.user.entity.User;
+import vn.edu.fpt.fbus.user.repository.UserRepository;
+import vn.edu.fpt.fbus.user.enums.UserRole;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -50,7 +52,7 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthDtos.RequestOtpResponse registerRequestOtp(AuthDtos.RegisterRequestOtp req) {
+    public RequestOtpResponse registerRequestOtp(RegisterRequestOtp req) {
         String studentId = req.studentId().trim().toUpperCase();
         String email = req.email().trim().toLowerCase();
         String fullName = req.fullName().trim();
@@ -92,14 +94,14 @@ public class AuthService {
 
         sendOtpEmail(email, fullName, otp);
 
-        return new AuthDtos.RequestOtpResponse(
+        return new RequestOtpResponse(
                 "Đã gửi mã OTP 6 số tới email để hoàn tất đăng ký",
                 maskEmail(email)
         );
     }
 
     @Transactional(noRollbackFor = ApiException.class)
-    public AuthDtos.AuthResponse registerVerifyOtp(AuthDtos.RegisterVerifyOtp req) {
+    public AuthResponse registerVerifyOtp(RegisterVerifyOtp req) {
         String studentId = req.studentId().trim().toUpperCase();
         User user = userRepository.findByStudentIdIgnoreCase(studentId)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Chưa có yêu cầu đăng ký cho MSSV này"));
@@ -137,7 +139,7 @@ public class AuthService {
     }
 
     @Transactional(readOnly = true)
-    public AuthDtos.AuthResponse login(AuthDtos.LoginRequest req) {
+    public AuthResponse login(LoginRequest req) {
         String identifier = req.identifier().trim();
         User user = userRepository.findByStudentIdIgnoreCaseOrEmailIgnoreCase(identifier, identifier)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Sai tài khoản hoặc mật khẩu"));
@@ -155,14 +157,14 @@ public class AuthService {
         return buildAuthResponse(user);
     }
 
-    private AuthDtos.AuthResponse buildAuthResponse(User user) {
+    private AuthResponse buildAuthResponse(User user) {
         String token = jwtService.generateToken(user);
         String redirectUrl = switch (user.getRole()) {
             case ADMIN -> "/admin";
             case COORDINATOR -> "/coordinator";
             case STUDENT -> "/trips";
         };
-        return new AuthDtos.AuthResponse(token, AuthDtos.UserSummary.from(user), redirectUrl);
+        return new AuthResponse(token, UserSummary.from(user), redirectUrl);
     }
 
     private void sendOtpEmail(String to, String fullName, String otp) {
