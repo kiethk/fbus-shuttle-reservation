@@ -31,6 +31,9 @@ spring:
       mail:
         smtp:
           auth: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
           starttls:
             enable: true
 
@@ -40,6 +43,9 @@ app:
     expiration-ms: ${JWT_EXPIRATION_MS:604800000} # 7 days
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:3000}
+  otp:
+    brevo-api-key: ${BREVO_API_KEY:}
+    sender-email: ${MAIL_USERNAME:noreply@fbus.edu.vn}
   payos:
     client-id: ${PAYOS_CLIENT_ID:}
     api-key: ${PAYOS_API_KEY:}
