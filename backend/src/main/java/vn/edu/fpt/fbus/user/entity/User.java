@@ -1,4 +1,6 @@
-package vn.edu.fpt.fbus.user;
+package vn.edu.fpt.fbus.user.entity;
+
+import vn.edu.fpt.fbus.user.enums.UserRole;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;

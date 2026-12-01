@@ -1,0 +1,79 @@
+package vn.edu.fpt.fbus.reservation.entity;
+
+import vn.edu.fpt.fbus.reservation.enums.ReservationStatus;
+import vn.edu.fpt.fbus.reservation.enums.EntryType;
+
+import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import vn.edu.fpt.fbus.trip.entity.Trip;
+import vn.edu.fpt.fbus.user.entity.User;
+
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "reservations")
+public class Reservation {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "trip_id", nullable = false)
+    private Trip trip;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @Column(name = "ticket_code", nullable = false, unique = true, length = 20)
+    private String ticketCode;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(nullable = false, columnDefinition = "reservation_status")
+    private ReservationStatus status;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "entry_type", nullable = false, columnDefinition = "entry_type")
+    private EntryType entryType = EntryType.BOOKED;
+
+    @Column(name = "waitlist_seq")
+    private Integer waitlistSeq;
+
+    @Column(name = "boarded_at")
+    private Instant boardedAt;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    @Column(name = "no_show_at")
+    private Instant noShowAt;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt = Instant.now();
+
+    public UUID getId() { return id; }
+    public Trip getTrip() { return trip; }
+    public void setTrip(Trip trip) { this.trip = trip; }
+    public User getUser() { return user; }
+    public void setUser(User user) { this.user = user; }
+    public String getTicketCode() { return ticketCode; }
+    public void setTicketCode(String ticketCode) { this.ticketCode = ticketCode; }
+    public ReservationStatus getStatus() { return status; }
+    public void setStatus(ReservationStatus status) { this.status = status; }
+    public EntryType getEntryType() { return entryType; }
+    public void setEntryType(EntryType entryType) { this.entryType = entryType; }
+    public Integer getWaitlistSeq() { return waitlistSeq; }
+    public void setWaitlistSeq(Integer waitlistSeq) { this.waitlistSeq = waitlistSeq; }
+    public Instant getBoardedAt() { return boardedAt; }
+    public void setBoardedAt(Instant boardedAt) { this.boardedAt = boardedAt; }
+    public Instant getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(Instant cancelledAt) { this.cancelledAt = cancelledAt; }
+    public Instant getNoShowAt() { return noShowAt; }
+    public void setNoShowAt(Instant noShowAt) { this.noShowAt = noShowAt; }
+    public Instant getCreatedAt() { return createdAt; }
+}

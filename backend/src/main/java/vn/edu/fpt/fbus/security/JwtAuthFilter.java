@@ -10,8 +10,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import vn.edu.fpt.fbus.user.User;
-import vn.edu.fpt.fbus.user.UserRepository;
+import vn.edu.fpt.fbus.user.entity.User;
+import vn.edu.fpt.fbus.user.repository.UserRepository;
 
 import java.io.IOException;
 import java.util.List;

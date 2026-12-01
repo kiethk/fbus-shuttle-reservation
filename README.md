@@ -151,20 +151,20 @@ Code xong → test chạy ổn → `git push origin feat/t08-my-tickets` và t�
 
 ## 8. Quy ước cấu trúc thư mục & Code (BE & FE)
 
-### Backend (`backend/src/main/java/vn/edu/fpt/fbus/`) — Chia theo Feature
+### Backend (`backend/src/main/java/vn/edu/fpt/fbus/`) — Chia theo Feature + Sub-package chuẩn
 ```text
 vn/edu/fpt/fbus/
-├── auth/          # Đăng ký OTP, đăng nhập, /me
-├── user/          # Entity User, UserRole, UserRepository
-├── pass/          # Thẻ tháng & PayOS webhook/polling
-├── trip/          # Quản lý chuyến xe & tra cứu
-├── reservation/   # Đặt vé (FOR UPDATE), hủy vé, boarding, QR
-├── notification/  # In-app + Email SMTP + @Scheduled cron
-├── admin/         # Locations, Coordinators, Appeals, Audit Log, Configs
+├── auth/          # controller/, dto/, service/
+├── user/          # entity/, enums/, repository/
+├── pass/          # controller/, entity/, enums/, repository/, service/
+├── trip/          # controller/, entity/, enums/, repository/, service/, dto/
+├── reservation/   # controller/, entity/, enums/, repository/, service/, dto/
+├── notification/  # controller/, entity/, repository/, service/
+├── admin/         # controller/, entity/, enums/, repository/, service/, dto/
 ├── security/      # JwtService, JwtAuthFilter, SecurityConfig
 └── common/        # ApiException, GlobalExceptionHandler
 ```
-- **Mỗi feature gồm:** `*Controller.java` (routing + `@Valid`) → `*Service.java` (logic + `@Transactional`) → `*Repository.java` (JPA / native SQL) + `*Dtos.java` (Java `record`).
+- **Mỗi feature chia rõ 6 thư mục con (khi cần):** `controller/` → `service/` → `repository/` + `entity/` + `enums/` + `dto/`.
 - **Xử lý lỗi:** Throw `new ApiException(HttpStatus.XXX, "Thông báo tiếng Việt")` để trả JSON chuẩn `{"error": "..."}`.
 - **Database Migration (Flyway):** Tạo file mới trong `backend/src/main/resources/db/migration/` theo tên `VyyyyMMddHHmm__ten_ngan.sql` (vd: `V202612010900__add_trips_index.sql`). **Không sửa file `V...` cũ.**
 
