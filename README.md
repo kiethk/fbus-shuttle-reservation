@@ -180,7 +180,18 @@ src/
 
 ---
 
-## 9. Lỗi thường gặp
+## 9. CI/CD & Môi trường Deploy
+
+- **CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** Tự động chạy mỗi khi `push` hoặc tạo PR vào `dev` / `main`:
+  - `backend`: Khởi tạo PostgreSQL 17, chạy Flyway + `mvn -B test` (`ReservationConcurrencyTest`).
+  - `frontend`: Chạy `npm ci` + `npm run build`.
+- **CD ([.github/workflows/cd.yml](.github/workflows/cd.yml)):** Chỉ kích hoạt sau khi CI pass xanh trên `dev` / `main`, gọi `RENDER_DEPLOY_HOOK` & `VERCEL_DEPLOY_HOOK` để deploy tự động:
+  - **Frontend (Vercel):** `https://fbus-shuttle-reservation.vercel.app`
+  - **Backend (Render + Supabase):** `https://fbus-shuttle-reservation.onrender.com`
+
+---
+
+## 10. Lỗi thường gặp
 
 - **`Connection refused` khi chạy Backend:** Kiểm tra PostgreSQL service đã bật chưa và `DB_PORT` trong `backend/.env` có đúng với port PostgreSQL trên máy bạn không (`5432` hay `5434`).
 - **`database "fbus" does not exist`:** Chưa tạo database tên `fbus` trong pgAdmin 4 (xem Bước 3).
