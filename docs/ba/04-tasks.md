@@ -9,7 +9,7 @@
 
 - **Thời gian thực thi:** ~3.5 ngày làm việc thực tế (tối T2 30/11 → chiều T5 03/12 đóng băng code; sáng T6 04/12 demo/bảo vệ).
 - **Nhân sự (5 thành viên — đã hoàn thành Base 13h, còn ~89h):**
-  - **Bạn (BA/PM/Fullstack):** Đã xong Base (`T-01`, `T-02`, `T-07`, `T-17` base, tạo ĐPV). **Còn lại (~16h):** PayOS (`T-03`), Đặt/Hủy `FOR UPDATE` (`T-04`, `T-05`), Đối soát/Audit/Appeals/Thống kê `GROUP BY` (`T-15`), Deploy & Concurrency test (`T-06`).
+  - **Bạn (BA/PM/BE):** Đã xong Base (`T-01`, `T-02`, `T-07`, `T-17` base, tạo ĐPV). **Còn lại (~16h):** PayOS (`T-03`), Đặt/Hủy `FOR UPDATE` (`T-04`, `T-05`), Đối soát/Audit/Appeals/Thống kê `GROUP BY` (`T-15`), Deploy & Concurrency test (`T-06`).
   - **Phúc (BE chính — Spring Boot):** **Còn lại (~17h):** Vé của tôi (`T-08`), CRUD Chuyến ĐPV (`T-09`), Boarding/Xuất bến (`T-10`), Notification & `@Scheduled` cron + SMTP (`T-11`).
   - **Tùng (BE phụ — Data Analyst):** **Còn lại (~12.5h):** Flyway `seed.sql` chuẩn demo (`T-12`), `GET /trips` & `/notifications` (`T-13`), `/admin` Locations & Configs (`T-14` còn lại), Checklist QA & toàn vẹn DB (`T-16`).
   - **Thành (FE — Sinh viên):** **Còn lại (~18h):** Chốt mockup Stitch màn SV (`T-17b`), Polish `/login` (`T-17`), Mua thẻ PayOS QR (`T-18`), Tra cứu & Đặt chuyến (`T-19`), Vé của tôi + QR (`T-20`), Chuông thông báo + Đơn mở khóa (`T-21`).
