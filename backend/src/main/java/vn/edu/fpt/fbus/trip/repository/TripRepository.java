@@ -20,6 +20,38 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
     @Query("SELECT t FROM Trip t WHERE t.id = :id")
     Optional<Trip> findByIdForUpdate(@Param("id") UUID id);
 
+    boolean existsByParentTripIdAndStatus(UUID parentTripId, TripStatus status);
+
+    @Query("""
+        SELECT t FROM Trip t
+        JOIN FETCH t.origin
+        JOIN FETCH t.destination
+        WHERE t.status = :status
+          AND t.departureTime > :after
+          AND t.departureTime <= :before
+        ORDER BY t.departureTime ASC
+        """)
+    List<Trip> findByStatusAndDepartureBetween(
+            @Param("status") TripStatus status,
+            @Param("after") Instant after,
+            @Param("before") Instant before
+    );
+
+    @Query("""
+        SELECT t FROM Trip t
+        JOIN FETCH t.origin
+        JOIN FETCH t.destination
+        WHERE t.departureTime >= :start
+          AND t.departureTime < :end
+          AND (:originId IS NULL OR t.origin.id = :originId)
+        ORDER BY t.departureTime ASC
+        """)
+    List<Trip> findByDepartureRangeAndOrigin(
+            @Param("start") Instant start,
+            @Param("end") Instant end,
+            @Param("originId") UUID originId
+    );
+
     @Query("""
             SELECT t FROM Trip t
             JOIN FETCH t.origin

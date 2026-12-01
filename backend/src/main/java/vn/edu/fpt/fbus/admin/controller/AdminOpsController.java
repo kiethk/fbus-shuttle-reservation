@@ -2,7 +2,9 @@ package vn.edu.fpt.fbus.admin.controller;
 
 import vn.edu.fpt.fbus.admin.dto.AdminAppealRow;
 import vn.edu.fpt.fbus.admin.dto.AuditLogRow;
+import vn.edu.fpt.fbus.admin.dto.ResetStrikeRequest;
 import vn.edu.fpt.fbus.admin.dto.ReviewAppealRequest;
+import vn.edu.fpt.fbus.admin.dto.StrikeUserRow;
 import vn.edu.fpt.fbus.admin.dto.TransactionRow;
 import vn.edu.fpt.fbus.admin.entity.AuditLog;
 import vn.edu.fpt.fbus.admin.entity.StrikeAppeal;
@@ -252,6 +254,72 @@ public class AdminOpsController {
                 "lockedUsersCount", lockedUsers.longValue(),
                 "pendingAppealsCount", pendingAppeals.longValue(),
                 "tripStats", tripStats
+        );
+    }
+
+    @GetMapping("/strikes")
+    @Transactional(readOnly = true)
+    public Map<String, List<StrikeUserRow>> listStrikes() {
+        List<StrikeUserRow> rows = userRepo.findStudentsWithStrikesOrLocked(Instant.now())
+                .stream()
+                .map(u -> new StrikeUserRow(
+                        u.getId(),
+                        u.getStudentId(),
+                        u.getFullName(),
+                        u.getEmail(),
+                        u.getStrikeCount(),
+                        u.getLockedUntil()
+                ))
+                .toList();
+        return Map.of("users", rows);
+    }
+
+    @PostMapping("/strikes/{userId}/reset")
+    @Transactional
+    public StrikeUserRow resetStrike(
+            @AuthenticationPrincipal User admin,
+            @PathVariable UUID userId,
+            @Valid @RequestBody(required = false) ResetStrikeRequest req) {
+        User student = userRepo.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên"));
+
+        int oldStrikes = student.getStrikeCount();
+        Instant oldLockedUntil = student.getLockedUntil();
+
+        student.setStrikeCount(0);
+        student.setLockedUntil(null);
+        userRepo.save(student);
+
+        String reason = (req != null && req.reason() != null && !req.reason().isBlank())
+                ? req.reason().trim()
+                : "Admin mở khóa Strike thủ công";
+
+        AuditLog logEntry = new AuditLog();
+        logEntry.setActor(admin);
+        logEntry.setEntityType("user");
+        logEntry.setEntityId(student.getId());
+        logEntry.setAction("UNLOCK_STRIKE");
+        logEntry.setReason(reason);
+        logEntry.setOldData(Map.of(
+                "strikeCount", oldStrikes,
+                "lockedUntil", oldLockedUntil != null ? oldLockedUntil.toString() : "null"
+        ));
+        logEntry.setNewData(Map.of("strikeCount", 0, "lockedUntil", "null"));
+        auditRepo.save(logEntry);
+
+        notificationService.createAndSendEmail(
+                student, null, "APPEAL_RESULT",
+                "Tài khoản đã được mở khóa Strike",
+                "Quản trị viên đã mở khóa và đặt lại điểm vi phạm (Strike = 0) cho tài khoản của bạn. Lý do: " + reason
+        );
+
+        return new StrikeUserRow(
+                student.getId(),
+                student.getStudentId(),
+                student.getFullName(),
+                student.getEmail(),
+                student.getStrikeCount(),
+                student.getLockedUntil()
         );
     }
 }

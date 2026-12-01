@@ -56,6 +56,109 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
         """)
     long countWaitlistPosition(@Param("tripId") UUID tripId, @Param("seq") int seq);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Reservation r WHERE r.id = :id")
+    Optional<Reservation> findByIdForUpdate(@Param("id") UUID id);
+
+    @Query("""
+        SELECT r FROM Reservation r
+        JOIN FETCH r.trip t
+        JOIN FETCH t.origin
+        JOIN FETCH t.destination
+        WHERE r.user.id = :userId
+          AND r.status IN :statuses
+        ORDER BY t.departureTime DESC, r.createdAt DESC
+        """)
+    List<Reservation> findMyReservations(
+            @Param("userId") UUID userId,
+            @Param("statuses") Collection<ReservationStatus> statuses
+    );
+
+    @Query(value = """
+        SELECT id, pos FROM (
+            SELECT id, user_id, ROW_NUMBER() OVER (PARTITION BY trip_id ORDER BY waitlist_seq ASC) AS pos
+            FROM reservations
+            WHERE status = 'WAITLISTED'
+        ) ranked
+        WHERE user_id = :userId
+        """, nativeQuery = true)
+    List<Object[]> findDynamicWaitlistPositions(@Param("userId") UUID userId);
+
+    @Query(value = """
+        SELECT id, ROW_NUMBER() OVER (ORDER BY waitlist_seq ASC) AS pos
+        FROM reservations
+        WHERE trip_id = :tripId AND status = 'WAITLISTED'
+        """, nativeQuery = true)
+    List<Object[]> findDynamicWaitlistPositionsForTrip(@Param("tripId") UUID tripId);
+
+    @Query("""
+        SELECT r FROM Reservation r
+        JOIN FETCH r.user u
+        WHERE r.trip.id = :tripId
+        ORDER BY r.createdAt ASC
+        """)
+    List<Reservation> findAllByTripIdWithUser(@Param("tripId") UUID tripId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT r FROM Reservation r
+        JOIN FETCH r.user u
+        WHERE r.trip.id = :tripId
+          AND r.status = :status
+        ORDER BY r.waitlistSeq ASC
+        """)
+    List<Reservation> findByTripIdAndStatusOrderByWaitlistSeqAscForUpdate(
+            @Param("tripId") UUID tripId,
+            @Param("status") ReservationStatus status
+    );
+
+    @Query("""
+        SELECT r FROM Reservation r
+        JOIN FETCH r.trip t
+        JOIN FETCH r.user u
+        WHERE UPPER(r.ticketCode) = UPPER(:ticketCode)
+        """)
+    Optional<Reservation> findByTicketCodeWithTripAndUser(@Param("ticketCode") String ticketCode);
+
+    @Query("""
+        SELECT r FROM Reservation r
+        JOIN FETCH r.trip t
+        JOIN FETCH r.user u
+        WHERE r.trip.id = :tripId
+          AND UPPER(u.studentId) = UPPER(:studentId)
+          AND r.status IN :statuses
+        ORDER BY r.createdAt DESC
+        """)
+    List<Reservation> findByTripAndStudentIdAndStatusIn(
+            @Param("tripId") UUID tripId,
+            @Param("studentId") String studentId,
+            @Param("statuses") Collection<ReservationStatus> statuses
+    );
+
+    @Query("""
+        SELECT r FROM Reservation r
+        JOIN FETCH r.trip t
+        JOIN FETCH r.user u
+        WHERE r.status = :status
+          AND r.paymentExpiresAt IS NOT NULL
+          AND r.paymentExpiresAt < :cutoff
+        """)
+    List<Reservation> findExpiredPendingPayments(
+            @Param("status") ReservationStatus status,
+            @Param("cutoff") Instant cutoff
+    );
+
+    @Query("""
+        SELECT r FROM Reservation r
+        JOIN FETCH r.user u
+        WHERE r.trip.id = :tripId
+          AND r.status IN :statuses
+        """)
+    List<Reservation> findByTripIdAndStatusInWithUser(
+            @Param("tripId") UUID tripId,
+            @Param("statuses") Collection<ReservationStatus> statuses
+    );
+
     @Query("""
         SELECT new vn.edu.fpt.fbus.trip.dto.TripReservationCount(r.trip.id, r.status, COUNT(r))
         FROM Reservation r

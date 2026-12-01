@@ -34,6 +34,9 @@ public class User {
     @Column(name = "strike_count", nullable = false)
     private int strikeCount = 0;
 
+    @Column(name = "wallet_balance", nullable = false)
+    private int walletBalance = 0;
+
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
@@ -80,6 +83,8 @@ public class User {
     public void setRole(UserRole role) { this.role = role; }
     public int getStrikeCount() { return strikeCount; }
     public void setStrikeCount(int strikeCount) { this.strikeCount = strikeCount; }
+    public int getWalletBalance() { return walletBalance; }
+    public void setWalletBalance(int walletBalance) { this.walletBalance = walletBalance; }
     public Instant getLockedUntil() { return lockedUntil; }
     public void setLockedUntil(Instant lockedUntil) { this.lockedUntil = lockedUntil; }
     public boolean isActive() { return active; }

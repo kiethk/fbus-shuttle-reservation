@@ -5,6 +5,7 @@ import vn.edu.fpt.fbus.pass.enums.PaymentStatus;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import vn.edu.fpt.fbus.reservation.entity.Reservation;
 import vn.edu.fpt.fbus.user.entity.User;
 
 import java.time.Instant;
@@ -36,6 +37,13 @@ public class PaymentTransaction {
     @Column(name = "checkout_url")
     private String checkoutUrl;
 
+    @Column(nullable = false, length = 30)
+    private String purpose = "MONTHLY_PASS";
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reservation_id")
+    private Reservation reservation;
+
     @Column(name = "paid_at")
     private Instant paidAt;
 
@@ -53,6 +61,10 @@ public class PaymentTransaction {
     public void setStatus(PaymentStatus status) { this.status = status; }
     public String getCheckoutUrl() { return checkoutUrl; }
     public void setCheckoutUrl(String checkoutUrl) { this.checkoutUrl = checkoutUrl; }
+    public String getPurpose() { return purpose; }
+    public void setPurpose(String purpose) { this.purpose = purpose; }
+    public Reservation getReservation() { return reservation; }
+    public void setReservation(Reservation reservation) { this.reservation = reservation; }
     public Instant getPaidAt() { return paidAt; }
     public void setPaidAt(Instant paidAt) { this.paidAt = paidAt; }
     public Instant getCreatedAt() { return createdAt; }

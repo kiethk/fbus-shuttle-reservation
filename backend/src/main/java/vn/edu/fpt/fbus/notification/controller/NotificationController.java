@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,6 +17,7 @@ import vn.edu.fpt.fbus.notification.entity.Notification;
 import vn.edu.fpt.fbus.notification.repository.NotificationRepository;
 import vn.edu.fpt.fbus.user.entity.User;
 
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -54,6 +57,21 @@ public class NotificationController {
                         tripId(notification)))
                 .toList();
         return new NotificationPageResponse(items, result.getTotalElements(), page, pageSize);
+    }
+
+    @PatchMapping("/{id}/read")
+    @Transactional
+    public Map<String, Boolean> markRead(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id) {
+        Notification n = notificationRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy thông báo"));
+        if (!n.getUser().getId().equals(user.getId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Không có quyền thao tác thông báo này");
+        }
+        n.setRead(true);
+        notificationRepository.save(n);
+        return Map.of("read", true);
     }
 
     private UUID tripId(Notification notification) {

@@ -44,6 +44,15 @@ public class Reservation {
     @Column(name = "waitlist_seq")
     private Integer waitlistSeq;
 
+    @Column(name = "booking_type", nullable = false, length = 20)
+    private String bookingType = "PASS";
+
+    @Column(name = "paid_amount", nullable = false)
+    private int paidAmount = 0;
+
+    @Column(name = "payment_expires_at")
+    private Instant paymentExpiresAt;
+
     @Column(name = "boarded_at")
     private Instant boardedAt;
 
@@ -69,6 +78,12 @@ public class Reservation {
     public void setEntryType(EntryType entryType) { this.entryType = entryType; }
     public Integer getWaitlistSeq() { return waitlistSeq; }
     public void setWaitlistSeq(Integer waitlistSeq) { this.waitlistSeq = waitlistSeq; }
+    public String getBookingType() { return bookingType; }
+    public void setBookingType(String bookingType) { this.bookingType = bookingType; }
+    public int getPaidAmount() { return paidAmount; }
+    public void setPaidAmount(int paidAmount) { this.paidAmount = paidAmount; }
+    public Instant getPaymentExpiresAt() { return paymentExpiresAt; }
+    public void setPaymentExpiresAt(Instant paymentExpiresAt) { this.paymentExpiresAt = paymentExpiresAt; }
     public Instant getBoardedAt() { return boardedAt; }
     public void setBoardedAt(Instant boardedAt) { this.boardedAt = boardedAt; }
     public Instant getCancelledAt() { return cancelledAt; }
