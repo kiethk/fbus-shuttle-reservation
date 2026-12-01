@@ -14,6 +14,32 @@ export interface AuthUser {
   active: boolean;
 }
 
+export interface CachedPassInfo {
+  hasPass: boolean;
+  validFrom: string | null;
+  validUntil: string | null;
+  daysLeft: number;
+  pendingOrder: number | null;
+}
+
+export const sessionCache: {
+  user: AuthUser | null;
+  pass: CachedPassInfo | null;
+  sidebarCollapsed: boolean;
+  notifications: unknown[] | null;
+  trips: { key: string; items: unknown[]; demoMode: boolean } | null;
+  locations: unknown[] | null;
+  tickets: Record<string, { items: unknown[]; demoMode: boolean }>;
+} = {
+  user: null,
+  pass: null,
+  sidebarCollapsed: false,
+  notifications: null,
+  trips: null,
+  locations: null,
+  tickets: {},
+};
+
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(TOKEN_KEY);
@@ -31,11 +57,18 @@ export function getStoredUser(): AuthUser | null {
 }
 
 export function saveSession(token: string, user: AuthUser) {
+  sessionCache.user = user;
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
 
 export function clearSession() {
+  sessionCache.user = null;
+  sessionCache.pass = null;
+  sessionCache.notifications = null;
+  sessionCache.trips = null;
+  sessionCache.locations = null;
+  sessionCache.tickets = {};
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
 }
