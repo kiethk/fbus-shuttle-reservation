@@ -1,1 +1,162 @@
 @import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --color-fpt-orange: #f37021;
+  --color-fpt-orange-hover: #dc5f14;
+  --color-fpt-navy: #0f172a;
+}
+
+.fbus-ambient-bg {
+  background-color: #f0f4f9;
+}
+
+.liquid-glass {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    0 10px 30px -10px rgba(15, 23, 42, 0.06),
+    0 1px 3px rgba(15, 23, 42, 0.03),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.95);
+}
+
+.liquid-glass-sidebar {
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border-right: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    4px 0 25px -5px rgba(15, 23, 42, 0.04),
+    inset -1px 0 1px rgba(255, 255, 255, 0.65);
+}
+
+.liquid-glass-orange {
+  background: linear-gradient(135deg, rgba(243, 112, 33, 0.94) 0%, rgba(216, 73, 0, 0.96) 100%);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    0 10px 24px -6px rgba(243, 112, 33, 0.4),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.4);
+}
+
+.liquid-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.liquid-shine::after {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -60%;
+  width: 40%;
+  height: 200%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: rotate(25deg);
+  transition: transform 0.75s ease;
+  pointer-events: none;
+}
+
+.liquid-shine:hover::after {
+  transform: rotate(25deg) translate(380%, 0);
+}
+
+.fbus-pass-card {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(243, 112, 33, 0.36) 0%, transparent 45%),
+    radial-gradient(circle at 88% 82%, rgba(56, 189, 248, 0.16) 0%, transparent 42%),
+    linear-gradient(135deg, #2b2421 0%, #1c2432 52%, #0f172a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+@keyframes scan-laser {
+  0% {
+    top: 8%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    top: 90%;
+    opacity: 0;
+  }
+}
+
+.animate-scan {
+  animation: scan-laser 3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.qr-corner-frame {
+  position: relative;
+}
+
+.qr-corner-frame::before,
+.qr-corner-frame::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  border-radius: 1.25rem;
+}
+
+/* Native popover support for browsers without :popover-open */
+@supports not selector(:popover-open) {
+  .fbus-popover[popover]:not(.\:popover-open):not([data-fallback-open="true"]) {
+    display: none;
+  }
+}
+
+.fbus-popover:is(:popover-open, .\:popover-open),
+.fbus-popover[data-fallback-open="true"] {
+  display: block;
+}
+
+@supports (position-area: block-end) {
+  .fbus-popover[popover] {
+    inset: auto;
+    margin: 0;
+    margin-block-start: 0.5rem;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: block-end) {
+  .fbus-popover[popover],
+  .fbus-popover[data-fallback-open="true"] {
+    position: fixed;
+    inset-block-end: 4.5rem;
+    inset-inline-start: 1rem;
+    inset-block-start: auto;
+    inset-inline-end: auto;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
