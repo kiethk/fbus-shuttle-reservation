@@ -163,7 +163,7 @@ public class RoutingService {
             }
             destNodeId = nearestDest.loc.getId();
             destLabel = nearestDest.loc.getName();
-            nearestDestNote = formatAccessHint("Từ trạm trả " + nearestDest.loc.getName() + " tới điểm đến", nearestDest.distKm);
+            nearestDestNote = formatDestHint(nearestDest.loc.getName(), nearestDest.distKm);
         } else {
             Location destLocation = resolveDestination(toLocationId, activeLocations, locationById);
             destNodeId = destLocation.getId();
@@ -190,7 +190,7 @@ public class RoutingService {
             }
             startNodeId = nearestOrigin.loc.getId();
             originLabel = nearestOrigin.loc.getName();
-            nearestOriginNote = formatAccessHint("Từ vị trí của bạn tới trạm " + nearestOrigin.loc.getName(), nearestOrigin.distKm);
+            nearestOriginNote = formatAccessHint(nearestOrigin.loc.getName(), nearestOrigin.distKm);
         } else {
             if (fromLocationId == null || !locationById.containsKey(fromLocationId)) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng chọn điểm xuất phát hoặc vị trí trên bản đồ");
@@ -200,7 +200,7 @@ public class RoutingService {
             originLabel = chosenOrigin.getName();
             if (fromLat != null && fromLng != null && chosenOrigin.getLat() != null && chosenOrigin.getLng() != null) {
                 double dist = SegmentOccupancyHelper.haversineKm(fromLat, fromLng, chosenOrigin.getLat(), chosenOrigin.getLng());
-                nearestOriginNote = formatAccessHint("Từ vị trí của bạn tới trạm " + chosenOrigin.getName(), dist);
+                nearestOriginNote = formatAccessHint(chosenOrigin.getName(), dist);
             }
         }
 
@@ -431,8 +431,37 @@ public class RoutingService {
 
         List<RoutingOptionItem> options = new ArrayList<>();
 
-        List<GraphEdge> fastestPath = runDijkstra(graph, startNodeId, destNodeId, Strategy.FASTEST, false);
-        List<GraphEdge> lowestCostPath = runDijkstra(graph, startNodeId, destNodeId, Strategy.LOWEST_COST, false);
+        List<GraphEdge> fastestPath = stripBoundaryWalks(
+                runDijkstra(graph, startNodeId, destNodeId, Strategy.FASTEST, false),
+                usingVirtualStart,
+                usingVirtualDest);
+        List<GraphEdge> lowestCostPath = stripBoundaryWalks(
+                runDijkstra(graph, startNodeId, destNodeId, Strategy.LOWEST_COST, false),
+                usingVirtualStart,
+                usingVirtualDest);
+
+        // If a leading/trailing inter-stop WALK was stripped, update the self-transfer hint to the actual boarding/alighting stop
+        List<GraphEdge> primaryPath = !fastestPath.isEmpty() ? fastestPath : lowestCostPath;
+        if (!primaryPath.isEmpty()) {
+            if (usingVirtualStart && fromLat != null && fromLng != null) {
+                GraphEdge first = primaryPath.get(0);
+                Location actualBoard = locationById.get(first.fromId);
+                if (actualBoard != null && actualBoard.getLat() != null && actualBoard.getLng() != null) {
+                    double d = SegmentOccupancyHelper.haversineKm(fromLat, fromLng, actualBoard.getLat(), actualBoard.getLng());
+                    nearestOriginNote = formatAccessHint(actualBoard.getName(), d);
+                    originLabel = actualBoard.getName();
+                }
+            }
+            if (usingVirtualDest && toLat != null && toLng != null) {
+                GraphEdge last = primaryPath.get(primaryPath.size() - 1);
+                Location actualAlight = locationById.get(last.toId);
+                if (actualAlight != null && actualAlight.getLat() != null && actualAlight.getLng() != null) {
+                    double d = SegmentOccupancyHelper.haversineKm(actualAlight.getLat(), actualAlight.getLng(), toLat, toLng);
+                    nearestDestNote = formatDestHint(actualAlight.getName(), d);
+                    destLabel = actualAlight.getName();
+                }
+            }
+        }
 
         boolean sameFastestAndCheapest = !fastestPath.isEmpty() && sameItinerary(fastestPath, lowestCostPath);
         if (!fastestPath.isEmpty()) {
@@ -629,13 +658,25 @@ public class RoutingService {
         );
     }
 
-    private String formatAccessHint(String prefix, double distKm) {
-        if (distKm <= MAX_REALISTIC_WALK_KM) {
-            int mins = Math.max(2, (int) Math.round((distKm / WALK_SPEED_KMH) * 60.0));
-            return String.format("%s: ~%.1f km (đi bộ ~%d phút)", prefix, distKm, mins);
+    private List<GraphEdge> stripBoundaryWalks(List<GraphEdge> path, boolean stripStart, boolean stripEnd) {
+        if (path.isEmpty()) return path;
+        int start = 0;
+        int end = path.size();
+        while (stripStart && start < end - 1 && "WALK".equals(path.get(start).mode)) {
+            start++;
         }
-        int mins = Math.max(2, (int) Math.round((distKm / ACCESS_VEHICLE_SPEED_KMH) * 60.0));
-        return String.format("%s: ~%.1f km (đi xe máy ~%d phút)", prefix, distKm, mins);
+        while (stripEnd && end - 1 > start && "WALK".equals(path.get(end - 1).mode)) {
+            end--;
+        }
+        return path.subList(start, end);
+    }
+
+    private String formatAccessHint(String stopName, double distKm) {
+        return String.format("Tự di chuyển tới trạm %s (cách ~%.1f km)", stopName, distKm);
+    }
+
+    private String formatDestHint(String stopName, double distKm) {
+        return String.format("Từ trạm %s tự di chuyển tới điểm đến (cách ~%.1f km)", stopName, distKm);
     }
 
     private LocationDist findNearestStop(List<Location> activeLocations, double lat, double lng) {
