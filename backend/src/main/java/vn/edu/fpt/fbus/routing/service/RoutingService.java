@@ -1,0 +1,601 @@
+package vn.edu.fpt.fbus.routing.service;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.edu.fpt.fbus.admin.service.SystemConfigService;
+import vn.edu.fpt.fbus.common.ApiException;
+import vn.edu.fpt.fbus.pass.repository.MonthlyPassRepository;
+import vn.edu.fpt.fbus.reservation.entity.Reservation;
+import vn.edu.fpt.fbus.reservation.enums.ReservationStatus;
+import vn.edu.fpt.fbus.reservation.repository.ReservationRepository;
+import vn.edu.fpt.fbus.reservation.service.SegmentOccupancyHelper;
+import vn.edu.fpt.fbus.routing.dto.RouteCoordinate;
+import vn.edu.fpt.fbus.routing.dto.RoutingLegItem;
+import vn.edu.fpt.fbus.routing.dto.RoutingOptionItem;
+import vn.edu.fpt.fbus.routing.dto.RoutingSuggestResponse;
+import vn.edu.fpt.fbus.telemetry.entity.TripTelemetry;
+import vn.edu.fpt.fbus.telemetry.repository.TripTelemetryRepository;
+import vn.edu.fpt.fbus.trip.entity.Location;
+import vn.edu.fpt.fbus.trip.entity.Route;
+import vn.edu.fpt.fbus.trip.entity.RouteStop;
+import vn.edu.fpt.fbus.trip.entity.Trip;
+import vn.edu.fpt.fbus.trip.entity.Vehicle;
+import vn.edu.fpt.fbus.trip.enums.RouteMode;
+import vn.edu.fpt.fbus.trip.enums.TripStatus;
+import vn.edu.fpt.fbus.trip.repository.LocationRepository;
+import vn.edu.fpt.fbus.trip.repository.RouteRepository;
+import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
+import vn.edu.fpt.fbus.trip.repository.TripRepository;
+import vn.edu.fpt.fbus.user.entity.User;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
+import java.util.*;
+
+@Service
+public class RoutingService {
+
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final UUID START_VIRTUAL_ID = UUID.fromString("00000000-0000-0000-0000-000000000000");
+    private static final double WALK_SPEED_KMH = 4.5;
+    private static final double INTER_STOP_WALK_KM = 0.85;
+    private static final double START_PRIMARY_WALK_KM = 2.0;
+    private static final double START_MAX_WALK_KM = 5.0;
+    private static final List<ReservationStatus> OCCUPIED_STATUSES =
+            List.of(ReservationStatus.PENDING_PAYMENT, ReservationStatus.CONFIRMED, ReservationStatus.BOARDED);
+
+    private final LocationRepository locationRepo;
+    private final RouteRepository routeRepo;
+    private final RouteStopRepository routeStopRepo;
+    private final TripRepository tripRepo;
+    private final ReservationRepository reservationRepo;
+    private final TripTelemetryRepository telemetryRepo;
+    private final MonthlyPassRepository passRepo;
+    private final SystemConfigService configService;
+
+    public RoutingService(
+            LocationRepository locationRepo,
+            RouteRepository routeRepo,
+            RouteStopRepository routeStopRepo,
+            TripRepository tripRepo,
+            ReservationRepository reservationRepo,
+            TripTelemetryRepository telemetryRepo,
+            MonthlyPassRepository passRepo,
+            SystemConfigService configService) {
+        this.locationRepo = locationRepo;
+        this.routeRepo = routeRepo;
+        this.routeStopRepo = routeStopRepo;
+        this.tripRepo = tripRepo;
+        this.reservationRepo = reservationRepo;
+        this.telemetryRepo = telemetryRepo;
+        this.passRepo = passRepo;
+        this.configService = configService;
+    }
+
+    @Transactional(readOnly = true)
+    public RoutingSuggestResponse suggest(
+            User user,
+            UUID fromLocationId,
+            UUID toLocationId,
+            Double fromLat,
+            Double fromLng,
+            String dateValue) {
+
+        Instant now = Instant.now();
+        LocalDate targetDate = parseDateOrDefault(dateValue);
+        Instant windowStart = targetDate.atStartOfDay(VN_ZONE).toInstant();
+        if (windowStart.isBefore(now.minus(Duration.ofHours(1)))) {
+            windowStart = now.minus(Duration.ofHours(1));
+        }
+        Instant windowEnd = targetDate.plusDays(2).atStartOfDay(VN_ZONE).toInstant();
+
+        List<Location> activeLocations = locationRepo.findAllByActiveTrueOrderByNameAsc();
+        Map<UUID, Location> locationById = new HashMap<>();
+        for (Location loc : activeLocations) {
+            locationById.put(loc.getId(), loc);
+        }
+
+        Location destLocation = resolveDestination(toLocationId, activeLocations, locationById);
+        boolean usingVirtualStart = fromLocationId == null && fromLat != null && fromLng != null;
+        UUID startNodeId;
+        String originLabel;
+
+        if (usingVirtualStart) {
+            startNodeId = START_VIRTUAL_ID;
+            originLabel = String.format("Vị trí đã chọn (%.4f, %.4f)", fromLat, fromLng);
+        } else {
+            if (fromLocationId == null || !locationById.containsKey(fromLocationId)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng chọn điểm xuất phát hoặc vị trí trên bản đồ");
+            }
+            startNodeId = fromLocationId;
+            originLabel = locationById.get(fromLocationId).getName();
+        }
+
+        if (startNodeId.equals(destLocation.getId())) {
+            return new RoutingSuggestResponse(
+                    false,
+                    "Điểm xuất phát trùng với điểm đến.",
+                    originLabel,
+                    destLocation.getName(),
+                    hasActivePass(user, now),
+                    List.of()
+            );
+        }
+
+        boolean userHasPass = hasActivePass(user, now);
+        int singleTripFare = configService.getInt("single_trip_price", 7000);
+        int fbusUserFare = userHasPass ? 0 : singleTripFare;
+
+        Map<UUID, List<GraphEdge>> graph = new HashMap<>();
+
+        // 1. Virtual START node edges (WALK <= 2km, fallback top 3 within <= 5km)
+        if (usingVirtualStart) {
+            List<LocationDist> candidates = new ArrayList<>();
+            for (Location loc : activeLocations) {
+                double dist = SegmentOccupancyHelper.haversineKm(fromLat, fromLng, loc.getLat(), loc.getLng());
+                if (dist <= START_MAX_WALK_KM) {
+                    candidates.add(new LocationDist(loc, dist));
+                }
+            }
+            candidates.sort(Comparator.comparingDouble(LocationDist::distKm));
+            if (candidates.isEmpty()) {
+                return new RoutingSuggestResponse(
+                        true,
+                        "Vị trí của bạn nằm ngoài vùng phục vụ F-BUS (bán kính 20km quanh FPTU Campus).",
+                        originLabel,
+                        destLocation.getName(),
+                        userHasPass,
+                        List.of()
+                );
+            }
+            List<LocationDist> chosen = candidates.stream().filter(c -> c.distKm <= START_PRIMARY_WALK_KM).toList();
+            if (chosen.isEmpty()) {
+                chosen = candidates.subList(0, Math.min(3, candidates.size()));
+            }
+            for (LocationDist ld : chosen) {
+                int walkMins = Math.max(2, (int) Math.round((ld.distKm / WALK_SPEED_KMH) * 60.0));
+                List<RouteCoordinate> path = List.of(
+                        new RouteCoordinate(fromLat, fromLng),
+                        new RouteCoordinate(ld.loc.getLat(), ld.loc.getLng())
+                );
+                addEdge(graph, new GraphEdge(
+                        START_VIRTUAL_ID, ld.loc.getId(), "WALK", "WALK", "WALK", "Đi bộ ra trạm đón",
+                        null, null, null, originLabel, ld.loc.getName(), null, null,
+                        0, round2(ld.distKm), walkMins, 0, 0, false, null, path
+                ));
+            }
+        }
+
+        // 2. Inter-stop WALK transfer edges (<= 850m)
+        for (int i = 0; i < activeLocations.size(); i++) {
+            Location a = activeLocations.get(i);
+            for (int j = i + 1; j < activeLocations.size(); j++) {
+                Location b = activeLocations.get(j);
+                double dist = SegmentOccupancyHelper.haversineKm(a.getLat(), a.getLng(), b.getLat(), b.getLng());
+                if (dist <= INTER_STOP_WALK_KM) {
+                    int walkMins = Math.max(2, (int) Math.round((dist / WALK_SPEED_KMH) * 60.0));
+                    List<RouteCoordinate> pathAB = List.of(
+                            new RouteCoordinate(a.getLat(), a.getLng()),
+                            new RouteCoordinate(b.getLat(), b.getLng())
+                    );
+                    List<RouteCoordinate> pathBA = List.of(
+                            new RouteCoordinate(b.getLat(), b.getLng()),
+                            new RouteCoordinate(a.getLat(), a.getLng())
+                    );
+                    addEdge(graph, new GraphEdge(
+                            a.getId(), b.getId(), "WALK", "WALK", "WALK", "Đi bộ chuyển trạm",
+                            null, null, null, a.getName(), b.getName(), null, null,
+                            0, round2(dist), walkMins, 0, 0, false, null, pathAB
+                    ));
+                    addEdge(graph, new GraphEdge(
+                            b.getId(), a.getId(), "WALK", "WALK", "WALK", "Đi bộ chuyển trạm",
+                            null, null, null, b.getName(), a.getName(), null, null,
+                            0, round2(dist), walkMins, 0, 0, false, null, pathBA
+                    ));
+                }
+            }
+        }
+
+        // 3. F-BUS edges from OPEN trips with available seats on segment
+        List<Trip> openTrips = tripRepo.findOpenTripsInWindow(TripStatus.OPEN, windowStart, windowEnd);
+        List<UUID> tripIds = openTrips.stream().map(Trip::getId).toList();
+        Map<UUID, List<Reservation>> occupiedByTrip = new HashMap<>();
+        if (!tripIds.isEmpty()) {
+            for (Reservation r : reservationRepo.findByTripIdInAndStatusIn(tripIds, OCCUPIED_STATUSES)) {
+                occupiedByTrip.computeIfAbsent(r.getTrip().getId(), ignored -> new ArrayList<>()).add(r);
+            }
+        }
+        Map<UUID, TripTelemetry> telemetryByTrip = new HashMap<>();
+        if (!tripIds.isEmpty()) {
+            for (TripTelemetry tt : telemetryRepo.findAllByTripIdIn(tripIds)) {
+                telemetryByTrip.put(tt.getTripId(), tt);
+            }
+        }
+
+        List<Route> allRoutes = routeRepo.findAllByActiveTrueOrderByCodeAsc();
+        Map<UUID, List<RouteStop>> stopsByRoute = new HashMap<>();
+        List<UUID> allRouteIds = allRoutes.stream().map(Route::getId).toList();
+        if (!allRouteIds.isEmpty()) {
+            for (RouteStop rs : routeStopRepo.findByRouteIdInOrderByStopOrderAsc(allRouteIds)) {
+                stopsByRoute.computeIfAbsent(rs.getRoute().getId(), ignored -> new ArrayList<>()).add(rs);
+            }
+        }
+
+        for (Trip trip : openTrips) {
+            Route route = trip.getRoute();
+            if (route == null || route.getMode() != RouteMode.FBUS) {
+                continue;
+            }
+            List<RouteStop> stops = stopsByRoute.getOrDefault(route.getId(), List.of());
+            if (stops.size() < 2) {
+                continue;
+            }
+            Vehicle v = trip.getVehicle();
+            double avgSpeed = v != null ? v.getAvgSpeedKmh() : 38.0;
+            int fuelCostPerKm = v != null ? v.getFuelCostPerKm() : 3500;
+            int capacity = trip.getCapacity();
+            String vCode = trip.getVehicleCode() != null ? trip.getVehicleCode() : (v != null ? v.getVehicleCode() : "01");
+
+            TripTelemetry tt = telemetryByTrip.get(trip.getId());
+            double speedFactor = 1.0;
+            if (tt != null && tt.getSpeedKmh() != null && tt.getSpeedKmh() >= 4.0
+                    && tt.getUpdatedAt().isAfter(now.minus(Duration.ofSeconds(120)))) {
+                speedFactor = Math.max(0.6, Math.min(3.0, avgSpeed / tt.getSpeedKmh()));
+            }
+
+            List<Reservation> occupied = occupiedByTrip.getOrDefault(trip.getId(), List.of());
+            double effectiveLoad = Math.max(8.0, capacity * 0.65);
+
+            for (int i = 0; i < stops.size(); i++) {
+                RouteStop fromStop = stops.get(i);
+                for (int j = i + 1; j < stops.size(); j++) {
+                    RouteStop toStop = stops.get(j);
+                    int maxOcc = SegmentOccupancyHelper.maxOccupiedOnRange(
+                            occupied, fromStop.getStopOrder(), toStop.getStopOrder());
+                    if (maxOcc >= capacity) {
+                        continue;
+                    }
+                    double segDist = Math.max(0.5, toStop.getDistanceFromStartKm() - fromStop.getDistanceFromStartKm());
+                    int baseMins = Math.max(3, toStop.getEstimatedOffsetMins() - fromStop.getEstimatedOffsetMins());
+                    int etaMins = Math.max(3, (int) Math.round(baseMins * speedFactor));
+                    int stopCount = j - i;
+                    int fuelPerPassenger = (int) Math.round((segDist * fuelCostPerKm) / effectiveLoad);
+
+                    List<RouteCoordinate> path = new ArrayList<>();
+                    for (int k = i; k <= j; k++) {
+                        Location loc = stops.get(k).getLocation();
+                        if (loc.getLat() != null && loc.getLng() != null) {
+                            path.add(new RouteCoordinate(loc.getLat(), loc.getLng()));
+                        }
+                    }
+
+                    Instant boardTime = trip.getDepartureTime().plus(Duration.ofMinutes(fromStop.getEstimatedOffsetMins()));
+                    addEdge(graph, new GraphEdge(
+                            fromStop.getLocation().getId(),
+                            toStop.getLocation().getId(),
+                            "FBUS",
+                            route.getServiceType().name(),
+                            route.getCode(),
+                            route.getName(),
+                            trip.getId(),
+                            vCode,
+                            capacity,
+                            fromStop.getLocation().getName(),
+                            toStop.getLocation().getName(),
+                            fromStop.getStopOrder(),
+                            toStop.getStopOrder(),
+                            stopCount,
+                            round2(segDist),
+                            etaMins,
+                            fuelPerPassenger,
+                            fbusUserFare,
+                            true,
+                            boardTime,
+                            path
+                    ));
+                }
+            }
+        }
+
+        // 4. METRO Line 1 bi-directional edges (reference fare & headway)
+        for (Route route : allRoutes) {
+            if (route.getMode() != RouteMode.METRO) {
+                continue;
+            }
+            List<RouteStop> stops = stopsByRoute.getOrDefault(route.getId(), List.of());
+            int waitMins = Math.max(3, route.getHeadwayMins() / 2);
+            for (int i = 0; i < stops.size(); i++) {
+                for (int j = 0; j < stops.size(); j++) {
+                    if (i == j) continue;
+                    RouteStop fromStop = stops.get(i);
+                    RouteStop toStop = stops.get(j);
+                    double dist = Math.max(1.0, Math.abs(toStop.getDistanceFromStartKm() - fromStop.getDistanceFromStartKm()));
+                    int travelMins = Math.max(3, Math.abs(toStop.getEstimatedOffsetMins() - fromStop.getEstimatedOffsetMins()));
+                    int stopCount = Math.abs(j - i);
+                    int metroFare = Math.min(route.getBaseFareVnd(), 7000 + stopCount * 1000);
+
+                    List<RouteCoordinate> path = new ArrayList<>();
+                    int step = i < j ? 1 : -1;
+                    for (int k = i; k != j + step; k += step) {
+                        Location loc = stops.get(k).getLocation();
+                        if (loc.getLat() != null && loc.getLng() != null) {
+                            path.add(new RouteCoordinate(loc.getLat(), loc.getLng()));
+                        }
+                    }
+
+                    addEdge(graph, new GraphEdge(
+                            fromStop.getLocation().getId(),
+                            toStop.getLocation().getId(),
+                            "METRO",
+                            "METRO",
+                            route.getCode(),
+                            route.getName(),
+                            null,
+                            "METRO-1",
+                            null,
+                            fromStop.getLocation().getName(),
+                            toStop.getLocation().getName(),
+                            fromStop.getStopOrder(),
+                            toStop.getStopOrder(),
+                            stopCount,
+                            round2(dist),
+                            waitMins + travelMins,
+                            0,
+                            metroFare,
+                            false,
+                            null,
+                            path
+                    ));
+                }
+            }
+        }
+
+        List<RoutingOptionItem> options = new ArrayList<>();
+
+        List<GraphEdge> fastestPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.FASTEST, false);
+        if (!fastestPath.isEmpty()) {
+            options.add(toOptionItem("FASTEST", "Nhanh nhất & Ít dừng nhất", "Tối ưu ETA",
+                    "Ưu tiên tốc độ & tuyến Express/Feeder ít dừng; nếu hết chỗ tự động rơi về tuyến F-BUS thường.", fastestPath));
+        }
+
+        List<GraphEdge> lowestCostPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.LOWEST_COST, false);
+        if (!lowestCostPath.isEmpty()) {
+            options.add(toOptionItem("LOWEST_COST", "Tiết kiệm chi phí & nhiên liệu", "Tối ưu Chi phí",
+                    userHasPass
+                            ? "Tận dụng Thẻ F-BUS (0đ) và ưu tiên xe lớn 45 chỗ có chi phí nhiên liệu/khách thấp nhất."
+                            : "Tối thiểu hóa tổng tiền vé lượt và chi phí nhiên liệu trên mỗi hành khách.",
+                    lowestCostPath));
+        }
+
+        List<GraphEdge> metroComboPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.BALANCED_MULTIMODAL, true);
+        if (metroComboPath.isEmpty()) {
+            metroComboPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.BALANCED_MULTIMODAL, false);
+        }
+        if (!metroComboPath.isEmpty()) {
+            boolean hasMetro = metroComboPath.stream().anyMatch(e -> "METRO".equals(e.mode));
+            options.add(toOptionItem(
+                    "BALANCED_MULTIMODAL",
+                    hasMetro ? "Kết hợp Metro Tuyến 1 + F-BUS" : "Tuyến F-BUS Cân bằng",
+                    hasMetro ? "Combination Metro" : "F-BUS Tiêu chuẩn",
+                    hasMetro
+                            ? "Kết hợp Metro Tuyến 1 tránh kẹt xe trục Xa lộ Hà Nội + xe F-BUS Feeder chặng cuối vào trường."
+                            : "Không có chặng Metro rút ngắn lộ trình này — sử dụng tuyến F-BUS cân bằng.",
+                    metroComboPath
+            ));
+        }
+
+        return new RoutingSuggestResponse(
+                false,
+                options.isEmpty() ? "Hiện chưa có chuyến phù hợp trong khung giờ này." : "Đã tìm thấy " + options.size() + " phương án tối ưu.",
+                originLabel,
+                destLocation.getName(),
+                userHasPass,
+                options
+        );
+    }
+
+    private List<GraphEdge> runDijkstra(
+            Map<UUID, List<GraphEdge>> graph,
+            UUID startId,
+            UUID destId,
+            Strategy strategy,
+            boolean requireMetro) {
+
+        record StateKey(UUID nodeId, boolean usedMetro) {}
+        record QueueNode(StateKey key, double cost, int hops, GraphEdge lastEdge) {}
+
+        Map<StateKey, Double> bestCost = new HashMap<>();
+        Map<StateKey, StateKey> prevState = new HashMap<>();
+        Map<StateKey, GraphEdge> prevEdge = new HashMap<>();
+
+        StateKey startKey = new StateKey(startId, false);
+        bestCost.put(startKey, 0.0);
+
+        PriorityQueue<QueueNode> pq = new PriorityQueue<>(Comparator.comparingDouble(QueueNode::cost));
+        pq.add(new QueueNode(startKey, 0.0, 0, null));
+
+        StateKey bestTarget = null;
+        double bestTargetCost = Double.MAX_VALUE;
+
+        while (!pq.isEmpty()) {
+            QueueNode cur = pq.poll();
+            if (cur.cost > bestCost.getOrDefault(cur.key, Double.MAX_VALUE)) {
+                continue;
+            }
+            if (cur.key.nodeId().equals(destId) && (!requireMetro || cur.key.usedMetro())) {
+                bestTarget = cur.key;
+                bestTargetCost = cur.cost;
+                break;
+            }
+            if (cur.hops >= 5) {
+                continue;
+            }
+
+            for (GraphEdge edge : graph.getOrDefault(cur.key.nodeId(), List.of())) {
+                // Prevent consecutive WALK edges or redundant consecutive same-mode Metro hops
+                if (cur.lastEdge != null && "WALK".equals(cur.lastEdge.mode) && "WALK".equals(edge.mode)) {
+                    continue;
+                }
+                if (cur.lastEdge != null && "METRO".equals(cur.lastEdge.mode) && "METRO".equals(edge.mode)) {
+                    continue;
+                }
+                // Time-feasibility between 2 F-BUS trips
+                if (cur.lastEdge != null && "FBUS".equals(cur.lastEdge.mode) && "FBUS".equals(edge.mode)
+                        && cur.lastEdge.departureTime != null && edge.departureTime != null) {
+                    Instant leg1Arrive = cur.lastEdge.departureTime.plus(Duration.ofMinutes(cur.lastEdge.durationMins));
+                    long gapMins = Duration.between(leg1Arrive, edge.departureTime).toMinutes();
+                    if (gapMins < 5 || gapMins > 45) {
+                        continue;
+                    }
+                }
+
+                double edgeWeight = edgeWeight(edge, strategy);
+                if (cur.lastEdge != null && !cur.lastEdge.mode.equals(edge.mode)) {
+                    edgeWeight += (strategy == Strategy.FASTEST ? 4.0 : 200.0);
+                }
+
+                StateKey nextKey = new StateKey(edge.toId, cur.key.usedMetro() || "METRO".equals(edge.mode));
+                double nextCost = cur.cost + edgeWeight;
+                if (nextCost < bestCost.getOrDefault(nextKey, Double.MAX_VALUE)) {
+                    bestCost.put(nextKey, nextCost);
+                    prevState.put(nextKey, cur.key);
+                    prevEdge.put(nextKey, edge);
+                    pq.add(new QueueNode(nextKey, nextCost, cur.hops + 1, edge));
+                }
+            }
+        }
+
+        if (bestTarget == null || bestTargetCost == Double.MAX_VALUE) {
+            return List.of();
+        }
+        LinkedList<GraphEdge> path = new LinkedList<>();
+        StateKey curr = bestTarget;
+        while (prevEdge.containsKey(curr)) {
+            path.addFirst(prevEdge.get(curr));
+            curr = prevState.get(curr);
+        }
+        return path;
+    }
+
+    private double edgeWeight(GraphEdge edge, Strategy strategy) {
+        return switch (strategy) {
+            case FASTEST -> edge.durationMins + (edge.stopCount * 2.0) + ("EXPRESS".equals(edge.serviceType) ? -1.5 : 0.0);
+            case LOWEST_COST -> edge.ticketCostVnd + (edge.fuelCostVnd * 2.0) + (edge.durationMins * 15.0);
+            case BALANCED_MULTIMODAL -> (edge.durationMins * 120.0) + (edge.ticketCostVnd * 0.15) + (edge.stopCount * 60.0);
+        };
+    }
+
+    private RoutingOptionItem toOptionItem(
+            String strategy,
+            String label,
+            String badge,
+            String summary,
+            List<GraphEdge> edges) {
+        double totalDist = 0.0;
+        int totalEta = 0;
+        int totalStops = 0;
+        int totalFuel = 0;
+        int totalTicket = 0;
+        boolean includesMetro = false;
+
+        List<RoutingLegItem> legs = new ArrayList<>();
+        for (GraphEdge e : edges) {
+            totalDist += e.distanceKm;
+            totalEta += e.durationMins;
+            totalStops += e.stopCount;
+            totalFuel += e.fuelCostVnd;
+            totalTicket += e.ticketCostVnd;
+            if ("METRO".equals(e.mode)) {
+                includesMetro = true;
+            }
+            legs.add(new RoutingLegItem(
+                    e.mode, e.serviceType, e.routeCode, e.routeName,
+                    e.tripId, e.vehicleCode, e.vehicleCapacity,
+                    e.fromId.equals(START_VIRTUAL_ID) ? null : e.fromId,
+                    e.fromName, e.toId, e.toName,
+                    e.boardingStopOrder, e.alightingStopOrder,
+                    e.stopCount, e.distanceKm, e.durationMins,
+                    e.fuelCostVnd, e.ticketCostVnd, e.bookableInApp,
+                    e.departureTime, e.path
+            ));
+        }
+
+        return new RoutingOptionItem(
+                strategy, label, badge, summary,
+                round2(totalDist), totalEta, totalStops, totalFuel, totalTicket,
+                includesMetro, legs
+        );
+    }
+
+    private Location resolveDestination(UUID toLocationId, List<Location> activeLocations, Map<UUID, Location> byId) {
+        if (toLocationId != null && byId.containsKey(toLocationId)) {
+            return byId.get(toLocationId);
+        }
+        return activeLocations.stream()
+                .filter(l -> "FPTU Campus".equalsIgnoreCase(l.getName()))
+                .findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy điểm đến"));
+    }
+
+    private LocalDate parseDateOrDefault(String dateValue) {
+        if (dateValue == null || dateValue.isBlank()) {
+            return LocalDate.now(VN_ZONE);
+        }
+        try {
+            return LocalDate.parse(dateValue);
+        } catch (DateTimeParseException ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Ngày không hợp lệ");
+        }
+    }
+
+    private boolean hasActivePass(User user, Instant now) {
+        if (user == null) {
+            return false;
+        }
+        return passRepo.findTopByUserIdOrderByValidUntilDesc(user.getId())
+                .map(p -> !p.getValidUntil().isBefore(now))
+                .orElse(false);
+    }
+
+    private void addEdge(Map<UUID, List<GraphEdge>> graph, GraphEdge edge) {
+        graph.computeIfAbsent(edge.fromId, ignored -> new ArrayList<>()).add(edge);
+    }
+
+    private double round2(double v) {
+        return Math.round(v * 100.0) / 100.0;
+    }
+
+    private enum Strategy {
+        FASTEST, LOWEST_COST, BALANCED_MULTIMODAL
+    }
+
+    private record LocationDist(Location loc, double distKm) {}
+
+    private record GraphEdge(
+            UUID fromId,
+            UUID toId,
+            String mode,
+            String serviceType,
+            String routeCode,
+            String routeName,
+            UUID tripId,
+            String vehicleCode,
+            Integer vehicleCapacity,
+            String fromName,
+            String toName,
+            Integer boardingStopOrder,
+            Integer alightingStopOrder,
+            int stopCount,
+            double distanceKm,
+            int durationMins,
+            int fuelCostVnd,
+            int ticketCostVnd,
+            boolean bookableInApp,
+            Instant departureTime,
+            List<RouteCoordinate> path
+    ) {}
+}
