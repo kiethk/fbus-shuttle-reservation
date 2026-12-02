@@ -194,7 +194,7 @@ export function FbusLeafletMap({
     pinLayerRef.current = L.layerGroup().addTo(map);
 
     map.on("click", (e: L.LeafletMouseEvent) => {
-      if (clickHandlerRef.current) {
+      if (pinModeRef.current && clickHandlerRef.current) {
         clickHandlerRef.current(
           Number(e.latlng.lat.toFixed(5)),
           Number(e.latlng.lng.toFixed(5)),
