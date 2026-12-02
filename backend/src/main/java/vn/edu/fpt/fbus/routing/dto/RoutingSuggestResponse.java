@@ -8,5 +8,7 @@ public record RoutingSuggestResponse(
         String originLabel,
         String destinationLabel,
         boolean userHasActivePass,
-        List<RoutingOptionItem> options
+        List<RoutingOptionItem> options,
+        String nearestOriginNote,
+        String nearestDestNote
 ) {}

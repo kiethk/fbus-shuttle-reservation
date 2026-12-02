@@ -139,12 +139,30 @@ public class RoutingService {
             locationById.put(loc.getId(), loc);
         }
 
+        boolean userHasPass = hasActivePass(user, now);
+        String nearestOriginNote = null;
+        String nearestDestNote = null;
+
         boolean usingVirtualDest = toLocationId == null && toLat != null && toLng != null;
         UUID destNodeId;
         String destLabel;
         if (usingVirtualDest) {
-            destNodeId = END_VIRTUAL_ID;
-            destLabel = "Điểm đến đã chọn";
+            LocationDist nearestDest = findNearestStop(activeLocations, toLat, toLng);
+            if (nearestDest == null) {
+                return new RoutingSuggestResponse(
+                        true,
+                        "Điểm đến nằm ngoài vùng phục vụ F-BUS (cách trạm gần nhất hơn 5km).",
+                        "Vị trí của bạn",
+                        "Điểm đến đã chọn",
+                        userHasPass,
+                        List.of(),
+                        null,
+                        null
+                );
+            }
+            destNodeId = nearestDest.loc.getId();
+            destLabel = nearestDest.loc.getName();
+            nearestDestNote = String.format("Trạm trả gần điểm đến nhất: %s (~%.1f km)", nearestDest.loc.getName(), nearestDest.distKm);
         } else {
             Location destLocation = resolveDestination(toLocationId, activeLocations, locationById);
             destNodeId = destLocation.getId();
@@ -156,8 +174,22 @@ public class RoutingService {
         String originLabel;
 
         if (usingVirtualStart) {
-            startNodeId = START_VIRTUAL_ID;
-            originLabel = "Vị trí của bạn";
+            LocationDist nearestOrigin = findNearestStop(activeLocations, fromLat, fromLng);
+            if (nearestOrigin == null) {
+                return new RoutingSuggestResponse(
+                        true,
+                        "Vị trí xuất phát nằm ngoài vùng phục vụ F-BUS (cách trạm gần nhất hơn 5km).",
+                        "Vị trí của bạn",
+                        destLabel,
+                        userHasPass,
+                        List.of(),
+                        null,
+                        nearestDestNote
+                );
+            }
+            startNodeId = nearestOrigin.loc.getId();
+            originLabel = nearestOrigin.loc.getName();
+            nearestOriginNote = String.format("Trạm đón gần bạn nhất: %s (~%.1f km)", nearestOrigin.loc.getName(), nearestOrigin.distKm);
         } else {
             if (fromLocationId == null || !locationById.containsKey(fromLocationId)) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng chọn điểm xuất phát hoặc vị trí trên bản đồ");
@@ -169,107 +201,22 @@ public class RoutingService {
         if (startNodeId.equals(destNodeId)) {
             return new RoutingSuggestResponse(
                     false,
-                    "Điểm xuất phát trùng với điểm đến.",
+                    "Trạm gần điểm xuất phát trùng với điểm đến.",
                     originLabel,
                     destLabel,
-                    hasActivePass(user, now),
-                    List.of()
+                    userHasPass,
+                    List.of(),
+                    nearestOriginNote,
+                    nearestDestNote
             );
         }
 
-        boolean userHasPass = hasActivePass(user, now);
         int singleTripFare = configService.getInt("single_trip_price", 7000);
         int fbusUserFare = userHasPass ? 0 : singleTripFare;
 
         Map<UUID, List<GraphEdge>> graph = new HashMap<>();
 
-        // 1. Virtual START node edges (WALK <= 1km, ACCESS 1-5km)
-        if (usingVirtualStart) {
-            List<LocationDist> candidates = new ArrayList<>();
-            for (Location loc : activeLocations) {
-                double dist = SegmentOccupancyHelper.haversineKm(fromLat, fromLng, loc.getLat(), loc.getLng());
-                if (dist <= START_MAX_WALK_KM) {
-                    candidates.add(new LocationDist(loc, dist));
-                }
-            }
-            candidates.sort(Comparator.comparingDouble(LocationDist::distKm));
-            if (candidates.isEmpty()) {
-                return new RoutingSuggestResponse(
-                        true,
-                        "Vị trí xuất phát nằm ngoài vùng phục vụ F-BUS (cách trạm gần nhất hơn 5km).",
-                        originLabel,
-                        destLabel,
-                        userHasPass,
-                        List.of()
-                );
-            }
-            List<LocationDist> chosen = candidates.stream().filter(c -> c.distKm <= START_PRIMARY_WALK_KM).toList();
-            if (chosen.isEmpty()) {
-                chosen = candidates.subList(0, Math.min(6, candidates.size()));
-            }
-            for (LocationDist ld : chosen) {
-                boolean walkable = ld.distKm <= MAX_REALISTIC_WALK_KM;
-                String legMode = walkable ? "WALK" : "ACCESS";
-                String legLabel = walkable ? "Đi bộ ra trạm đón" : "Di chuyển ra trạm (Xe máy / GrabBike)";
-                double speed = walkable ? WALK_SPEED_KMH : ACCESS_VEHICLE_SPEED_KMH;
-                int accessMins = Math.max(2, (int) Math.round((ld.distKm / speed) * 60.0));
-                int accessFareVnd = walkable ? 0 : (int) Math.round(Math.max(10000.0, ld.distKm * 5000.0));
-                List<RouteCoordinate> path = List.of(
-                        new RouteCoordinate(fromLat, fromLng),
-                        new RouteCoordinate(ld.loc.getLat(), ld.loc.getLng())
-                );
-                addEdge(graph, new GraphEdge(
-                        START_VIRTUAL_ID, ld.loc.getId(), legMode, legMode, legMode, legLabel,
-                        null, null, null, originLabel, ld.loc.getName(), null, null,
-                        0, round2(ld.distKm), accessMins, 0, accessFareVnd, false, null, path
-                ));
-            }
-        }
-
-        // 1b. Virtual END node edges (from nearby transit stops -> pinned/GPS destination)
-        if (usingVirtualDest) {
-            List<LocationDist> candidates = new ArrayList<>();
-            for (Location loc : activeLocations) {
-                double dist = SegmentOccupancyHelper.haversineKm(loc.getLat(), loc.getLng(), toLat, toLng);
-                if (dist <= START_MAX_WALK_KM) {
-                    candidates.add(new LocationDist(loc, dist));
-                }
-            }
-            candidates.sort(Comparator.comparingDouble(LocationDist::distKm));
-            if (candidates.isEmpty()) {
-                return new RoutingSuggestResponse(
-                        true,
-                        "Điểm đến nằm ngoài vùng phục vụ F-BUS (cách trạm gần nhất hơn 5km).",
-                        originLabel,
-                        destLabel,
-                        userHasPass,
-                        List.of()
-                );
-            }
-            List<LocationDist> chosen = candidates.stream().filter(c -> c.distKm <= START_PRIMARY_WALK_KM).toList();
-            if (chosen.isEmpty()) {
-                chosen = candidates.subList(0, Math.min(6, candidates.size()));
-            }
-            for (LocationDist ld : chosen) {
-                boolean walkable = ld.distKm <= MAX_REALISTIC_WALK_KM;
-                String legMode = walkable ? "WALK" : "ACCESS";
-                String legLabel = walkable ? "Đi bộ tới điểm đến" : "Di chuyển tới điểm đến (Xe máy / GrabBike)";
-                double speed = walkable ? WALK_SPEED_KMH : ACCESS_VEHICLE_SPEED_KMH;
-                int accessMins = Math.max(2, (int) Math.round((ld.distKm / speed) * 60.0));
-                int accessFareVnd = walkable ? 0 : (int) Math.round(Math.max(10000.0, ld.distKm * 5000.0));
-                List<RouteCoordinate> path = List.of(
-                        new RouteCoordinate(ld.loc.getLat(), ld.loc.getLng()),
-                        new RouteCoordinate(toLat, toLng)
-                );
-                addEdge(graph, new GraphEdge(
-                        ld.loc.getId(), END_VIRTUAL_ID, legMode, legMode, legMode, legLabel,
-                        null, null, null, ld.loc.getName(), destLabel, null, null,
-                        0, round2(ld.distKm), accessMins, 0, accessFareVnd, false, null, path
-                ));
-            }
-        }
-
-        // 2. Inter-stop WALK transfer edges (<= 850m)
+        // 1. Inter-stop WALK transfer edges (<= 850m)
         for (int i = 0; i < activeLocations.size(); i++) {
             Location a = activeLocations.get(i);
             for (int j = i + 1; j < activeLocations.size(); j++) {
@@ -288,12 +235,12 @@ public class RoutingService {
                     addEdge(graph, new GraphEdge(
                             a.getId(), b.getId(), "WALK", "WALK", "WALK", "Đi bộ chuyển trạm",
                             null, null, null, a.getName(), b.getName(), null, null,
-                            0, round2(dist), walkMins, 0, 0, false, null, pathAB
+                            0, round2(dist), walkMins, 0, 0, false, null, pathAB, null
                     ));
                     addEdge(graph, new GraphEdge(
                             b.getId(), a.getId(), "WALK", "WALK", "WALK", "Đi bộ chuyển trạm",
                             null, null, null, b.getName(), a.getName(), null, null,
-                            0, round2(dist), walkMins, 0, 0, false, null, pathBA
+                            0, round2(dist), walkMins, 0, 0, false, null, pathBA, null
                     ));
                 }
             }
@@ -349,6 +296,14 @@ public class RoutingService {
             List<Reservation> occupied = occupiedByTrip.getOrDefault(trip.getId(), List.of());
             double effectiveLoad = Math.max(8.0, capacity * 0.65);
 
+            List<RouteCoordinate> fullRoutePath = new ArrayList<>();
+            for (RouteStop rs : stops) {
+                Location loc = rs.getLocation();
+                if (loc.getLat() != null && loc.getLng() != null) {
+                    fullRoutePath.add(new RouteCoordinate(loc.getLat(), loc.getLng()));
+                }
+            }
+
             for (int i = 0; i < stops.size(); i++) {
                 RouteStop fromStop = stops.get(i);
                 for (int j = i + 1; j < stops.size(); j++) {
@@ -394,7 +349,8 @@ public class RoutingService {
                             fbusUserFare,
                             true,
                             boardTime,
-                            path
+                            path,
+                            fullRoutePath
                     ));
                 }
             }
@@ -407,6 +363,13 @@ public class RoutingService {
             }
             List<RouteStop> stops = stopsByRoute.getOrDefault(route.getId(), List.of());
             int waitMins = Math.max(3, route.getHeadwayMins() / 2);
+            List<RouteCoordinate> fullMetroPath = new ArrayList<>();
+            for (RouteStop rs : stops) {
+                Location loc = rs.getLocation();
+                if (loc.getLat() != null && loc.getLng() != null) {
+                    fullMetroPath.add(new RouteCoordinate(loc.getLat(), loc.getLng()));
+                }
+            }
             for (int i = 0; i < stops.size(); i++) {
                 for (int j = 0; j < stops.size(); j++) {
                     if (i == j) continue;
@@ -447,7 +410,8 @@ public class RoutingService {
                             metroFare,
                             false,
                             null,
-                            path
+                            path,
+                            fullMetroPath
                     ));
                 }
             }
@@ -489,7 +453,9 @@ public class RoutingService {
                 originLabel,
                 destLabel,
                 userHasPass,
-                options
+                options,
+                nearestOriginNote,
+                nearestDestNote
         );
     }
 
@@ -640,7 +606,7 @@ public class RoutingService {
                     e.boardingStopOrder, e.alightingStopOrder,
                     e.stopCount, e.distanceKm, e.durationMins,
                     e.fuelCostVnd, e.ticketCostVnd, e.bookableInApp,
-                    e.departureTime, e.path
+                    e.departureTime, e.path, e.fullRoutePath
             ));
         }
 
@@ -649,6 +615,18 @@ public class RoutingService {
                 round2(totalDist), totalEta, totalStops, totalFuel, totalTicket,
                 includesMetro, legs
         );
+    }
+
+    private LocationDist findNearestStop(List<Location> activeLocations, double lat, double lng) {
+        LocationDist best = null;
+        for (Location loc : activeLocations) {
+            if (loc.getLat() == null || loc.getLng() == null) continue;
+            double dist = SegmentOccupancyHelper.haversineKm(lat, lng, loc.getLat(), loc.getLng());
+            if (dist <= START_MAX_WALK_KM && (best == null || dist < best.distKm)) {
+                best = new LocationDist(loc, dist);
+            }
+        }
+        return best;
     }
 
     private Location resolveDestination(UUID toLocationId, List<Location> activeLocations, Map<UUID, Location> byId) {
@@ -727,6 +705,7 @@ public class RoutingService {
             int ticketCostVnd,
             boolean bookableInApp,
             Instant departureTime,
-            List<RouteCoordinate> path
+            List<RouteCoordinate> path,
+            List<RouteCoordinate> fullRoutePath
     ) {}
 }

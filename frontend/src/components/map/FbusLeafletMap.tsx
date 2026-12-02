@@ -27,15 +27,40 @@ export interface FbusLeafletMapProps {
 function makeStopIcon(kind?: string) {
   const isCampus = kind === "CAMPUS";
   const isMetro = kind === "METRO_STATION";
-  const bg = isCampus ? "#EA580C" : isMetro ? "#0891B2" : "#2563EB";
-  const label = isCampus ? "FPT" : isMetro ? "M1" : "B";
-  const size = isCampus ? 28 : 22;
-
+  if (isCampus) {
+    return L.divIcon({
+      className: "fbus-stop-icon",
+      html: `<div style="width:24px;height:24px;border-radius:9999px;background:#EA580C;color:#fff;font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,0.22);">FPT</div>`,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+    });
+  }
+  const color = isMetro ? "#0891B2" : "#2563EB";
   return L.divIcon({
     className: "fbus-stop-icon",
-    html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bg};color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,0.28);">${label}</div>`,
+    html: `<div style="width:10px;height:10px;border-radius:9999px;background:#fff;border:2.5px solid ${color};box-shadow:0 1px 3px rgba(15,23,42,0.2);"></div>`,
+    iconSize: [10, 10],
+    iconAnchor: [5, 5],
+  });
+}
+
+function makeRouteStopDot(color: string, active: boolean) {
+  const size = active ? 11 : 8;
+  const opacity = active ? 1 : 0.55;
+  return L.divIcon({
+    className: "fbus-route-dot",
+    html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:#fff;border:2.5px solid ${color};opacity:${opacity};box-shadow:0 1px 3px rgba(15,23,42,0.22);"></div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
+  });
+}
+
+function makeEndpointBadge(label: string, bg: string) {
+  return L.divIcon({
+    className: "fbus-endpoint-badge",
+    html: `<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:9999px;background:${bg};color:#fff;font-size:11px;font-weight:700;border:2px solid #fff;box-shadow:0 2px 8px rgba(15,23,42,0.24);white-space:nowrap;transform:translate(-50%,-125%);">${label}</div>`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
   });
 }
 
@@ -178,11 +203,13 @@ export function FbusLeafletMap({
     };
   }, []);
 
-  // Draw active locations (Hub, Metro stations, Pickup points)
+  // Draw background stops ONLY when no route is selected (keeps active MultiGo route view clean & uncluttered)
   useEffect(() => {
     const layer = stopsLayerRef.current;
     if (!layer) return;
     layer.clearLayers();
+    if (selectedOption && selectedOption.legs.length > 0) return;
+
     for (const loc of locations) {
       if (loc.lat == null || loc.lng == null) continue;
       L.marker([loc.lat, loc.lng], { icon: makeStopIcon(loc.kind) })
@@ -191,9 +218,9 @@ export function FbusLeafletMap({
         )
         .addTo(layer);
     }
-  }, [locations]);
+  }, [locations, selectedOption]);
 
-  // Draw selected route polylines snapped to real HCMC roads via OSRM (cached)
+  // Draw MultiGo-style full route line (soft translucent) + active riding segment (bold) + clean stop dots
   useEffect(() => {
     const layer = routeLayerRef.current;
     const map = mapRef.current;
@@ -207,46 +234,100 @@ export function FbusLeafletMap({
       if (!layer || !map || !selectedOption) return;
       const resolvedLegs = await Promise.all(
         selectedOption.legs.map(async (leg) => {
-          if (!leg.path || leg.path.length < 2) {
-            return { leg, latlngs: [] as [number, number][] };
-          }
-          if (leg.mode === "METRO") {
-            return {
-              leg,
-              latlngs: leg.path.map((p) => [p.lat, p.lng] as [number, number]),
-            };
-          }
+          const isMetro = leg.mode === "METRO";
           const profile = leg.mode === "WALK" ? "foot" : "driving";
-          const latlngs = await fetchRoadGeometry(profile, leg.path);
-          return { leg, latlngs };
+
+          const activeLatLngs =
+            !leg.path || leg.path.length < 2
+              ? ([] as [number, number][])
+              : isMetro
+                ? leg.path.map((p) => [p.lat, p.lng] as [number, number])
+                : await fetchRoadGeometry(profile, leg.path);
+
+          const fullLatLngs =
+            !leg.fullRoutePath || leg.fullRoutePath.length < 2
+              ? ([] as [number, number][])
+              : isMetro
+                ? leg.fullRoutePath.map((p) => [p.lat, p.lng] as [number, number])
+                : await fetchRoadGeometry("driving", leg.fullRoutePath);
+
+          return { leg, activeLatLngs, fullLatLngs };
         }),
       );
 
       if (cancelled) return;
       layer.clearLayers();
 
-      const allPoints: L.LatLngExpression[] = [];
-      for (const { leg, latlngs } of resolvedLegs) {
-        if (latlngs.length < 2) continue;
-        allPoints.push(...latlngs);
+      const fitPoints: L.LatLngExpression[] = [];
 
+      for (const { leg, activeLatLngs, fullLatLngs } of resolvedLegs) {
         const isWalk = leg.mode === "WALK";
-        const isAccess = leg.mode === "ACCESS";
         const isMetro = leg.mode === "METRO";
-        L.polyline(latlngs, {
-          color: isWalk ? "#64748B" : isAccess ? "#EA580C" : isMetro ? "#0891B2" : "#2563EB",
-          weight: isWalk || isAccess ? 4 : 6,
-          opacity: 0.92,
-          dashArray: isWalk || isAccess ? "6 8" : undefined,
-        })
-          .bindPopup(
-            `<div style="font-size:12px"><strong>${leg.routeName}</strong><br/>${leg.fromName} → ${leg.toName} (${leg.durationMins} phút · ${leg.distanceKm} km)</div>`,
-          )
-          .addTo(layer);
+        const lineColor = isWalk ? "#64748B" : isMetro ? "#0891B2" : "#2563EB";
+
+        // 1. Full route line in soft translucent stroke (so student sees the entire route line like MultiGo)
+        if (fullLatLngs.length >= 2) {
+          L.polyline(fullLatLngs, {
+            color: lineColor,
+            weight: 4,
+            opacity: 0.28,
+          }).addTo(layer);
+
+          for (const stopCoord of leg.fullRoutePath ?? []) {
+            L.marker([stopCoord.lat, stopCoord.lng], {
+              icon: makeRouteStopDot(lineColor, false),
+              interactive: false,
+            }).addTo(layer);
+          }
+        }
+
+        // 2. Active segment (boarding -> alighting) in bold crisp stroke
+        if (activeLatLngs.length >= 2) {
+          fitPoints.push(...activeLatLngs);
+          L.polyline(activeLatLngs, {
+            color: lineColor,
+            weight: isWalk ? 4 : 6,
+            opacity: 0.96,
+            dashArray: isWalk ? "5 7" : undefined,
+          })
+            .bindPopup(
+              `<div style="font-size:12px"><strong>${leg.routeName}</strong><br/>${leg.fromName} → ${leg.toName} (${leg.durationMins} phút · ${leg.distanceKm} km)</div>`,
+            )
+            .addTo(layer);
+
+          for (const stopCoord of leg.path ?? []) {
+            L.marker([stopCoord.lat, stopCoord.lng], {
+              icon: makeRouteStopDot(lineColor, true),
+              interactive: false,
+              zIndexOffset: 200,
+            }).addTo(layer);
+          }
+        }
       }
 
-      if (allPoints.length >= 2) {
-        map.fitBounds(L.latLngBounds(allPoints), { padding: [36, 36], maxZoom: 15 });
+      // 3. Highlight clear Boarding & Alighting endpoint pills
+      const firstLeg = selectedOption.legs[0];
+      const lastLeg = selectedOption.legs[selectedOption.legs.length - 1];
+      const firstCoord = firstLeg?.path?.[0];
+      const lastCoord = lastLeg?.path?.[lastLeg.path.length - 1];
+
+      if (firstCoord) {
+        L.marker([firstCoord.lat, firstCoord.lng], {
+          icon: makeEndpointBadge(`Lên: ${firstLeg.fromName}`, "#2563EB"),
+          interactive: false,
+          zIndexOffset: 600,
+        }).addTo(layer);
+      }
+      if (lastCoord) {
+        L.marker([lastCoord.lat, lastCoord.lng], {
+          icon: makeEndpointBadge(`Xuống: ${lastLeg.toName}`, "#EA580C"),
+          interactive: false,
+          zIndexOffset: 600,
+        }).addTo(layer);
+      }
+
+      if (fitPoints.length >= 2) {
+        map.fitBounds(L.latLngBounds(fitPoints), { padding: [48, 48], maxZoom: 15 });
       }
     }
 
@@ -324,25 +405,11 @@ export function FbusLeafletMap({
   }, [pinSelectMode]);
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+    <div className="fbus-multigo-map relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
       <div
         ref={containerRef}
         className={`w-full ${heightClass}`}
       />
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[400] flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] font-semibold text-slate-700">
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#EA580C]" /> FPTU Hub
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#2563EB]" /> F-BUS
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#0891B2]" /> Metro L1
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#0F172A]" /> Xe Live
-        </span>
-      </div>
     </div>
   );
 }

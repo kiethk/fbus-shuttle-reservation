@@ -208,3 +208,8 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+/* MultiGo-style calm muted map canvas so transit lines and stop dots stand out cleanly */
+.fbus-multigo-map .leaflet-tile-pane {
+  filter: saturate(0.22) brightness(1.06) contrast(0.92);
+}

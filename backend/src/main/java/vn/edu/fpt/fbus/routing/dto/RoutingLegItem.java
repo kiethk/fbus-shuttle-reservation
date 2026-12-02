@@ -25,5 +25,6 @@ public record RoutingLegItem(
         int ticketCostVnd,
         boolean bookableInApp,
         Instant departureTime,
-        List<RouteCoordinate> path
+        List<RouteCoordinate> path,
+        List<RouteCoordinate> fullRoutePath
 ) {}

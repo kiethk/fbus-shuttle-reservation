@@ -302,6 +302,13 @@ export function RouteFinderPanel({
       {/* 2 Clean Horizontal Rows + Shared Detail Panel Below */}
       {result && result.options.length > 0 && (
         <div className="space-y-3 border-t border-slate-100 pt-3">
+          {(result.nearestOriginNote || result.nearestDestNote) && (
+            <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 space-y-0.5">
+              {result.nearestOriginNote && <p>{result.nearestOriginNote}</p>}
+              {result.nearestDestNote && <p>{result.nearestDestNote}</p>}
+            </div>
+          )}
+
           <div className="space-y-2">
             {result.options.slice(0, 2).map((opt) => {
               const isSelected = selectedOption?.strategy === opt.strategy;

@@ -40,7 +40,7 @@ export interface RoutingLegItem {
   vehicleCapacity: number | null;
   fromLocationId: string | null;
   fromName: string;
-  toLocationId: string;
+  toLocationId: string | null;
   toName: string;
   boardingStopOrder: number | null;
   alightingStopOrder: number | null;
@@ -52,6 +52,7 @@ export interface RoutingLegItem {
   bookableInApp: boolean;
   departureTime: string | null;
   path: RouteCoordinate[];
+  fullRoutePath?: RouteCoordinate[] | null;
 }
 
 export interface RoutingOptionItem {
@@ -75,6 +76,8 @@ export interface RoutingSuggestResponse {
   destinationLabel: string;
   userHasActivePass: boolean;
   options: RoutingOptionItem[];
+  nearestOriginNote?: string | null;
+  nearestDestNote?: string | null;
 }
 
 export interface LiveFleetStopItem {
