@@ -41,7 +41,7 @@ public class ReservationController {
     public ResponseEntity<Map<String, Object>> book(
             @AuthenticationPrincipal User user,
             @Valid @RequestBody BookReservationRequest req) {
-        ReservationResponse res = reservationService.book(user, req.tripId());
+        ReservationResponse res = reservationService.book(user, req.tripId(), req.boardingStopOrder(), req.alightingStopOrder());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("reservation", res));
     }
 

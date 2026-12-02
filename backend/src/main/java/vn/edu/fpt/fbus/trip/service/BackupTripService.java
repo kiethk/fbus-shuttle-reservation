@@ -104,6 +104,8 @@ public class BackupTripService {
         Trip backup = new Trip();
         backup.setOrigin(mainTrip.getOrigin());
         backup.setDestination(mainTrip.getDestination());
+        backup.setRoute(mainTrip.getRoute());
+        backup.setVehicleCode(mainTrip.getVehicleCode() != null ? mainTrip.getVehicleCode() + "-B" : "00-B");
         backup.setDepartureTime(mainTrip.getDepartureTime());
         backup.setCapacity(mainTrip.getCapacity());
         backup.setStatus(TripStatus.OPEN);

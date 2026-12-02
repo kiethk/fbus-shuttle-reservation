@@ -135,13 +135,7 @@ public class ReminderSchedulerService {
 
             Trip trip = tripRepo.findByIdForUpdate(locked.getTrip().getId()).orElse(null);
             if (trip != null && trip.getStatus() == TripStatus.OPEN) {
-                boolean inBoardingWindow = trip.getBoardingOpenedAt() != null
-                        || !now.isBefore(trip.getDepartureTime().minus(Duration.ofMinutes(boardingOpenMins)));
-                if (!inBoardingWindow) {
-                    reservationRepo.findFirstByTripIdAndStatusOrderByWaitlistSeqAsc(
-                            trip.getId(), ReservationStatus.WAITLISTED)
-                            .ifPresent(next -> reservationService.promoteWaitlistedReservation(next, trip, now));
-                }
+                reservationService.promoteEligibleWaitlistForTrip(trip, now);
             }
             log.info("Đã hủy giữ chỗ quá hạn thanh toán: {}", locked.getTicketCode());
         }

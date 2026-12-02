@@ -56,11 +56,24 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
             SELECT t FROM Trip t
             JOIN FETCH t.origin
             JOIN FETCH t.destination
+            LEFT JOIN FETCH t.route
+            LEFT JOIN FETCH t.vehicle
             WHERE t.departureTime >= :start
               AND t.departureTime < :end
               AND t.departureTime > :now
               AND t.status = :status
-              AND (:originId IS NULL OR t.origin.id = :originId)
+              AND (
+                :originId IS NULL
+                OR t.origin.id = :originId
+                OR (
+                  t.route IS NOT NULL AND EXISTS (
+                    SELECT rs FROM RouteStop rs
+                    WHERE rs.route = t.route
+                      AND rs.location.id = :originId
+                      AND rs.stopOrder < (SELECT MAX(rs2.stopOrder) FROM RouteStop rs2 WHERE rs2.route = t.route)
+                  )
+                )
+              )
             ORDER BY t.departureTime ASC
             """)
     List<Trip> findSearchTrips(

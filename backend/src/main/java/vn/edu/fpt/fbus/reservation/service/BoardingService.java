@@ -9,6 +9,7 @@ import vn.edu.fpt.fbus.admin.service.SystemConfigService;
 import vn.edu.fpt.fbus.common.ApiException;
 import vn.edu.fpt.fbus.notification.service.NotificationService;
 import vn.edu.fpt.fbus.reservation.dto.BoardingScanResponse;
+import vn.edu.fpt.fbus.reservation.dto.DepartStopResponse;
 import vn.edu.fpt.fbus.reservation.dto.RosterConfirmedItem;
 import vn.edu.fpt.fbus.reservation.dto.RosterResponse;
 import vn.edu.fpt.fbus.reservation.dto.RosterStats;
@@ -18,8 +19,11 @@ import vn.edu.fpt.fbus.reservation.entity.Reservation;
 import vn.edu.fpt.fbus.reservation.enums.EntryType;
 import vn.edu.fpt.fbus.reservation.enums.ReservationStatus;
 import vn.edu.fpt.fbus.reservation.repository.ReservationRepository;
+import vn.edu.fpt.fbus.trip.entity.Location;
+import vn.edu.fpt.fbus.trip.entity.RouteStop;
 import vn.edu.fpt.fbus.trip.entity.Trip;
 import vn.edu.fpt.fbus.trip.enums.TripStatus;
+import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
 import vn.edu.fpt.fbus.user.entity.User;
 import vn.edu.fpt.fbus.user.repository.UserRepository;
@@ -48,6 +52,7 @@ public class BoardingService {
                     ReservationStatus.PENDING_PAYMENT, ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.EXPIRED);
 
     private final TripRepository tripRepo;
+    private final RouteStopRepository routeStopRepo;
     private final ReservationRepository reservationRepo;
     private final ReservationService reservationService;
     private final UserRepository userRepo;
@@ -57,6 +62,7 @@ public class BoardingService {
 
     public BoardingService(
             TripRepository tripRepo,
+            RouteStopRepository routeStopRepo,
             ReservationRepository reservationRepo,
             ReservationService reservationService,
             UserRepository userRepo,
@@ -64,6 +70,7 @@ public class BoardingService {
             NotificationService notificationService,
             AuditLogRepository auditLogRepo) {
         this.tripRepo = tripRepo;
+        this.routeStopRepo = routeStopRepo;
         this.reservationRepo = reservationRepo;
         this.reservationService = reservationService;
         this.userRepo = userRepo;
@@ -211,9 +218,11 @@ public class BoardingService {
                 if (!isInBoardingWindow(trip, now)) {
                     throw new ApiException(HttpStatus.BAD_REQUEST, "Chưa tới giờ vớt chỗ");
                 }
-                long occupiedCount = reservationRepo.countByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
-                if (occupiedCount >= trip.getCapacity()) {
-                    throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ");
+                List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
+                int maxOnSegment = SegmentOccupancyHelper.maxOccupiedOnRange(
+                        occupied, locked.getBoardingStopOrder(), locked.getAlightingStopOrder());
+                if (maxOnSegment >= trip.getCapacity()) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ trên chặng này");
                 }
                 locked.setStatus(ReservationStatus.BOARDED);
                 locked.setBoardedAt(now);
@@ -294,9 +303,11 @@ public class BoardingService {
             throw new ApiException(HttpStatus.CONFLICT, "Vé không ở trạng thái NO_SHOW");
         }
 
-        long occupiedCount = reservationRepo.countByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
-        if (occupiedCount >= trip.getCapacity()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ, không thể hoàn tác No-show");
+        List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
+        int maxOnSegment = SegmentOccupancyHelper.maxOccupiedOnRange(
+                occupied, reservation.getBoardingStopOrder(), reservation.getAlightingStopOrder());
+        if (maxOnSegment >= trip.getCapacity()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ trên chặng này, không thể hoàn tác No-show");
         }
 
         reservation.setStatus(ReservationStatus.BOARDED);
@@ -327,6 +338,11 @@ public class BoardingService {
 
     @Transactional
     public BoardingScanResponse walkIn(UUID tripId, String rawStudentId) {
+        return walkIn(tripId, rawStudentId, null, null);
+    }
+
+    @Transactional
+    public BoardingScanResponse walkIn(UUID tripId, String rawStudentId, Integer boardingStopReq, Integer alightingStopReq) {
         Instant now = Instant.now();
         String studentId = rawStudentId.trim().toUpperCase();
 
@@ -339,9 +355,20 @@ public class BoardingService {
         User student = userRepo.findByStudentIdIgnoreCase(studentId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên " + studentId));
 
-        long occupiedCount = reservationRepo.countByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
-        if (occupiedCount >= trip.getCapacity()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ");
+        List<RouteStop> stops = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                : List.of();
+        int lastStopOrder = stops.isEmpty() ? 2 : stops.getLast().getStopOrder();
+        int boardingOrder = boardingStopReq != null ? boardingStopReq : Math.min(trip.getCurrentBoardingStopOrder(), lastStopOrder - 1);
+        int alightingOrder = alightingStopReq != null ? alightingStopReq : lastStopOrder;
+        if (boardingOrder < 1 || alightingOrder > lastStopOrder || boardingOrder >= alightingOrder) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chặng đón/trả walk-in không hợp lệ");
+        }
+
+        List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
+        int maxOnSegment = SegmentOccupancyHelper.maxOccupiedOnRange(occupied, boardingOrder, alightingOrder);
+        if (maxOnSegment >= trip.getCapacity()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ trên chặng này");
         }
 
         if (reservationRepo.existsByTripIdAndUserIdAndStatusIn(tripId, student.getId(), ACTIVE_STATUSES)) {
@@ -358,6 +385,17 @@ public class BoardingService {
                     "Sinh viên đã có vé chuyến khác lệch dưới " + overlapMins + " phút");
         }
 
+        Location boardingLoc = stops.stream()
+                .filter(s -> s.getStopOrder() == boardingOrder)
+                .map(RouteStop::getLocation)
+                .findFirst()
+                .orElse(trip.getOrigin());
+        Location alightingLoc = stops.stream()
+                .filter(s -> s.getStopOrder() == alightingOrder)
+                .map(RouteStop::getLocation)
+                .findFirst()
+                .orElse(trip.getDestination());
+
         // Walk-in does NOT require monthly/weekly pass and does NOT block locked_until
         Reservation walkIn = new Reservation();
         walkIn.setTrip(trip);
@@ -366,6 +404,10 @@ public class BoardingService {
         walkIn.setStatus(ReservationStatus.BOARDED);
         walkIn.setEntryType(EntryType.WALK_IN);
         walkIn.setBookingType("WALK_IN");
+        walkIn.setBoardingLocation(boardingLoc);
+        walkIn.setAlightingLocation(alightingLoc);
+        walkIn.setBoardingStopOrder(boardingOrder);
+        walkIn.setAlightingStopOrder(alightingOrder);
         walkIn.setBoardedAt(now);
         walkIn = reservationRepo.save(walkIn);
 
@@ -376,6 +418,80 @@ public class BoardingService {
                 student.getStudentId(),
                 student.getFullName(),
                 walkIn.getStatus().name()
+        );
+    }
+
+    @Transactional
+    public DepartStopResponse departStop(User coordinator, UUID tripId, Integer stopOrderReq) {
+        Instant now = Instant.now();
+        Trip trip = tripRepo.findByIdForUpdate(tripId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
+        if (trip.getStatus() != TripStatus.OPEN) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến đã xuất bến hoặc bị hủy");
+        }
+
+        List<RouteStop> stops = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                : List.of();
+        int totalStops = stops.isEmpty() ? 2 : stops.getLast().getStopOrder();
+        int lastBoardingStop = Math.max(1, totalStops - 1);
+        int departedStop = stopOrderReq != null ? stopOrderReq : trip.getCurrentBoardingStopOrder();
+        if (departedStop < 1 || departedStop > lastBoardingStop) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Thứ tự trạm không hợp lệ (1.." + lastBoardingStop + ")");
+        }
+
+        List<Reservation> all = reservationRepo.findAllByTripIdWithUser(tripId);
+        int noShowCount = 0;
+        int expiredCount = 0;
+        boolean isFinalBoardingStop = departedStop >= lastBoardingStop;
+
+        for (Reservation r : all) {
+            if (r.getBoardingStopOrder() <= departedStop) {
+                if (r.getStatus() == ReservationStatus.CONFIRMED) {
+                    r.setStatus(ReservationStatus.NO_SHOW);
+                    r.setNoShowAt(now);
+                    reservationRepo.save(r);
+                    User student = userRepo.findByIdForUpdate(r.getUser().getId()).orElse(r.getUser());
+                    applyStrike(student, trip, now);
+                    noShowCount++;
+                } else if (r.getStatus() == ReservationStatus.WAITLISTED
+                        || r.getStatus() == ReservationStatus.PENDING_PAYMENT) {
+                    r.setStatus(ReservationStatus.EXPIRED);
+                    reservationRepo.save(r);
+                    expiredCount++;
+                }
+            }
+        }
+
+        int nextStop = Math.min(totalStops, departedStop + 1);
+        trip.setCurrentBoardingStopOrder(nextStop);
+        if (isFinalBoardingStop) {
+            trip.setStatus(TripStatus.DEPARTED);
+        }
+        tripRepo.save(trip);
+
+        AuditLog log = new AuditLog();
+        log.setActor(coordinator);
+        log.setEntityType("trip");
+        log.setEntityId(tripId);
+        log.setAction(isFinalBoardingStop ? "DEPART" : "DEPART_STOP");
+        log.setReason("Chốt rời trạm " + departedStop + "/" + totalStops);
+        log.setNewData(Map.of(
+                "departedStopOrder", departedStop,
+                "nextStopOrder", nextStop,
+                "tripStatus", trip.getStatus().name(),
+                "noShowCount", noShowCount,
+                "expiredCount", expiredCount
+        ));
+        auditLogRepo.save(log);
+
+        return new DepartStopResponse(
+                trip.getStatus().name(),
+                departedStop,
+                nextStop,
+                totalStops,
+                noShowCount,
+                expiredCount
         );
     }
 

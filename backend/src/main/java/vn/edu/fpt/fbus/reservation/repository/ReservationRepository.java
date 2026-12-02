@@ -24,6 +24,10 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
 
     long countByTripIdAndStatusIn(UUID tripId, Collection<ReservationStatus> statuses);
 
+    List<Reservation> findByTripIdAndStatusIn(UUID tripId, Collection<ReservationStatus> statuses);
+
+    List<Reservation> findByTripIdInAndStatusIn(Collection<UUID> tripIds, Collection<ReservationStatus> statuses);
+
     long countByTripIdAndUserIdAndStatus(UUID tripId, UUID userId, ReservationStatus status);
 
     boolean existsByTripIdAndUserIdAndStatusIn(UUID tripId, UUID userId, Collection<ReservationStatus> statuses);

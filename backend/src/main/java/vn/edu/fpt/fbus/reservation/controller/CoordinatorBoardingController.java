@@ -5,6 +5,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import vn.edu.fpt.fbus.reservation.dto.BoardingScanRequest;
 import vn.edu.fpt.fbus.reservation.dto.BoardingScanResponse;
+import vn.edu.fpt.fbus.reservation.dto.DepartStopRequest;
+import vn.edu.fpt.fbus.reservation.dto.DepartStopResponse;
 import vn.edu.fpt.fbus.reservation.dto.NoShowRequest;
 import vn.edu.fpt.fbus.reservation.dto.RosterResponse;
 import vn.edu.fpt.fbus.reservation.dto.RosterTripSummary;
@@ -71,7 +73,16 @@ public class CoordinatorBoardingController {
     public BoardingScanResponse walkIn(
             @PathVariable UUID id,
             @Valid @RequestBody WalkInRequest req) {
-        return boardingService.walkIn(id, req.studentId());
+        return boardingService.walkIn(id, req.studentId(), req.boardingStopOrder(), req.alightingStopOrder());
+    }
+
+    @PostMapping("/depart-stop")
+    public DepartStopResponse departStop(
+            @AuthenticationPrincipal User coordinator,
+            @PathVariable UUID id,
+            @Valid @RequestBody(required = false) DepartStopRequest req) {
+        Integer stopOrder = req != null ? req.stopOrder() : null;
+        return boardingService.departStop(coordinator, id, stopOrder);
     }
 
     @PostMapping("/depart")
