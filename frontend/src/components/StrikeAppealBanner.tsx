@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, Send, ShieldAlert } from "lucide-react";
-import { ModalDialog } from "@/components/ModalDialog";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { apiFetch, AuthUser } from "@/lib/api";
 import { formatDateTimeVN } from "@/lib/format";
 

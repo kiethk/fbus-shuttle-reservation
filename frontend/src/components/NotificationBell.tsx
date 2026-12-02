@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Bell, CheckCheck } from "lucide-react";
 import { apiFetch, sessionCache } from "@/lib/api";
-import { DEMO_NOTIFICATIONS } from "@/lib/demoFallback";
 import { formatDateTimeVN } from "@/lib/format";
 
 export interface NotificationItem {
@@ -47,10 +46,7 @@ export function NotificationBell({
       setItems(list);
       setIsDemo(false);
     } catch {
-      // Backend notification endpoint may not be deployed yet; provide demo preview items.
-      sessionCache.notifications = DEMO_NOTIFICATIONS;
-      setItems(DEMO_NOTIFICATIONS);
-      setIsDemo(true);
+      setIsDemo(false);
     }
   }, []);
 
