@@ -28,7 +28,9 @@ public class RoutingController {
             @RequestParam(name = "toLocationId", required = false) UUID toLocationId,
             @RequestParam(name = "fromLat", required = false) Double fromLat,
             @RequestParam(name = "fromLng", required = false) Double fromLng,
+            @RequestParam(name = "toLat", required = false) Double toLat,
+            @RequestParam(name = "toLng", required = false) Double toLng,
             @RequestParam(name = "date", required = false) String date) {
-        return routingService.suggest(user, fromLocationId, toLocationId, fromLat, fromLng, date);
+        return routingService.suggest(user, fromLocationId, toLocationId, fromLat, fromLng, toLat, toLng, date);
     }
 }

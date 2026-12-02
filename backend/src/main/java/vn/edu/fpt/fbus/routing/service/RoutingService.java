@@ -41,6 +41,7 @@ public class RoutingService {
 
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final UUID START_VIRTUAL_ID = UUID.fromString("00000000-0000-0000-0000-000000000000");
+    private static final UUID END_VIRTUAL_ID = UUID.fromString("00000000-0000-0000-0000-000000000002");
     private static final double WALK_SPEED_KMH = 4.5;
     private static final double ACCESS_VEHICLE_SPEED_KMH = 25.0;
     private static final double MAX_REALISTIC_WALK_KM = 1.0;
@@ -110,6 +111,19 @@ public class RoutingService {
             Double fromLat,
             Double fromLng,
             String dateValue) {
+        return suggest(user, fromLocationId, toLocationId, fromLat, fromLng, null, null, dateValue);
+    }
+
+    @Transactional(readOnly = true)
+    public RoutingSuggestResponse suggest(
+            User user,
+            UUID fromLocationId,
+            UUID toLocationId,
+            Double fromLat,
+            Double fromLng,
+            Double toLat,
+            Double toLng,
+            String dateValue) {
 
         Instant now = Instant.now();
         LocalDate targetDate = parseDateOrDefault(dateValue);
@@ -125,7 +139,18 @@ public class RoutingService {
             locationById.put(loc.getId(), loc);
         }
 
-        Location destLocation = resolveDestination(toLocationId, activeLocations, locationById);
+        boolean usingVirtualDest = toLocationId == null && toLat != null && toLng != null;
+        UUID destNodeId;
+        String destLabel;
+        if (usingVirtualDest) {
+            destNodeId = END_VIRTUAL_ID;
+            destLabel = "Điểm đến đã chọn";
+        } else {
+            Location destLocation = resolveDestination(toLocationId, activeLocations, locationById);
+            destNodeId = destLocation.getId();
+            destLabel = destLocation.getName();
+        }
+
         boolean usingVirtualStart = fromLocationId == null && fromLat != null && fromLng != null;
         UUID startNodeId;
         String originLabel;
@@ -141,12 +166,12 @@ public class RoutingService {
             originLabel = locationById.get(fromLocationId).getName();
         }
 
-        if (startNodeId.equals(destLocation.getId())) {
+        if (startNodeId.equals(destNodeId)) {
             return new RoutingSuggestResponse(
                     false,
                     "Điểm xuất phát trùng với điểm đến.",
                     originLabel,
-                    destLocation.getName(),
+                    destLabel,
                     hasActivePass(user, now),
                     List.of()
             );
@@ -158,7 +183,7 @@ public class RoutingService {
 
         Map<UUID, List<GraphEdge>> graph = new HashMap<>();
 
-        // 1. Virtual START node edges (WALK <= 2km, fallback top 3 within <= 5km)
+        // 1. Virtual START node edges (WALK <= 1km, ACCESS 1-5km)
         if (usingVirtualStart) {
             List<LocationDist> candidates = new ArrayList<>();
             for (Location loc : activeLocations) {
@@ -171,9 +196,9 @@ public class RoutingService {
             if (candidates.isEmpty()) {
                 return new RoutingSuggestResponse(
                         true,
-                        "Vị trí của bạn nằm ngoài vùng phục vụ F-BUS (bán kính 20km quanh FPTU Campus).",
+                        "Vị trí xuất phát nằm ngoài vùng phục vụ F-BUS (cách trạm gần nhất hơn 5km).",
                         originLabel,
-                        destLocation.getName(),
+                        destLabel,
                         userHasPass,
                         List.of()
                 );
@@ -188,7 +213,6 @@ public class RoutingService {
                 String legLabel = walkable ? "Đi bộ ra trạm đón" : "Di chuyển ra trạm (Xe máy / GrabBike)";
                 double speed = walkable ? WALK_SPEED_KMH : ACCESS_VEHICLE_SPEED_KMH;
                 int accessMins = Math.max(2, (int) Math.round((ld.distKm / speed) * 60.0));
-                // Realistic GrabBike/motorbike cost (~5,000 VND/km, min 10,000 VND) so Dijkstra picks the nearest transit stop instead of riding motorbike close to campus
                 int accessFareVnd = walkable ? 0 : (int) Math.round(Math.max(10000.0, ld.distKm * 5000.0));
                 List<RouteCoordinate> path = List.of(
                         new RouteCoordinate(fromLat, fromLng),
@@ -197,6 +221,49 @@ public class RoutingService {
                 addEdge(graph, new GraphEdge(
                         START_VIRTUAL_ID, ld.loc.getId(), legMode, legMode, legMode, legLabel,
                         null, null, null, originLabel, ld.loc.getName(), null, null,
+                        0, round2(ld.distKm), accessMins, 0, accessFareVnd, false, null, path
+                ));
+            }
+        }
+
+        // 1b. Virtual END node edges (from nearby transit stops -> pinned/GPS destination)
+        if (usingVirtualDest) {
+            List<LocationDist> candidates = new ArrayList<>();
+            for (Location loc : activeLocations) {
+                double dist = SegmentOccupancyHelper.haversineKm(loc.getLat(), loc.getLng(), toLat, toLng);
+                if (dist <= START_MAX_WALK_KM) {
+                    candidates.add(new LocationDist(loc, dist));
+                }
+            }
+            candidates.sort(Comparator.comparingDouble(LocationDist::distKm));
+            if (candidates.isEmpty()) {
+                return new RoutingSuggestResponse(
+                        true,
+                        "Điểm đến nằm ngoài vùng phục vụ F-BUS (cách trạm gần nhất hơn 5km).",
+                        originLabel,
+                        destLabel,
+                        userHasPass,
+                        List.of()
+                );
+            }
+            List<LocationDist> chosen = candidates.stream().filter(c -> c.distKm <= START_PRIMARY_WALK_KM).toList();
+            if (chosen.isEmpty()) {
+                chosen = candidates.subList(0, Math.min(6, candidates.size()));
+            }
+            for (LocationDist ld : chosen) {
+                boolean walkable = ld.distKm <= MAX_REALISTIC_WALK_KM;
+                String legMode = walkable ? "WALK" : "ACCESS";
+                String legLabel = walkable ? "Đi bộ tới điểm đến" : "Di chuyển tới điểm đến (Xe máy / GrabBike)";
+                double speed = walkable ? WALK_SPEED_KMH : ACCESS_VEHICLE_SPEED_KMH;
+                int accessMins = Math.max(2, (int) Math.round((ld.distKm / speed) * 60.0));
+                int accessFareVnd = walkable ? 0 : (int) Math.round(Math.max(10000.0, ld.distKm * 5000.0));
+                List<RouteCoordinate> path = List.of(
+                        new RouteCoordinate(ld.loc.getLat(), ld.loc.getLng()),
+                        new RouteCoordinate(toLat, toLng)
+                );
+                addEdge(graph, new GraphEdge(
+                        ld.loc.getId(), END_VIRTUAL_ID, legMode, legMode, legMode, legLabel,
+                        null, null, null, ld.loc.getName(), destLabel, null, null,
                         0, round2(ld.distKm), accessMins, 0, accessFareVnd, false, null, path
                 ));
             }
@@ -388,8 +455,8 @@ public class RoutingService {
 
         List<RoutingOptionItem> options = new ArrayList<>();
 
-        List<GraphEdge> fastestPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.FASTEST, false);
-        List<GraphEdge> lowestCostPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.LOWEST_COST, false);
+        List<GraphEdge> fastestPath = runDijkstra(graph, startNodeId, destNodeId, Strategy.FASTEST, false);
+        List<GraphEdge> lowestCostPath = runDijkstra(graph, startNodeId, destNodeId, Strategy.LOWEST_COST, false);
 
         boolean sameFastestAndCheapest = !fastestPath.isEmpty() && sameItinerary(fastestPath, lowestCostPath);
         if (!fastestPath.isEmpty()) {
@@ -420,7 +487,7 @@ public class RoutingService {
                 false,
                 options.isEmpty() ? "Hiện chưa có chuyến phù hợp trong khung giờ này." : "Đã tìm thấy " + options.size() + " phương án tối ưu.",
                 originLabel,
-                destLocation.getName(),
+                destLabel,
                 userHasPass,
                 options
         );
@@ -567,7 +634,9 @@ public class RoutingService {
                     e.mode, e.serviceType, e.routeCode, e.routeName,
                     e.tripId, e.vehicleCode, e.vehicleCapacity,
                     e.fromId.equals(START_VIRTUAL_ID) ? null : e.fromId,
-                    e.fromName, e.toId, e.toName,
+                    e.fromName,
+                    e.toId.equals(END_VIRTUAL_ID) ? null : e.toId,
+                    e.toName,
                     e.boardingStopOrder, e.alightingStopOrder,
                     e.stopCount, e.distanceKm, e.durationMins,
                     e.fuelCostVnd, e.ticketCostVnd, e.bookableInApp,

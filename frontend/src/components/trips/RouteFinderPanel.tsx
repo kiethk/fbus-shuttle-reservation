@@ -9,11 +9,9 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
-  Crosshair,
   Footprints,
   Fuel,
   Loader2,
-  MapPin,
   Navigation,
   TrainFront,
   Zap,
@@ -29,18 +27,22 @@ import type {
   RoutingSuggestResponse,
 } from "@/types/student";
 
+export type PinTarget = "origin" | "destination" | null;
+
 interface RouteFinderPanelProps {
   locations: LocationItem[];
   date: string;
   originId: string;
   userPin: { lat: number; lng: number } | null;
-  pinSelectMode: boolean;
+  destPin: { lat: number; lng: number } | null;
+  pinTarget: PinTarget;
   selectedOption: RoutingOptionItem | null;
   onDateChange: (val: string) => void;
   onOriginChange: (id: string) => void;
-  onTogglePinMode: () => void;
-  onUseCurrentGps: () => void;
-  onClearPin: () => void;
+  onStartPinMode: (target: "origin" | "destination") => void;
+  onUseCurrentGps: (target: "origin" | "destination") => void;
+  onClearPin: (target: "origin" | "destination") => void;
+  onSwapPins: () => void;
   onSelectOption: (option: RoutingOptionItem | null) => void;
   onSearchTrips: (targetDate: string, targetOrigin: string) => Promise<void>;
 }
@@ -50,13 +52,15 @@ export function RouteFinderPanel({
   date,
   originId,
   userPin,
-  pinSelectMode,
+  destPin,
+  pinTarget,
   selectedOption,
   onDateChange,
   onOriginChange,
-  onTogglePinMode,
+  onStartPinMode,
   onUseCurrentGps,
   onClearPin,
+  onSwapPins,
   onSelectOption,
   onSearchTrips,
 }: RouteFinderPanelProps) {
@@ -94,11 +98,12 @@ export function RouteFinderPanel({
       targetDate: string,
       targetOriginId: string,
       targetDestId: string,
-      targetPin: { lat: number; lng: number } | null,
+      targetFromPin: { lat: number; lng: number } | null,
+      targetToPin: { lat: number; lng: number } | null,
     ) => {
       setError("");
       setBookingFeedback("");
-      if (!targetPin && !targetOriginId) {
+      if (!targetFromPin && !targetOriginId) {
         setResult(null);
         onSelectOption(null);
         return;
@@ -106,12 +111,17 @@ export function RouteFinderPanel({
       setLoading(true);
       try {
         const qs = new URLSearchParams({ date: targetDate });
-        if (targetDestId) qs.set("toLocationId", targetDestId);
-        if (targetPin) {
-          qs.set("fromLat", String(targetPin.lat));
-          qs.set("fromLng", String(targetPin.lng));
+        if (targetFromPin) {
+          qs.set("fromLat", String(targetFromPin.lat));
+          qs.set("fromLng", String(targetFromPin.lng));
         } else if (targetOriginId) {
           qs.set("fromLocationId", targetOriginId);
+        }
+        if (targetToPin) {
+          qs.set("toLat", String(targetToPin.lat));
+          qs.set("toLng", String(targetToPin.lng));
+        } else if (targetDestId) {
+          qs.set("toLocationId", targetDestId);
         }
         const data = await apiFetch<RoutingSuggestResponse>(`/api/routing/suggest?${qs.toString()}`);
         setResult(data);
@@ -125,26 +135,27 @@ export function RouteFinderPanel({
     [onSelectOption],
   );
 
-  // Auto-suggest immediately whenever user drops/drags a map pin or gets GPS!
+  // Auto-suggest whenever origin or destination pin/GPS updates
   useEffect(() => {
-    if (!userPin) return;
-    void runSuggest(date, "", effectiveToId, userPin);
-  }, [userPin, date, effectiveToId, runSuggest]);
+    if (!userPin && !destPin) return;
+    if (!userPin && !originId) return;
+    void runSuggest(date, userPin ? "" : originId, destPin ? "" : effectiveToId, userPin, destPin);
+  }, [userPin, destPin, date, originId, effectiveToId, runSuggest]);
 
   async function handleUnifiedSubmit(e: React.FormEvent) {
     e.preventDefault();
     await Promise.all([
       onSearchTrips(date, userPin ? "" : originId),
-      runSuggest(date, originId, effectiveToId, userPin),
+      runSuggest(date, userPin ? "" : originId, destPin ? "" : effectiveToId, userPin, destPin),
     ]);
   }
 
   function handleSwap() {
-    if (userPin) return;
-    const prevFrom = originId;
-    const prevTo = effectiveToId;
-    onOriginChange(prevTo);
-    setToLocationId(prevFrom);
+    const prevFromId = originId;
+    const prevToId = effectiveToId;
+    onOriginChange(destPin ? "" : prevToId);
+    setToLocationId(userPin ? "" : prevFromId);
+    onSwapPins();
   }
 
   async function handleBookLeg(leg: RoutingLegItem) {
@@ -190,25 +201,24 @@ export function RouteFinderPanel({
             locations={sortedLocations}
             valueId={originId}
             pinnedCoords={userPin}
-            showQuickGeoActions
+            isPinning={pinTarget === "origin"}
             onSelect={(id) => {
               onOriginChange(id);
-              if (id && effectiveToId && id !== effectiveToId) {
-                void runSuggest(date, id, effectiveToId, null);
+              if (id && (destPin || (effectiveToId && id !== effectiveToId))) {
+                void runSuggest(date, id, destPin ? "" : effectiveToId, null, destPin);
               }
             }}
-            onUseCurrentGps={onUseCurrentGps}
-            onStartPinMode={onTogglePinMode}
-            onClearPin={onClearPin}
+            onUseCurrentGps={() => onUseCurrentGps("origin")}
+            onStartPinMode={() => onStartPinMode("origin")}
+            onClearPin={() => onClearPin("origin")}
           />
 
           <button
             type="button"
             onClick={handleSwap}
-            disabled={Boolean(userPin)}
             title="Đảo chiều đi / về"
             aria-label="Đảo chiều điểm xuất phát và điểm đến"
-            className="hidden h-11 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-[#2563EB] hover:bg-blue-50 hover:text-[#2563EB] disabled:opacity-40 sm:inline-flex"
+            className="hidden h-11 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-[#2563EB] hover:bg-blue-50 hover:text-[#2563EB] sm:inline-flex"
           >
             <ArrowLeftRight className="h-4 w-4" />
           </button>
@@ -217,13 +227,18 @@ export function RouteFinderPanel({
             label="Điểm đến"
             placeholder="Mặc định FPTU Campus..."
             locations={sortedLocations}
-            valueId={effectiveToId}
+            valueId={destPin ? "" : effectiveToId}
+            pinnedCoords={destPin}
+            isPinning={pinTarget === "destination"}
             onSelect={(id) => {
               setToLocationId(id);
               if ((userPin || originId) && id) {
-                void runSuggest(date, originId, id, userPin);
+                void runSuggest(date, userPin ? "" : originId, id, userPin, null);
               }
             }}
+            onUseCurrentGps={() => onUseCurrentGps("destination")}
+            onStartPinMode={() => onStartPinMode("destination")}
+            onClearPin={() => onClearPin("destination")}
           />
         </div>
 
@@ -248,28 +263,6 @@ export function RouteFinderPanel({
               />
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onUseCurrentGps}
-            className="inline-flex h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-[#2563EB] hover:text-[#2563EB]"
-          >
-            <Crosshair className="h-3.5 w-3.5 shrink-0" />
-            <span>Vị trí hiện tại</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onTogglePinMode}
-            className={`inline-flex h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition ${
-              pinSelectMode
-                ? "border-[#EA580C] bg-orange-50 text-[#EA580C]"
-                : "border-slate-200 bg-white text-slate-700 hover:border-[#EA580C] hover:text-[#EA580C]"
-            }`}
-          >
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            <span>{pinSelectMode ? "Click lên bản đồ →" : "Đặt ghim"}</span>
-          </button>
 
           <button
             type="submit"

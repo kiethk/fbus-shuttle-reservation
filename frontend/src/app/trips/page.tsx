@@ -7,7 +7,7 @@ import { StudentShell } from "@/components/layout/StudentShell";
 import { DynamicFbusMap } from "@/components/map/DynamicFbusMap";
 import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
 import { BookTripModal } from "@/components/trips/BookTripModal";
-import { RouteFinderPanel } from "@/components/trips/RouteFinderPanel";
+import { RouteFinderPanel, type PinTarget } from "@/components/trips/RouteFinderPanel";
 import { TripCard } from "@/components/trips/TripCard";
 import type { TimePeriod } from "@/components/trips/TripFilterBar";
 import { StudentPageSkeleton, TripCardSkeleton } from "@/components/ui/Skeleton";
@@ -51,7 +51,8 @@ export default function TripsPage() {
   const [liveTrips, setLiveTrips] = useState<LiveFleetTripItem[]>([]);
   const [selectedOption, setSelectedOption] = useState<RoutingOptionItem | null>(null);
   const [userPin, setUserPin] = useState<{ lat: number; lng: number } | null>(null);
-  const [pinSelectMode, setPinSelectMode] = useState(false);
+  const [destPin, setDestPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [pinTarget, setPinTarget] = useState<PinTarget>(null);
 
   const fetchLiveFleet = useCallback(async () => {
     try {
@@ -71,7 +72,7 @@ export default function TripsPage() {
     return () => window.clearInterval(timer);
   }, [user, fetchLiveFleet]);
 
-  function handleUseCurrentGps() {
+  function handleUseCurrentGps(target: "origin" | "destination") {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setPageError("Trình duyệt không hỗ trợ định vị GPS. Hãy dùng nút 'Đặt ghim'.");
       return;
@@ -79,11 +80,16 @@ export default function TripsPage() {
     setPageError("");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setUserPin({
+        const coords = {
           lat: Number(pos.coords.latitude.toFixed(5)),
           lng: Number(pos.coords.longitude.toFixed(5)),
-        });
-        setPinSelectMode(false);
+        };
+        if (target === "destination") {
+          setDestPin(coords);
+        } else {
+          setUserPin(coords);
+        }
+        setPinTarget(null);
       },
       (err) => {
         if (err.code === 1) {
@@ -301,13 +307,23 @@ export default function TripsPage() {
               date={date}
               originId={originId}
               userPin={userPin}
-              pinSelectMode={pinSelectMode}
+              destPin={destPin}
+              pinTarget={pinTarget}
               selectedOption={selectedOption}
               onDateChange={setDate}
               onOriginChange={setOriginId}
-              onTogglePinMode={() => setPinSelectMode((v) => !v)}
+              onStartPinMode={(target) => setPinTarget(target)}
               onUseCurrentGps={handleUseCurrentGps}
-              onClearPin={() => setUserPin(null)}
+              onClearPin={(target) => {
+                if (target === "destination") setDestPin(null);
+                else setUserPin(null);
+                if (pinTarget === target) setPinTarget(null);
+              }}
+              onSwapPins={() => {
+                const prevUser = userPin;
+                setUserPin(destPin);
+                setDestPin(prevUser);
+              }}
               onSelectOption={setSelectedOption}
               onSearchTrips={async (targetDate, targetOrigin) => {
                 await fetchTrips(targetDate, targetOrigin, false);
@@ -394,7 +410,11 @@ export default function TripsPage() {
                     Bản đồ tuyến &amp; vị trí xe F-BUS trực tuyến
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    Click lên bản đồ để đặt ghim vị trí xuất phát · Tự động cập nhật mỗi 2 giây
+                    {pinTarget === "destination"
+                      ? "Đang chọn ghim ĐIỂM ĐẾN — bấm vào vị trí bất kỳ trên bản đồ"
+                      : pinTarget === "origin"
+                        ? "Đang chọn ghim ĐIỂM XUẤT PHÁT — bấm vào vị trí bất kỳ trên bản đồ"
+                        : "Chọn Đặt ghim trong ô Xuất phát hoặc Điểm đến · Tự động cập nhật mỗi 2 giây"}
                   </p>
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
@@ -407,11 +427,18 @@ export default function TripsPage() {
                 liveTrips={liveTrips}
                 selectedOption={selectedOption}
                 userPin={userPin}
-                pinSelectMode={pinSelectMode}
+                destPin={destPin}
+                pinSelectMode={Boolean(pinTarget)}
                 onMapClickPin={(lat, lng) => {
-                  setUserPin({ lat, lng });
-                  setPinSelectMode(false);
+                  if (pinTarget === "destination") {
+                    setDestPin({ lat, lng });
+                  } else {
+                    setUserPin({ lat, lng });
+                  }
+                  setPinTarget(null);
                 }}
+                onDragOriginPin={(lat, lng) => setUserPin({ lat, lng })}
+                onDragDestPin={(lat, lng) => setDestPin({ lat, lng })}
                 heightClass="h-[540px]"
               />
             </div>

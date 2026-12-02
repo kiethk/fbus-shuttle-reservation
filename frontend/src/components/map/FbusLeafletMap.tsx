@@ -16,8 +16,11 @@ export interface FbusLeafletMapProps {
   liveTrips: LiveFleetTripItem[];
   selectedOption?: RoutingOptionItem | null;
   userPin?: { lat: number; lng: number } | null;
+  destPin?: { lat: number; lng: number } | null;
   pinSelectMode?: boolean;
   onMapClickPin?: (lat: number, lng: number) => void;
+  onDragOriginPin?: (lat: number, lng: number) => void;
+  onDragDestPin?: (lat: number, lng: number) => void;
   heightClass?: string;
 }
 
@@ -53,6 +56,15 @@ function makeUserPinIcon() {
     html: `<div style="width:28px;height:28px;border-radius:9999px;background:#EA580C;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 0 0 5px rgba(234,88,12,0.28);">BẠN</div>`,
     iconSize: [28, 28],
     iconAnchor: [14, 14],
+  });
+}
+
+function makeDestPinIcon() {
+  return L.divIcon({
+    className: "fbus-dest-pin",
+    html: `<div style="width:30px;height:30px;border-radius:9999px;background:#0F172A;color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 0 0 5px rgba(15,23,42,0.25);">ĐÍCH</div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
   });
 }
 
@@ -99,8 +111,11 @@ export function FbusLeafletMap({
   liveTrips,
   selectedOption,
   userPin,
+  destPin,
   pinSelectMode = false,
   onMapClickPin,
+  onDragOriginPin,
+  onDragDestPin,
   heightClass = "h-[480px]",
 }: FbusLeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -110,9 +125,13 @@ export function FbusLeafletMap({
   const fleetLayerRef = useRef<L.LayerGroup | null>(null);
   const pinLayerRef = useRef<L.LayerGroup | null>(null);
   const clickHandlerRef = useRef(onMapClickPin);
+  const dragOriginRef = useRef(onDragOriginPin);
+  const dragDestRef = useRef(onDragDestPin);
   const pinModeRef = useRef(pinSelectMode);
 
   clickHandlerRef.current = onMapClickPin;
+  dragOriginRef.current = onDragOriginPin;
+  dragDestRef.current = onDragDestPin;
   pinModeRef.current = pinSelectMode;
 
   useEffect(() => {
@@ -260,26 +279,43 @@ export function FbusLeafletMap({
     }
   }, [liveTrips]);
 
-  // Draw user selected GPS / clicked pin
+  // Draw origin & destination GPS / clicked pins
   useEffect(() => {
     const layer = pinLayerRef.current;
     if (!layer) return;
     layer.clearLayers();
-    if (!userPin) return;
-    L.marker([userPin.lat, userPin.lng], {
-      icon: makeUserPinIcon(),
-      draggable: true,
-      zIndexOffset: 900,
-    })
-      .on("dragend", (ev) => {
-        const pos = (ev.target as L.Marker).getLatLng();
-        if (clickHandlerRef.current) {
-          clickHandlerRef.current(Number(pos.lat.toFixed(5)), Number(pos.lng.toFixed(5)));
-        }
+    if (userPin) {
+      L.marker([userPin.lat, userPin.lng], {
+        icon: makeUserPinIcon(),
+        draggable: true,
+        zIndexOffset: 900,
       })
-      .bindPopup("Vị trí xuất phát của bạn (có thể kéo thả ghim)")
-      .addTo(layer);
-  }, [userPin]);
+        .on("dragend", (ev) => {
+          const pos = (ev.target as L.Marker).getLatLng();
+          const lat = Number(pos.lat.toFixed(5));
+          const lng = Number(pos.lng.toFixed(5));
+          if (dragOriginRef.current) dragOriginRef.current(lat, lng);
+          else if (clickHandlerRef.current) clickHandlerRef.current(lat, lng);
+        })
+        .bindPopup("Vị trí xuất phát của bạn (có thể kéo thả ghim)")
+        .addTo(layer);
+    }
+    if (destPin) {
+      L.marker([destPin.lat, destPin.lng], {
+        icon: makeDestPinIcon(),
+        draggable: true,
+        zIndexOffset: 900,
+      })
+        .on("dragend", (ev) => {
+          const pos = (ev.target as L.Marker).getLatLng();
+          const lat = Number(pos.lat.toFixed(5));
+          const lng = Number(pos.lng.toFixed(5));
+          if (dragDestRef.current) dragDestRef.current(lat, lng);
+        })
+        .bindPopup("Điểm đến đã ghim (có thể kéo thả ghim)")
+        .addTo(layer);
+    }
+  }, [userPin, destPin]);
 
   // Toggle cursor via inline style so React never overwrites Leaflet's `leaflet-container` className on containerRef
   useEffect(() => {
