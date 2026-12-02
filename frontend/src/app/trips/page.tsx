@@ -33,6 +33,16 @@ function getHourVN(iso: string): number {
   return Number.parseInt(hourStr, 10) || 0;
 }
 
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export default function TripsPage() {
   const router = useRouter();
   const { user, pass, walletBalance, loading: sessionLoading } = useStudentSession();
@@ -50,6 +60,7 @@ export default function TripsPage() {
   const [payingTripId, setPayingTripId] = useState<string | null>(null);
   const [liveTrips, setLiveTrips] = useState<LiveFleetTripItem[]>([]);
   const [selectedOption, setSelectedOption] = useState<RoutingOptionItem | null>(null);
+  const [previewTripId, setPreviewTripId] = useState<string | null>(null);
   const [userPin, setUserPin] = useState<{ lat: number; lng: number } | null>(null);
   const [destPin, setDestPin] = useState<{ lat: number; lng: number } | null>(null);
   const [pinTarget, setPinTarget] = useState<PinTarget>(null);
@@ -268,6 +279,77 @@ export default function TripsPage() {
     return period === "MORNING" ? h < 12 : h >= 12;
   });
 
+  const liveByTripId = new Map<string, LiveFleetTripItem>();
+  for (const lt of liveTrips) {
+    liveByTripId.set(lt.tripId, lt);
+  }
+  const suggestedTripIds = new Set(
+    (selectedOption?.legs ?? []).map((l) => l.tripId).filter((id): id is string => Boolean(id)),
+  );
+  const previewTrip = previewTripId ? (liveByTripId.get(previewTripId) ?? null) : null;
+
+  const rankedTrips = filteredTrips
+    .map((trip) => {
+      const live = liveByTripId.get(trip.id);
+      const stops = live?.stops ?? [];
+      const isSuggested = suggestedTripIds.has(trip.id);
+
+      let nearestDistKm = Number.POSITIVE_INFINITY;
+      let nearestStopName: string | null = null;
+      if (userPin) {
+        if (stops.length > 0) {
+          for (const s of stops.slice(0, -1)) {
+            if (s.lat != null && s.lng != null) {
+              const d = haversineKm(userPin.lat, userPin.lng, s.lat, s.lng);
+              if (d < nearestDistKm) {
+                nearestDistKm = d;
+                nearestStopName = s.name;
+              }
+            }
+          }
+        } else if (trip.origin.lat != null && trip.origin.lng != null) {
+          nearestDistKm = haversineKm(userPin.lat, userPin.lng, trip.origin.lat, trip.origin.lng);
+          nearestStopName = trip.origin.name;
+        }
+      }
+
+      const passesSelectedOrigin = Boolean(
+        originId &&
+          (trip.origin.id === originId ||
+            stops.slice(0, -1).some((s) => s.locationId === originId)),
+      );
+
+      let rankScore = 1000;
+      let matchBadge: string | null = null;
+
+      if (isSuggested) {
+        rankScore = 0;
+        matchBadge =
+          nearestDistKm < 10
+            ? `Phù hợp nhất · cách ~${nearestDistKm.toFixed(1)} km`
+            : "Phù hợp nhất theo lộ trình";
+      } else if (passesSelectedOrigin) {
+        rankScore = 10;
+        matchBadge =
+          nearestDistKm < 10
+            ? `Đi qua trạm đã chọn · cách ~${nearestDistKm.toFixed(1)} km`
+            : "Đi qua trạm đã chọn";
+      } else if (userPin && nearestDistKm <= 5) {
+        rankScore = 20 + nearestDistKm;
+        matchBadge = nearestStopName
+          ? `Gần bạn nhất (${nearestStopName} · ~${nearestDistKm.toFixed(1)} km)`
+          : `Cách bạn ~${nearestDistKm.toFixed(1)} km`;
+      } else if (userPin && Number.isFinite(nearestDistKm)) {
+        rankScore = 100 + nearestDistKm;
+      }
+
+      return { trip, rankScore, matchBadge };
+    })
+    .sort((a, b) => {
+      if (a.rankScore !== b.rankScore) return a.rankScore - b.rankScore;
+      return new Date(a.trip.departureTime).getTime() - new Date(b.trip.departureTime).getTime();
+    });
+
   return (
     <StudentShell
       user={user}
@@ -324,7 +406,10 @@ export default function TripsPage() {
                 setUserPin(destPin);
                 setDestPin(prevUser);
               }}
-              onSelectOption={setSelectedOption}
+              onSelectOption={(opt) => {
+                setPreviewTripId(null);
+                setSelectedOption(opt);
+              }}
               onSearchTrips={async (targetDate, targetOrigin) => {
                 await fetchTrips(targetDate, targetOrigin, false);
               }}
@@ -388,12 +473,19 @@ export default function TripsPage() {
               </div>
             ) : (
               <div className="space-y-4">
-                {filteredTrips.map((trip) => (
+                {rankedTrips.map(({ trip, matchBadge }) => (
                   <TripCard
                     key={trip.id}
                     trip={trip}
                     payingTripId={payingTripId}
                     disabled={Boolean(selectedTrip)}
+                    matchBadge={matchBadge}
+                    isPreviewed={previewTripId === trip.id}
+                    onPreviewOnMap={
+                      liveByTripId.has(trip.id)
+                        ? () => setPreviewTripId((cur) => (cur === trip.id ? null : trip.id))
+                        : undefined
+                    }
                     onBook={setSelectedTrip}
                     onPayPending={handlePayPending}
                   />
@@ -414,7 +506,7 @@ export default function TripsPage() {
                       ? "Đang chọn ghim ĐIỂM ĐẾN — bấm vào vị trí bất kỳ trên bản đồ"
                       : pinTarget === "origin"
                         ? "Đang chọn ghim ĐIỂM XUẤT PHÁT — bấm vào vị trí bất kỳ trên bản đồ"
-                        : "Chọn Đặt ghim trong ô Xuất phát hoặc Điểm đến · Tự động cập nhật mỗi 2 giây"}
+                        : "Bấm vào chấm trạm trên tuyến để đổi trạm lên · Bấm thẻ chuyến để xem cả tuyến"}
                   </p>
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
@@ -426,19 +518,33 @@ export default function TripsPage() {
                 locations={locations}
                 liveTrips={liveTrips}
                 selectedOption={selectedOption}
+                previewTrip={previewTrip}
                 userPin={userPin}
                 destPin={destPin}
                 pinSelectMode={Boolean(pinTarget)}
                 onMapClickPin={(lat, lng) => {
+                  setPreviewTripId(null);
                   if (pinTarget === "destination") {
                     setDestPin({ lat, lng });
                   } else {
+                    setOriginId("");
                     setUserPin({ lat, lng });
                   }
                   setPinTarget(null);
                 }}
-                onDragOriginPin={(lat, lng) => setUserPin({ lat, lng })}
-                onDragDestPin={(lat, lng) => setDestPin({ lat, lng })}
+                onDragOriginPin={(lat, lng) => {
+                  setPreviewTripId(null);
+                  setOriginId("");
+                  setUserPin({ lat, lng });
+                }}
+                onDragDestPin={(lat, lng) => {
+                  setPreviewTripId(null);
+                  setDestPin({ lat, lng });
+                }}
+                onSelectStopFromMap={(locId) => {
+                  setPreviewTripId(null);
+                  setOriginId(locId);
+                }}
                 heightClass="h-[540px]"
               />
             </div>

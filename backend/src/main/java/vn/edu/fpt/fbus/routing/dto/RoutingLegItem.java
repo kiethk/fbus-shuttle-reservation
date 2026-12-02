@@ -26,5 +26,6 @@ public record RoutingLegItem(
         boolean bookableInApp,
         Instant departureTime,
         List<RouteCoordinate> path,
-        List<RouteCoordinate> fullRoutePath
+        List<RouteCoordinate> fullRoutePath,
+        List<RouteStopPoint> fullRouteStops
 ) {}

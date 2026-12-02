@@ -21,12 +21,18 @@ export function TripCard({
   trip,
   payingTripId,
   disabled,
+  matchBadge,
+  isPreviewed = false,
+  onPreviewOnMap,
   onBook,
   onPayPending,
 }: {
   trip: TripItem;
   payingTripId: string | null;
   disabled: boolean;
+  matchBadge?: string | null;
+  isPreviewed?: boolean;
+  onPreviewOnMap?: () => void;
   onBook: (trip: TripItem) => void;
   onPayPending: (trip: TripItem) => void;
 }) {
@@ -47,16 +53,38 @@ export function TripCard({
 
   return (
     <article
+      onClick={(e) => {
+        if (!onPreviewOnMap) return;
+        const target = e.target as HTMLElement;
+        if (target.closest("button, a")) return;
+        onPreviewOnMap();
+      }}
       className={`fbus-card rounded-2xl p-5 transition hover:border-slate-300 sm:p-6 ${
-        isPendingPayment
-          ? "border-amber-300 bg-amber-50/35"
-          : isBooked
-            ? "border-emerald-200 bg-emerald-50/20"
-            : isLastSeat
-              ? "border-orange-200"
-              : ""
+        onPreviewOnMap ? "cursor-pointer" : ""
+      } ${
+        isPreviewed
+          ? "border-[#2563EB] ring-2 ring-[#2563EB]/15 bg-blue-50/20"
+          : isPendingPayment
+            ? "border-amber-300 bg-amber-50/35"
+            : isBooked
+              ? "border-emerald-200 bg-emerald-50/20"
+              : isLastSeat
+                ? "border-orange-200"
+                : ""
       }`}
     >
+      {matchBadge && (
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#2563EB]">
+            {matchBadge}
+          </span>
+          {onPreviewOnMap && (
+            <span className="text-[11px] font-medium text-slate-400">
+              {isPreviewed ? "Đang xem trên bản đồ" : "Bấm thẻ để xem tuyến"}
+            </span>
+          )}
+        </div>
+      )}
       <div className="grid items-center gap-5 lg:grid-cols-12">
         {/* Col 1: Time + Route + Pickup Note */}
         <div className="space-y-1.5 lg:col-span-5">

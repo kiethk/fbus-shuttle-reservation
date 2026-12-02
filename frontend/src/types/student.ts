@@ -53,6 +53,15 @@ export interface RoutingLegItem {
   departureTime: string | null;
   path: RouteCoordinate[];
   fullRoutePath?: RouteCoordinate[] | null;
+  fullRouteStops?: RouteStopPoint[] | null;
+}
+
+export interface RouteStopPoint {
+  locationId: string;
+  name: string;
+  stopOrder: number;
+  lat: number;
+  lng: number;
 }
 
 export interface RoutingOptionItem {

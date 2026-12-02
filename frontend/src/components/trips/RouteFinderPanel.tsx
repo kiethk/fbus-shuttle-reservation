@@ -111,17 +111,19 @@ export function RouteFinderPanel({
       setLoading(true);
       try {
         const qs = new URLSearchParams({ date: targetDate });
+        if (targetOriginId) {
+          qs.set("fromLocationId", targetOriginId);
+        }
         if (targetFromPin) {
           qs.set("fromLat", String(targetFromPin.lat));
           qs.set("fromLng", String(targetFromPin.lng));
-        } else if (targetOriginId) {
-          qs.set("fromLocationId", targetOriginId);
+        }
+        if (targetDestId) {
+          qs.set("toLocationId", targetDestId);
         }
         if (targetToPin) {
           qs.set("toLat", String(targetToPin.lat));
           qs.set("toLng", String(targetToPin.lng));
-        } else if (targetDestId) {
-          qs.set("toLocationId", targetDestId);
         }
         const data = await apiFetch<RoutingSuggestResponse>(`/api/routing/suggest?${qs.toString()}`);
         setResult(data);
@@ -135,18 +137,19 @@ export function RouteFinderPanel({
     [onSelectOption],
   );
 
-  // Auto-suggest whenever origin or destination pin/GPS updates
+  // Auto-suggest whenever origin, destination, or map pin updates
   useEffect(() => {
-    if (!userPin && !destPin) return;
     if (!userPin && !originId) return;
-    void runSuggest(date, userPin ? "" : originId, destPin ? "" : effectiveToId, userPin, destPin);
+    if (!destPin && !effectiveToId) return;
+    if (!userPin && !destPin && originId === effectiveToId) return;
+    void runSuggest(date, originId, destPin ? "" : effectiveToId, userPin, destPin);
   }, [userPin, destPin, date, originId, effectiveToId, runSuggest]);
 
   async function handleUnifiedSubmit(e: React.FormEvent) {
     e.preventDefault();
     await Promise.all([
-      onSearchTrips(date, userPin ? "" : originId),
-      runSuggest(date, userPin ? "" : originId, destPin ? "" : effectiveToId, userPin, destPin),
+      onSearchTrips(date, userPin && !originId ? "" : originId),
+      runSuggest(date, originId, destPin ? "" : effectiveToId, userPin, destPin),
     ]);
   }
 

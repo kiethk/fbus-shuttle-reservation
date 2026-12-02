@@ -15,12 +15,14 @@ export interface FbusLeafletMapProps {
   locations: LocationItem[];
   liveTrips: LiveFleetTripItem[];
   selectedOption?: RoutingOptionItem | null;
+  previewTrip?: LiveFleetTripItem | null;
   userPin?: { lat: number; lng: number } | null;
   destPin?: { lat: number; lng: number } | null;
   pinSelectMode?: boolean;
   onMapClickPin?: (lat: number, lng: number) => void;
   onDragOriginPin?: (lat: number, lng: number) => void;
   onDragDestPin?: (lat: number, lng: number) => void;
+  onSelectStopFromMap?: (locationId: string) => void;
   heightClass?: string;
 }
 
@@ -135,12 +137,14 @@ export function FbusLeafletMap({
   locations,
   liveTrips,
   selectedOption,
+  previewTrip,
   userPin,
   destPin,
   pinSelectMode = false,
   onMapClickPin,
   onDragOriginPin,
   onDragDestPin,
+  onSelectStopFromMap,
   heightClass = "h-[480px]",
 }: FbusLeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -152,11 +156,13 @@ export function FbusLeafletMap({
   const clickHandlerRef = useRef(onMapClickPin);
   const dragOriginRef = useRef(onDragOriginPin);
   const dragDestRef = useRef(onDragDestPin);
+  const selectStopRef = useRef(onSelectStopFromMap);
   const pinModeRef = useRef(pinSelectMode);
 
   clickHandlerRef.current = onMapClickPin;
   dragOriginRef.current = onDragOriginPin;
   dragDestRef.current = onDragDestPin;
+  selectStopRef.current = onSelectStopFromMap;
   pinModeRef.current = pinSelectMode;
 
   useEffect(() => {
@@ -203,32 +209,85 @@ export function FbusLeafletMap({
     };
   }, []);
 
-  // Draw background stops ONLY when no route is selected (keeps active MultiGo route view clean & uncluttered)
+  // Draw background stops ONLY when no route or preview trip is active (keeps MultiGo map uncluttered)
   useEffect(() => {
     const layer = stopsLayerRef.current;
     if (!layer) return;
     layer.clearLayers();
-    if (selectedOption && selectedOption.legs.length > 0) return;
+    if ((selectedOption && selectedOption.legs.length > 0) || previewTrip) return;
 
     for (const loc of locations) {
       if (loc.lat == null || loc.lng == null) continue;
       L.marker([loc.lat, loc.lng], { icon: makeStopIcon(loc.kind) })
-        .bindPopup(
-          `<div style="font-size:12px"><strong>${loc.name}</strong><br/><span style="color:#475569">${loc.kind === "METRO_STATION" ? "Ga Metro Tuyến 1" : loc.kind === "CAMPUS" ? "Trung tâm FPTU Campus" : "Trạm đón F-BUS"}</span></div>`,
-        )
+        .bindTooltip(loc.name, { direction: "top", offset: [0, -8] })
+        .on("click", (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          if (selectStopRef.current && !pinModeRef.current) {
+            selectStopRef.current(loc.id);
+          }
+        })
         .addTo(layer);
     }
-  }, [locations, selectedOption]);
+  }, [locations, selectedOption, previewTrip]);
 
-  // Draw MultiGo-style full route line (soft translucent) + active riding segment (bold) + clean stop dots
+  // Draw MultiGo-style full route line (soft translucent) + active riding segment (bold) + clickable stop dots
   useEffect(() => {
     const layer = routeLayerRef.current;
     const map = mapRef.current;
     if (!layer || !map) return;
     layer.clearLayers();
-    if (!selectedOption || selectedOption.legs.length === 0) return;
 
     let cancelled = false;
+
+    async function drawPreviewTrip(trip: LiveFleetTripItem) {
+      if (!layer || !map) return;
+      const validStops = (trip.stops ?? []).filter((s) => s.lat != null && s.lng != null);
+      if (validStops.length < 2) return;
+      const coords = validStops.map((s) => ({ lat: s.lat as number, lng: s.lng as number }));
+      const latlngs = await fetchRoadGeometry("driving", coords);
+      if (cancelled) return;
+      layer.clearLayers();
+
+      L.polyline(latlngs, {
+        color: "#2563EB",
+        weight: 6,
+        opacity: 0.94,
+      })
+        .bindPopup(`<div style="font-size:12px"><strong>Xe F-BUS ${trip.vehicleCode}</strong><br/>${trip.routeName}</div>`)
+        .addTo(layer);
+
+      for (const stop of validStops) {
+        L.marker([stop.lat as number, stop.lng as number], {
+          icon: makeRouteStopDot("#2563EB", true),
+          zIndexOffset: 250,
+        })
+          .bindTooltip(`${stop.name} · Bấm để chọn trạm lên`, { direction: "top", offset: [0, -6] })
+          .on("click", (ev) => {
+            L.DomEvent.stopPropagation(ev);
+            if (selectStopRef.current && !pinModeRef.current) {
+              selectStopRef.current(stop.locationId);
+            }
+          })
+          .addTo(layer);
+      }
+
+      const first = validStops[0];
+      const last = validStops[validStops.length - 1];
+      L.marker([first.lat as number, first.lng as number], {
+        icon: makeEndpointBadge(`Đầu tuyến: ${first.name}`, "#2563EB"),
+        interactive: false,
+        zIndexOffset: 600,
+      }).addTo(layer);
+      L.marker([last.lat as number, last.lng as number], {
+        icon: makeEndpointBadge(`Cuối tuyến: ${last.name}`, "#EA580C"),
+        interactive: false,
+        zIndexOffset: 600,
+      }).addTo(layer);
+
+      if (latlngs.length >= 2) {
+        map.fitBounds(L.latLngBounds(latlngs), { padding: [48, 48], maxZoom: 15 });
+      }
+    }
 
     async function drawLegs() {
       if (!layer || !map || !selectedOption) return;
@@ -265,23 +324,17 @@ export function FbusLeafletMap({
         const isMetro = leg.mode === "METRO";
         const lineColor = isWalk ? "#64748B" : isMetro ? "#0891B2" : "#2563EB";
 
-        // 1. Full route line in soft translucent stroke (so student sees the entire route line like MultiGo)
+        // 1. Full route line in soft translucent stroke (MultiGo style)
         if (fullLatLngs.length >= 2) {
+          fitPoints.push(...fullLatLngs);
           L.polyline(fullLatLngs, {
             color: lineColor,
             weight: 4,
-            opacity: 0.28,
+            opacity: 0.30,
           }).addTo(layer);
-
-          for (const stopCoord of leg.fullRoutePath ?? []) {
-            L.marker([stopCoord.lat, stopCoord.lng], {
-              icon: makeRouteStopDot(lineColor, false),
-              interactive: false,
-            }).addTo(layer);
-          }
         }
 
-        // 2. Active segment (boarding -> alighting) in bold crisp stroke
+        // 2. Active riding segment (boarding -> alighting) in bold crisp stroke
         if (activeLatLngs.length >= 2) {
           fitPoints.push(...activeLatLngs);
           L.polyline(activeLatLngs, {
@@ -294,18 +347,34 @@ export function FbusLeafletMap({
               `<div style="font-size:12px"><strong>${leg.routeName}</strong><br/>${leg.fromName} → ${leg.toName} (${leg.durationMins} phút · ${leg.distanceKm} km)</div>`,
             )
             .addTo(layer);
+        }
 
-          for (const stopCoord of leg.path ?? []) {
-            L.marker([stopCoord.lat, stopCoord.lng], {
-              icon: makeRouteStopDot(lineColor, true),
-              interactive: false,
-              zIndexOffset: 200,
-            }).addTo(layer);
-          }
+        // 3. Clickable stop dots along the entire route so student can switch boarding stop right on the map
+        const stopsToRender = leg.fullRouteStops ?? [];
+        const boardOrder = leg.boardingStopOrder ?? -1;
+        const alightOrder = leg.alightingStopOrder ?? -1;
+        const minOrder = Math.min(boardOrder, alightOrder);
+        const maxOrder = Math.max(boardOrder, alightOrder);
+
+        for (const stop of stopsToRender) {
+          const isOnActiveSegment =
+            boardOrder > 0 && alightOrder > 0 && stop.stopOrder >= minOrder && stop.stopOrder <= maxOrder;
+          L.marker([stop.lat, stop.lng], {
+            icon: makeRouteStopDot(lineColor, isOnActiveSegment),
+            zIndexOffset: isOnActiveSegment ? 260 : 180,
+          })
+            .bindTooltip(`${stop.name} · Bấm để chọn trạm lên`, { direction: "top", offset: [0, -6] })
+            .on("click", (ev) => {
+              L.DomEvent.stopPropagation(ev);
+              if (selectStopRef.current && !pinModeRef.current) {
+                selectStopRef.current(stop.locationId);
+              }
+            })
+            .addTo(layer);
         }
       }
 
-      // 3. Highlight clear Boarding & Alighting endpoint pills
+      // 4. Clear Boarding & Alighting endpoint pills
       const firstLeg = selectedOption.legs[0];
       const lastLeg = selectedOption.legs[selectedOption.legs.length - 1];
       const firstCoord = firstLeg?.path?.[0];
@@ -331,11 +400,16 @@ export function FbusLeafletMap({
       }
     }
 
-    void drawLegs();
+    if (previewTrip) {
+      void drawPreviewTrip(previewTrip);
+    } else if (selectedOption && selectedOption.legs.length > 0) {
+      void drawLegs();
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [selectedOption]);
+  }, [selectedOption, previewTrip]);
 
   // Draw live fleet markers (only buses actively sending GPS so parked buses never cover station/Metro icons)
   useEffect(() => {
