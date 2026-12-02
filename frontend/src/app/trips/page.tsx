@@ -73,9 +73,10 @@ export default function TripsPage() {
 
   function handleUseCurrentGps() {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setPageError("Trình duyệt không hỗ trợ định vị GPS. Hãy dùng chức năng Đặt ghim trên bản đồ.");
+      setPageError("Trình duyệt không hỗ trợ định vị GPS. Hãy dùng nút 'Đặt ghim'.");
       return;
     }
+    setPageError("");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setUserPin({
@@ -84,10 +85,16 @@ export default function TripsPage() {
         });
         setPinSelectMode(false);
       },
-      () => {
-        setPageError("Không lấy được GPS trình duyệt. Bạn có thể bấm 'Đặt ghim trên bản đồ' để chọn vị trí.");
+      (err) => {
+        if (err.code === 1) {
+          setPageError("Trình duyệt đang chặn quyền Vị trí (Location). Hãy bấm icon bên trái thanh địa chỉ → Cho phép Vị trí, hoặc dùng 'Đặt ghim'.");
+        } else if (err.code === 2) {
+          setPageError("Windows chưa bật dịch vụ Vị trí (Settings → Privacy & security → Location) hoặc không định vị được Wi-Fi. Bạn có thể dùng 'Đặt ghim'.");
+        } else {
+          setPageError("Định vị GPS quá thời gian chờ. Hãy thử lại hoặc bấm 'Đặt ghim' trên bản đồ.");
+        }
       },
-      { enableHighAccuracy: true, timeout: 5000 },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
     );
   }
 
