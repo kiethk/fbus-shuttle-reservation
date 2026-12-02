@@ -164,6 +164,8 @@ public class RoutingService {
                 String legLabel = walkable ? "Đi bộ ra trạm đón" : "Di chuyển ra trạm (Xe máy / GrabBike)";
                 double speed = walkable ? WALK_SPEED_KMH : ACCESS_VEHICLE_SPEED_KMH;
                 int accessMins = Math.max(2, (int) Math.round((ld.distKm / speed) * 60.0));
+                // Realistic GrabBike/motorbike cost (~5,000 VND/km, min 10,000 VND) so Dijkstra picks the nearest transit stop instead of riding motorbike close to campus
+                int accessFareVnd = walkable ? 0 : (int) Math.round(Math.max(10000.0, ld.distKm * 5000.0));
                 List<RouteCoordinate> path = List.of(
                         new RouteCoordinate(fromLat, fromLng),
                         new RouteCoordinate(ld.loc.getLat(), ld.loc.getLng())
@@ -171,7 +173,7 @@ public class RoutingService {
                 addEdge(graph, new GraphEdge(
                         START_VIRTUAL_ID, ld.loc.getId(), legMode, legMode, legMode, legLabel,
                         null, null, null, originLabel, ld.loc.getName(), null, null,
-                        0, round2(ld.distKm), accessMins, 0, 0, false, null, path
+                        0, round2(ld.distKm), accessMins, 0, accessFareVnd, false, null, path
                 ));
             }
         }
@@ -488,9 +490,13 @@ public class RoutingService {
     private double edgeWeight(GraphEdge edge, Strategy strategy) {
         return switch (strategy) {
             case FASTEST -> edge.durationMins
+                    + ("ACCESS".equals(edge.mode) ? edge.distanceKm * 4.0 : 0.0)
                     + ("METRO".equals(edge.mode) ? 0.0 : edge.stopCount * 1.5)
                     + ("EXPRESS".equals(edge.serviceType) ? -1.5 : 0.0);
-            case LOWEST_COST -> (edge.ticketCostVnd * 10.0) + (edge.durationMins * 25.0) + (edge.fuelCostVnd * 0.05);
+            case LOWEST_COST -> (edge.ticketCostVnd * 10.0)
+                    + ("ACCESS".equals(edge.mode) ? edge.distanceKm * 15000.0 : 0.0)
+                    + (edge.durationMins * 25.0)
+                    + (edge.fuelCostVnd * 0.05);
             case BALANCED_MULTIMODAL -> (edge.durationMins * 120.0) + (edge.ticketCostVnd * 0.15) + (edge.stopCount * 60.0);
         };
     }
