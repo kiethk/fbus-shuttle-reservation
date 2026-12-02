@@ -70,7 +70,7 @@ export function LocationCombobox({
   const displayValue = open
     ? query
     : pinnedCoords
-      ? `Vị trí đã ghim (${pinnedCoords.lat.toFixed(4)}, ${pinnedCoords.lng.toFixed(4)})`
+      ? "Vị trí đã ghim trên bản đồ"
       : selectedLoc?.name ?? "";
 
   return (

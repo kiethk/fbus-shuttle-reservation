@@ -108,7 +108,7 @@ public class RoutingService {
 
         if (usingVirtualStart) {
             startNodeId = START_VIRTUAL_ID;
-            originLabel = String.format("Vị trí đã chọn (%.4f, %.4f)", fromLat, fromLng);
+            originLabel = "Vị trí của bạn";
         } else {
             if (fromLocationId == null || !locationById.containsKey(fromLocationId)) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng chọn điểm xuất phát hoặc vị trí trên bản đồ");
