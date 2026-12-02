@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Bus,
+  Calendar,
   CheckCircle2,
   Clock,
   Crosshair,
@@ -15,7 +17,9 @@ import {
   TrainFront,
   Zap,
 } from "lucide-react";
+import { LocationCombobox } from "@/components/trips/LocationCombobox";
 import { ApiError, apiFetch } from "@/lib/api";
+import { todayIsoVN } from "@/lib/format";
 import type {
   BookedReservationResult,
   LocationItem,
@@ -27,37 +31,42 @@ import type {
 interface RouteFinderPanelProps {
   locations: LocationItem[];
   date: string;
+  originId: string;
   userPin: { lat: number; lng: number } | null;
   pinSelectMode: boolean;
   selectedOption: RoutingOptionItem | null;
+  onDateChange: (val: string) => void;
+  onOriginChange: (id: string) => void;
   onTogglePinMode: () => void;
   onUseCurrentGps: () => void;
   onClearPin: () => void;
   onSelectOption: (option: RoutingOptionItem | null) => void;
-  onBookedSegment: () => Promise<void>;
+  onSearchTrips: (targetDate: string, targetOrigin: string) => Promise<void>;
 }
 
 export function RouteFinderPanel({
   locations,
   date,
+  originId,
   userPin,
   pinSelectMode,
   selectedOption,
+  onDateChange,
+  onOriginChange,
   onTogglePinMode,
   onUseCurrentGps,
   onClearPin,
   onSelectOption,
-  onBookedSegment,
+  onSearchTrips,
 }: RouteFinderPanelProps) {
   const campusLoc = locations.find(
     (l) => l.kind === "CAMPUS" || l.name.toLowerCase().includes("fptu"),
   );
   const defaultDest = campusLoc?.id ?? "";
-  const sortedDestinations = campusLoc
+  const sortedLocations = campusLoc
     ? [campusLoc, ...locations.filter((l) => l.id !== campusLoc.id)]
     : locations;
 
-  const [fromLocationId, setFromLocationId] = useState("");
   const [toLocationId, setToLocationId] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -67,31 +76,62 @@ export function RouteFinderPanel({
 
   const effectiveToId = toLocationId || defaultDest;
 
-  async function handleSuggest() {
-    setError("");
-    setBookingFeedback("");
-    if (!userPin && !fromLocationId) {
-      setError("Chọn 1 điểm đón, bấm GPS hiện tại, hoặc click đặt ghim trên bản đồ.");
-      return;
-    }
-    setLoading(true);
-    try {
-      const qs = new URLSearchParams({ date });
-      if (effectiveToId) qs.set("toLocationId", effectiveToId);
-      if (userPin) {
-        qs.set("fromLat", String(userPin.lat));
-        qs.set("fromLng", String(userPin.lng));
-      } else if (fromLocationId) {
-        qs.set("fromLocationId", fromLocationId);
+  const runSuggest = useCallback(
+    async (
+      targetDate: string,
+      targetOriginId: string,
+      targetDestId: string,
+      targetPin: { lat: number; lng: number } | null,
+    ) => {
+      setError("");
+      setBookingFeedback("");
+      if (!targetPin && !targetOriginId) {
+        setResult(null);
+        onSelectOption(null);
+        return;
       }
-      const data = await apiFetch<RoutingSuggestResponse>(`/api/routing/suggest?${qs.toString()}`);
-      setResult(data);
-      onSelectOption(data.options[0] ?? null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể tính lộ trình tối ưu.");
-    } finally {
-      setLoading(false);
-    }
+      setLoading(true);
+      try {
+        const qs = new URLSearchParams({ date: targetDate });
+        if (targetDestId) qs.set("toLocationId", targetDestId);
+        if (targetPin) {
+          qs.set("fromLat", String(targetPin.lat));
+          qs.set("fromLng", String(targetPin.lng));
+        } else if (targetOriginId) {
+          qs.set("fromLocationId", targetOriginId);
+        }
+        const data = await apiFetch<RoutingSuggestResponse>(`/api/routing/suggest?${qs.toString()}`);
+        setResult(data);
+        onSelectOption(data.options[0] ?? null);
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "Không thể tính lộ trình tối ưu.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onSelectOption],
+  );
+
+  // Auto-suggest immediately whenever user drops/drags a map pin or gets GPS!
+  useEffect(() => {
+    if (!userPin) return;
+    void runSuggest(date, "", effectiveToId, userPin);
+  }, [userPin, date, effectiveToId, runSuggest]);
+
+  async function handleUnifiedSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await Promise.all([
+      onSearchTrips(date, userPin ? "" : originId),
+      runSuggest(date, originId, effectiveToId, userPin),
+    ]);
+  }
+
+  function handleSwap() {
+    if (userPin) return;
+    const prevFrom = originId;
+    const prevTo = effectiveToId;
+    onOriginChange(prevTo);
+    setToLocationId(prevFrom);
   }
 
   async function handleBookLeg(leg: RoutingLegItem) {
@@ -112,7 +152,7 @@ export function RouteFinderPanel({
       setBookingFeedback(
         `Đã đặt chặng ${leg.fromName} → ${leg.toName} (Xe ${leg.vehicleCode}) · Mã vé: ${res.reservation.ticketCode} (${res.reservation.status})`,
       );
-      await onBookedSegment();
+      await onSearchTrips(date, userPin ? "" : originId);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Đặt chặng thất bại.");
     } finally {
@@ -122,108 +162,119 @@ export function RouteFinderPanel({
 
   return (
     <section className="fbus-card rounded-2xl p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-display text-lg font-extrabold text-[#0F172A]">
-            Gợi ý lộ trình thông minh
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Chọn điểm đón, dùng GPS hoặc đặt ghim trên bản đồ (bán kính 20km quanh FPTU Campus)
-          </p>
-        </div>
+      <div>
+        <h2 className="font-display text-lg font-extrabold text-[#0F172A]">
+          Tìm lộ trình &amp; Chuyến xe F-BUS
+        </h2>
+        <p className="mt-0.5 text-xs text-slate-500">
+          Gõ tìm điểm đón, dùng GPS hoặc đặt ghim trên bản đồ để tự động đề xuất tuyến tối ưu
+        </p>
       </div>
 
-      {/* Origin modes: Dropdown OR GPS OR Map Pin */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="text-xs font-bold text-slate-600">Điểm xuất phát</label>
-          {userPin ? (
-            <div className="flex items-center justify-between rounded-xl border border-orange-200 bg-orange-50 px-3 py-2.5 text-xs font-semibold text-orange-800">
-              <span className="inline-flex items-center gap-1.5 truncate">
-                <MapPin className="h-4 w-4 shrink-0 text-[#EA580C]" />
-                Ghim bản đồ ({userPin.lat.toFixed(4)}, {userPin.lng.toFixed(4)})
-              </span>
-              <button
-                type="button"
-                onClick={onClearPin}
-                className="ml-2 cursor-pointer text-[11px] font-bold text-orange-700 underline hover:text-orange-900"
-              >
-                Đổi trạm
-              </button>
-            </div>
-          ) : (
-            <select
-              value={fromLocationId}
-              onChange={(e) => setFromLocationId(e.target.value)}
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 outline-none focus:border-[#2563EB]"
-            >
-              <option value="">-- Chọn trạm / ga Metro --</option>
-              {locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.kind === "METRO_STATION" ? "[Metro] " : loc.kind === "CAMPUS" ? "[Hub] " : ""}
-                  {loc.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+      {/* ONE Unified Search Form */}
+      <form onSubmit={handleUnifiedSubmit} className="space-y-3">
+        <div className="grid items-end gap-2.5 sm:grid-cols-[1fr_auto_1fr]">
+          <LocationCombobox
+            label="Điểm xuất phát"
+            placeholder="Gõ tìm trạm, KTX, ga Metro..."
+            locations={sortedLocations}
+            valueId={originId}
+            pinnedCoords={userPin}
+            showQuickGeoActions
+            onSelect={(id) => {
+              onOriginChange(id);
+              if (id && effectiveToId && id !== effectiveToId) {
+                void runSuggest(date, id, effectiveToId, null);
+              }
+            }}
+            onUseCurrentGps={onUseCurrentGps}
+            onStartPinMode={onTogglePinMode}
+            onClearPin={onClearPin}
+          />
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-bold text-slate-600">Điểm đến</label>
-          <select
-            value={effectiveToId}
-            onChange={(e) => setToLocationId(e.target.value)}
-            className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 outline-none focus:border-[#2563EB]"
+          <button
+            type="button"
+            onClick={handleSwap}
+            disabled={Boolean(userPin)}
+            title="Đảo chiều đi / về"
+            aria-label="Đảo chiều điểm xuất phát và điểm đến"
+            className="hidden h-11 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-[#2563EB] hover:bg-blue-50 hover:text-[#2563EB] disabled:opacity-40 sm:inline-flex"
           >
-            {!campusLoc && <option value="">FPTU Campus (mặc định)</option>}
-            {sortedDestinations.map((loc) => (
-              <option key={loc.id} value={loc.id}>
-                {loc.kind === "METRO_STATION" ? "[Metro] " : loc.kind === "CAMPUS" ? "[Hub] " : ""}
-                {loc.name}
-              </option>
-            ))}
-          </select>
+            <ArrowLeftRight className="h-4 w-4" />
+          </button>
+
+          <LocationCombobox
+            label="Điểm đến"
+            placeholder="Mặc định FPTU Campus..."
+            locations={sortedLocations}
+            valueId={effectiveToId}
+            onSelect={(id) => {
+              setToLocationId(id);
+              if ((userPin || originId) && id) {
+                void runSuggest(date, originId, id, userPin);
+              }
+            }}
+          />
         </div>
-      </div>
 
-      {/* Action bar: GPS + Click Pin + Suggest CTA */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={onUseCurrentGps}
-          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-[#2563EB] hover:text-[#2563EB]"
-        >
-          <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Vị trí hiện tại (GPS)</span>
-        </button>
+        <div className="flex flex-wrap items-end gap-2.5">
+          <div className="w-full sm:w-44">
+            <label
+              htmlFor="unified-trip-date"
+              className="mb-1.5 block whitespace-nowrap px-0.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase"
+            >
+              Ngày đi
+            </label>
+            <div className="relative">
+              <Calendar className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                id="unified-trip-date"
+                type="date"
+                required
+                min={todayIsoVN()}
+                value={date}
+                onChange={(e) => onDateChange(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-2.5 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
+              />
+            </div>
+          </div>
 
-        <button
-          type="button"
-          onClick={onTogglePinMode}
-          className={`inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
-            pinSelectMode
-              ? "border-[#EA580C] bg-orange-50 text-[#EA580C]"
-              : "border-slate-200 bg-white text-slate-700 hover:border-[#EA580C] hover:text-[#EA580C]"
-          }`}
-        >
-          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{pinSelectMode ? "Đang bật: Click lên bản đồ →" : "Đặt ghim trên bản đồ"}</span>
-        </button>
+          <button
+            type="button"
+            onClick={onUseCurrentGps}
+            className="inline-flex h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-[#2563EB] hover:text-[#2563EB]"
+          >
+            <Crosshair className="h-3.5 w-3.5 shrink-0" />
+            <span>Vị trí hiện tại</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => void handleSuggest()}
-          disabled={loading}
-          className="ml-auto inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:opacity-60"
-        >
-          {loading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Navigation className="h-4 w-4" aria-hidden="true" />
-          )}
-          <span>Tìm lộ trình tối ưu</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={onTogglePinMode}
+            className={`inline-flex h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition ${
+              pinSelectMode
+                ? "border-[#EA580C] bg-orange-50 text-[#EA580C]"
+                : "border-slate-200 bg-white text-slate-700 hover:border-[#EA580C] hover:text-[#EA580C]"
+            }`}
+          >
+            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            <span>{pinSelectMode ? "Click lên bản đồ →" : "Đặt ghim"}</span>
+          </button>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="ml-auto inline-flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:opacity-60"
+          >
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Navigation className="h-4 w-4" />
+            )}
+            <span>Tìm chuyến &amp; Lộ trình</span>
+          </button>
+        </div>
+      </form>
 
       {error && (
         <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
@@ -247,7 +298,7 @@ export function RouteFinderPanel({
 
       {/* 3 Trade-off cards */}
       {result && result.options.length > 0 && (
-        <div className="space-y-3 pt-1">
+        <div className="space-y-3 border-t border-slate-100 pt-3">
           <div className="grid gap-3 md:grid-cols-3">
             {result.options.map((opt) => {
               const isSelected = selectedOption?.strategy === opt.strategy;
@@ -299,14 +350,11 @@ export function RouteFinderPanel({
             })}
           </div>
 
-          {/* Selected Option Leg-by-Leg Detail + Segment Booking */}
           {selectedOption && (
             <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-slate-700">
-                  Phân tích Trade-off: <span className="font-medium text-slate-600">{selectedOption.tradeoffSummary}</span>
-                </p>
-              </div>
+              <p className="text-xs font-medium text-slate-600">
+                <strong className="text-[#0F172A]">Đánh giá:</strong> {selectedOption.tradeoffSummary}
+              </p>
               <div className="space-y-2">
                 {selectedOption.legs.map((leg, idx) => {
                   const legKey = `${leg.tripId ?? leg.mode}-${idx}`;
@@ -345,7 +393,7 @@ export function RouteFinderPanel({
                                 ? `${leg.routeCode} · Xe ${leg.vehicleCode} (${leg.serviceType})`
                                 : leg.mode === "METRO"
                                   ? "Metro Tuyến 1 (vé tham khảo)"
-                                  : "Đi bộ"}
+                                  : "Đi bộ ra trạm"}
                             </span>
                             <span className="inline-flex items-center gap-0.5">
                               <Clock className="h-3 w-3" /> {leg.durationMins}p

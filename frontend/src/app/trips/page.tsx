@@ -9,7 +9,7 @@ import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanne
 import { BookTripModal } from "@/components/trips/BookTripModal";
 import { RouteFinderPanel } from "@/components/trips/RouteFinderPanel";
 import { TripCard } from "@/components/trips/TripCard";
-import { TimePeriod, TripFilterBar } from "@/components/trips/TripFilterBar";
+import type { TimePeriod } from "@/components/trips/TripFilterBar";
 import { StudentPageSkeleton, TripCardSkeleton } from "@/components/ui/Skeleton";
 import { useStudentSession } from "@/hooks/useStudentSession";
 import { ApiError, apiFetch, sessionCache } from "@/lib/api";
@@ -286,36 +286,66 @@ export default function TripsPage() {
           </div>
         )}
 
-        {/* 2-Column Smart Route Finder + Locked-Bounds Live Leaflet Map */}
+        {/* 2-Column Unified Transit Search + Locked-Bounds Live Leaflet Map */}
         <div className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
           <div className="space-y-6">
             <RouteFinderPanel
               locations={locations}
               date={date}
+              originId={originId}
               userPin={userPin}
               pinSelectMode={pinSelectMode}
               selectedOption={selectedOption}
+              onDateChange={setDate}
+              onOriginChange={setOriginId}
               onTogglePinMode={() => setPinSelectMode((v) => !v)}
               onUseCurrentGps={handleUseCurrentGps}
               onClearPin={() => setUserPin(null)}
               onSelectOption={setSelectedOption}
-              onBookedSegment={async () => {
-                await fetchTrips(date, originId, true);
+              onSearchTrips={async (targetDate, targetOrigin) => {
+                await fetchTrips(targetDate, targetOrigin, false);
               }}
             />
 
-            <TripFilterBar
-              date={date}
-              originId={originId}
-              period={period}
-              locations={locations}
-              loading={loadingTrips}
-              tripCount={filteredTrips.length}
-              onDateChange={setDate}
-              onOriginChange={setOriginId}
-              onPeriodChange={setPeriod}
-              onSubmit={handleSearch}
-            />
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+              <div>
+                <h2 className="font-display text-lg font-extrabold tracking-tight text-[#0F172A] sm:text-xl">
+                  Lịch chạy xe buýt F-BUS
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {filteredTrips.length} chuyến đang mở đăng ký · Giữ ghế tức thì &amp; hàng chờ FIFO
+                </p>
+              </div>
+
+              <div
+                role="tablist"
+                aria-label="Lọc theo khung giờ"
+                className="inline-flex shrink-0 self-start rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold"
+              >
+                {(
+                  [
+                    { id: "ALL", label: "Tất cả" },
+                    { id: "MORNING", label: "Buổi sáng" },
+                    { id: "AFTERNOON", label: "Buổi chiều" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={period === opt.id}
+                    onClick={() => setPeriod(opt.id)}
+                    className={`min-h-9 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 transition ${
+                      period === opt.id
+                        ? "bg-[#0F172A] text-white"
+                        : "text-slate-600 hover:bg-slate-50 hover:text-[#0F172A]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {loadingTrips ? (
               <div className="space-y-4">
