@@ -49,7 +49,7 @@ export const FPT_CAMPUS_HCMC =
 
 export interface MapsPlaceInput {
   name: string;
-  kind?: "PICKUP_POINT" | "CAMPUS";
+  kind?: "PICKUP_POINT" | "CAMPUS" | "METRO_STATION" | string;
   mapsUrl?: string | null;
 }
 

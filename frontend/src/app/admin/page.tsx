@@ -32,6 +32,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { OpsNavItem, OpsShell } from "@/components/OpsShell";
+import { LiveFleetPanel } from "@/components/ops/LiveFleetPanel";
 import { apiFetch, AuthUser } from "@/lib/api";
 import { formatDateTimeVN, formatVnd } from "@/lib/format";
 import {
@@ -50,6 +51,7 @@ import {
 
 type AdminTab =
   | "stats"
+  | "live-map"
   | "locations"
   | "coordinators"
   | "transactions"
@@ -683,6 +685,14 @@ export default function AdminPage() {
       onClick: () => setActiveTab("stats"),
     },
     {
+      key: "live-map",
+      section: "Quản trị cốt lõi",
+      label: "Bản đồ Live Fleet",
+      icon: MapPin,
+      active: activeTab === "live-map",
+      onClick: () => setActiveTab("live-map"),
+    },
+    {
       key: "locations",
       section: "Quản trị cốt lõi",
       label: "Điểm đón & Campus",
@@ -834,6 +844,8 @@ export default function AdminPage() {
             </button>
           </div>
         )}
+
+        {activeTab === "live-map" && <LiveFleetPanel />}
 
         {/* ==================== 4. ROW 1: 4 EXECUTIVE KPI CARDS (Stats Tab Only) ==================== */}
         {activeTab === "stats" && (

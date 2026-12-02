@@ -18,9 +18,118 @@ export type BadgeStatus =
 export interface LocationItem {
   id: string;
   name: string;
-  kind?: "PICKUP_POINT" | "CAMPUS";
+  kind?: "PICKUP_POINT" | "CAMPUS" | "METRO_STATION";
   addressNote?: string | null;
   mapsUrl?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+}
+
+export interface RouteCoordinate {
+  lat: number;
+  lng: number;
+}
+
+export interface RoutingLegItem {
+  mode: "FBUS" | "METRO" | "WALK" | string;
+  serviceType: string;
+  routeCode: string;
+  routeName: string;
+  tripId: string | null;
+  vehicleCode: string | null;
+  vehicleCapacity: number | null;
+  fromLocationId: string | null;
+  fromName: string;
+  toLocationId: string;
+  toName: string;
+  boardingStopOrder: number | null;
+  alightingStopOrder: number | null;
+  stopCount: number;
+  distanceKm: number;
+  durationMins: number;
+  fuelCostVnd: number;
+  ticketCostVnd: number;
+  bookableInApp: boolean;
+  departureTime: string | null;
+  path: RouteCoordinate[];
+}
+
+export interface RoutingOptionItem {
+  strategy: "FASTEST" | "LOWEST_COST" | "BALANCED_MULTIMODAL" | string;
+  label: string;
+  badge: string;
+  tradeoffSummary: string;
+  totalDistanceKm: number;
+  totalEtaMins: number;
+  totalStops: number;
+  totalFuelCostPerPassengerVnd: number;
+  totalTicketCostVnd: number;
+  includesMetro: boolean;
+  legs: RoutingLegItem[];
+}
+
+export interface RoutingSuggestResponse {
+  outOfServiceArea: boolean;
+  message: string;
+  originLabel: string;
+  destinationLabel: string;
+  userHasActivePass: boolean;
+  options: RoutingOptionItem[];
+}
+
+export interface LiveFleetStopItem {
+  stopOrder: number;
+  locationId: string;
+  name: string;
+  kind: string;
+  lat: number | null;
+  lng: number | null;
+  distanceFromStartKm: number;
+}
+
+export interface LiveFleetTripItem {
+  tripId: string;
+  routeCode: string;
+  routeName: string;
+  serviceType: string;
+  vehicleCode: string;
+  capacity: number;
+  avgSpeedKmh: number;
+  fuelCostPerKm: number;
+  lat: number | null;
+  lng: number | null;
+  speedKmh: number | null;
+  fuelLevelPct: number | null;
+  currentStopOrder: number | null;
+  headingDeg: number | null;
+  hasLiveTelemetry: boolean;
+  trafficJam: boolean;
+  lowFuel: boolean;
+  departureTime: string;
+  telemetryUpdatedAt: string | null;
+  stops: LiveFleetStopItem[];
+}
+
+export interface RouteSummaryItem {
+  id: string;
+  code: string;
+  name: string;
+  mode: string;
+  serviceType: string;
+  totalDistanceKm: number;
+  baseFareVnd: number;
+  headwayMins: number;
+  stopNames: string[];
+}
+
+export interface VehicleSummaryItem {
+  id: string;
+  vehicleCode: string;
+  licensePlate: string | null;
+  capacity: number;
+  avgSpeedKmh: number;
+  fuelCostPerKm: number;
+  fuelLevelPct: number;
 }
 
 export interface TripMyReservation {

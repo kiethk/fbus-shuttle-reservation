@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { OpsNavItem, OpsShell } from "@/components/OpsShell";
+import { LiveFleetPanel } from "@/components/ops/LiveFleetPanel";
 import { apiFetch, AuthUser } from "@/lib/api";
 import { formatTimeVN, todayIsoVN } from "@/lib/format";
 import {
@@ -34,7 +35,7 @@ import {
   LocationItem,
 } from "@/lib/opsMockData";
 
-type CoordinatorView = "manage" | "history";
+type CoordinatorView = "manage" | "live-map" | "history";
 type StatusFilter = "ALL" | "OPEN" | "BOARDING" | "DEPARTED" | "CANCELLED";
 type HistoryStatusFilter = "ALL" | "DEPARTED" | "CANCELLED";
 
@@ -554,6 +555,13 @@ export default function CoordinatorPage() {
       onClick: () => setViewMode("manage"),
     },
     {
+      key: "live-map",
+      label: "Bản đồ Live Fleet",
+      icon: MapPin,
+      active: viewMode === "live-map",
+      onClick: () => setViewMode("live-map"),
+    },
+    {
       key: "boarding",
       label: "Điểm danh Boarding",
       icon: QrCode,
@@ -681,17 +689,26 @@ export default function CoordinatorPage() {
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <div>
             <h2 className="font-display text-lg font-bold tracking-tight text-slate-900">
-              {viewMode === "history"
-                ? "Lịch sử Vận hành Chuyến Buýt"
-                : "Điều phối Vận hành Tuyến Buýt"}
+              {viewMode === "live-map"
+                ? "Bản đồ Điều hành Đội xe Trực tuyến (Live Fleet)"
+                : viewMode === "history"
+                  ? "Lịch sử Vận hành Chuyến Buýt"
+                  : "Điều phối Vận hành Tuyến Buýt"}
             </h2>
             <p className="text-xs text-[#565E74]">
-              {viewMode === "history"
-                ? "Danh sách các chuyến đã xuất bến và đã hủy theo ngày"
-                : "Giám sát trạng thái chuyến, tỷ lệ lấp đầy & xử lý thay đổi thông số theo thời gian thực"}
+              {viewMode === "live-map"
+                ? "Theo dõi GPS xe 01–10 mỗi 2 giây, cảnh báo kẹt xe / hết xăng và chốt rời từng trạm"
+                : viewMode === "history"
+                  ? "Danh sách các chuyến đã xuất bến và đã hủy theo ngày"
+                  : "Giám sát trạng thái chuyến, tỷ lệ lấp đầy & xử lý thay đổi thông số theo thời gian thực"}
             </p>
           </div>
         </div>
+
+        {viewMode === "live-map" ? (
+          <LiveFleetPanel allowDepartStop />
+        ) : (
+        <>
 
         {/* 4 KPI Summary Cards matching Screen 06 (manage view only) */}
         {viewMode === "manage" && (
@@ -1186,6 +1203,8 @@ export default function CoordinatorPage() {
           </aside>
           )}
         </div>
+        </>
+        )}
       </div>
 
       {/* Create Trip Modal */}

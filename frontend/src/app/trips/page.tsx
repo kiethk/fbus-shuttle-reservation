@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Bus, RefreshCw } from "lucide-react";
+import { AlertCircle, Bus, Radio, RefreshCw } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
+import { DynamicFbusMap } from "@/components/map/DynamicFbusMap";
 import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
 import { BookTripModal } from "@/components/trips/BookTripModal";
+import { RouteFinderPanel } from "@/components/trips/RouteFinderPanel";
 import { TripCard } from "@/components/trips/TripCard";
 import { TimePeriod, TripFilterBar } from "@/components/trips/TripFilterBar";
 import { StudentPageSkeleton, TripCardSkeleton } from "@/components/ui/Skeleton";
@@ -15,8 +17,10 @@ import { saveCheckoutSession } from "@/lib/checkoutStorage";
 import { todayIsoVN, VN_TIMEZONE } from "@/lib/format";
 import type {
   CheckoutResponse,
+  LiveFleetTripItem,
   LocationItem,
   MyTicketItem,
+  RoutingOptionItem,
   TripItem,
 } from "@/types/student";
 
@@ -44,6 +48,48 @@ export default function TripsPage() {
   const [pageError, setPageError] = useState("");
   const [selectedTrip, setSelectedTrip] = useState<TripItem | null>(null);
   const [payingTripId, setPayingTripId] = useState<string | null>(null);
+  const [liveTrips, setLiveTrips] = useState<LiveFleetTripItem[]>([]);
+  const [selectedOption, setSelectedOption] = useState<RoutingOptionItem | null>(null);
+  const [userPin, setUserPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [pinSelectMode, setPinSelectMode] = useState(false);
+
+  const fetchLiveFleet = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ trips?: LiveFleetTripItem[] }>("/api/trips/live");
+      setLiveTrips(res.trips ?? []);
+    } catch {
+      // Non-fatal background polling
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    void fetchLiveFleet();
+    const timer = window.setInterval(() => {
+      void fetchLiveFleet();
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [user, fetchLiveFleet]);
+
+  function handleUseCurrentGps() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setPageError("Trình duyệt không hỗ trợ định vị GPS. Hãy dùng chức năng Đặt ghim trên bản đồ.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserPin({
+          lat: Number(pos.coords.latitude.toFixed(5)),
+          lng: Number(pos.coords.longitude.toFixed(5)),
+        });
+        setPinSelectMode(false);
+      },
+      () => {
+        setPageError("Không lấy được GPS trình duyệt. Bạn có thể bấm 'Đặt ghim trên bản đồ' để chọn vị trí.");
+      },
+      { enableHighAccuracy: true, timeout: 5000 },
+    );
+  }
 
   const fetchLocations = useCallback(async () => {
     try {
@@ -217,7 +263,7 @@ export default function TripsPage() {
       breadcrumb="Tra chuyến & Đặt chỗ"
       title="Tra chuyến xe buýt F-BUS"
     >
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto max-w-7xl space-y-6">
         <StrikeAppealBanner user={user} />
 
         {pageError && (
@@ -240,49 +286,100 @@ export default function TripsPage() {
           </div>
         )}
 
-        <TripFilterBar
-          date={date}
-          originId={originId}
-          period={period}
-          locations={locations}
-          loading={loadingTrips}
-          tripCount={filteredTrips.length}
-          onDateChange={setDate}
-          onOriginChange={setOriginId}
-          onPeriodChange={setPeriod}
-          onSubmit={handleSearch}
-        />
+        {/* 2-Column Smart Route Finder + Locked-Bounds Live Leaflet Map */}
+        <div className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
+          <div className="space-y-6">
+            <RouteFinderPanel
+              locations={locations}
+              date={date}
+              userPin={userPin}
+              pinSelectMode={pinSelectMode}
+              selectedOption={selectedOption}
+              onTogglePinMode={() => setPinSelectMode((v) => !v)}
+              onUseCurrentGps={handleUseCurrentGps}
+              onClearPin={() => setUserPin(null)}
+              onSelectOption={setSelectedOption}
+              onBookedSegment={async () => {
+                await fetchTrips(date, originId, true);
+              }}
+            />
 
-        {loadingTrips ? (
-          <div className="space-y-4">
-            {[1, 2, 3].map((i) => (
-              <TripCardSkeleton key={i} />
-            ))}
+            <TripFilterBar
+              date={date}
+              originId={originId}
+              period={period}
+              locations={locations}
+              loading={loadingTrips}
+              tripCount={filteredTrips.length}
+              onDateChange={setDate}
+              onOriginChange={setOriginId}
+              onPeriodChange={setPeriod}
+              onSubmit={handleSearch}
+            />
+
+            {loadingTrips ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((i) => (
+                  <TripCardSkeleton key={i} />
+                ))}
+              </div>
+            ) : filteredTrips.length === 0 ? (
+              <div className="fbus-card rounded-3xl p-10 text-center">
+                <Bus className="mx-auto h-10 w-10 text-slate-300" aria-hidden="true" />
+                <p className="mt-3 font-display text-base font-bold text-[#0F172A]">
+                  Chưa có chuyến mở đăng ký trong khung giờ này
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Thử chuyển sang mục &ldquo;Tất cả&rdquo; hoặc chọn ngày và điểm đón khác.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredTrips.map((trip) => (
+                  <TripCard
+                    key={trip.id}
+                    trip={trip}
+                    payingTripId={payingTripId}
+                    disabled={Boolean(selectedTrip)}
+                    onBook={setSelectedTrip}
+                    onPayPending={handlePayPending}
+                  />
+                ))}
+              </div>
+            )}
           </div>
-        ) : filteredTrips.length === 0 ? (
-          <div className="fbus-card rounded-3xl p-10 text-center">
-            <Bus className="mx-auto h-10 w-10 text-slate-300" aria-hidden="true" />
-            <p className="mt-3 font-display text-base font-bold text-[#0F172A]">
-              Chưa có chuyến mở đăng ký trong khung giờ này
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Thử chuyển sang mục &ldquo;Tất cả&rdquo; hoặc chọn ngày và điểm đón khác.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {filteredTrips.map((trip) => (
-              <TripCard
-                key={trip.id}
-                trip={trip}
-                payingTripId={payingTripId}
-                disabled={Boolean(selectedTrip)}
-                onBook={setSelectedTrip}
-                onPayPending={handlePayPending}
+
+          <aside className="xl:sticky xl:top-6 xl:self-start space-y-3">
+            <div className="fbus-card rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-extrabold text-[#0F172A]">
+                    Bản đồ tuyến &amp; vị trí xe F-BUS trực tuyến
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Click lên bản đồ để đặt ghim vị trí xuất phát · Tự động cập nhật mỗi 2 giây
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                  <Radio className="h-3 w-3 animate-pulse" />
+                  {liveTrips.filter((t) => t.hasLiveTelemetry).length}/{liveTrips.length} xe Live
+                </span>
+              </div>
+              <DynamicFbusMap
+                locations={locations}
+                liveTrips={liveTrips}
+                selectedOption={selectedOption}
+                userPin={userPin}
+                pinSelectMode={pinSelectMode}
+                onMapClickPin={(lat, lng) => {
+                  setUserPin({ lat, lng });
+                  setPinSelectMode(false);
+                }}
+                heightClass="h-[540px]"
               />
-            ))}
-          </div>
-        )}
+            </div>
+          </aside>
+        </div>
       </div>
 
       <BookTripModal
