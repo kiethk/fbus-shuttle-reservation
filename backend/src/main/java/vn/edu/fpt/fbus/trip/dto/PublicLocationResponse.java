@@ -9,6 +9,7 @@ public record PublicLocationResponse(
         String name,
         LocationKind kind,
         String addressNote,
-        String mapsUrl
-) {
-}
+        String mapsUrl,
+        Double lat,
+        Double lng
+) {}
