@@ -33,6 +33,7 @@ import vn.edu.fpt.fbus.user.entity.User;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.*;
@@ -125,14 +126,34 @@ public class RoutingService {
             Double toLat,
             Double toLng,
             String dateValue) {
+        return suggest(user, fromLocationId, toLocationId, fromLat, fromLng, toLat, toLng, dateValue, null);
+    }
+
+    @Transactional(readOnly = true)
+    public RoutingSuggestResponse suggest(
+            User user,
+            UUID fromLocationId,
+            UUID toLocationId,
+            Double fromLat,
+            Double fromLng,
+            Double toLat,
+            Double toLng,
+            String dateValue,
+            String departureTimeValue) {
 
         Instant now = Instant.now();
         LocalDate targetDate = parseDateOrDefault(dateValue);
-        Instant windowStart = targetDate.atStartOfDay(VN_ZONE).toInstant();
-        if (windowStart.isBefore(now.minus(Duration.ofHours(1)))) {
-            windowStart = now.minus(Duration.ofHours(1));
+        LocalTime requestedTime = parseTimeOrNull(departureTimeValue);
+        Instant windowStart = requestedTime != null
+                ? targetDate.atTime(requestedTime).atZone(VN_ZONE).toInstant()
+                : targetDate.atStartOfDay(VN_ZONE).toInstant();
+        if (windowStart.isBefore(now.minus(Duration.ofMinutes(15)))) {
+            windowStart = now.minus(Duration.ofMinutes(15));
         }
-        Instant windowEnd = targetDate.plusDays(2).atStartOfDay(VN_ZONE).toInstant();
+        Instant windowEnd = targetDate.plusDays(1).atStartOfDay(VN_ZONE).toInstant();
+        if (!windowEnd.isAfter(windowStart)) {
+            windowEnd = targetDate.plusDays(2).atStartOfDay(VN_ZONE).toInstant();
+        }
 
         List<Location> activeLocations = locationRepo.findAllByActiveTrueOrderByNameAsc();
         Map<UUID, Location> locationById = new HashMap<>();
@@ -720,6 +741,17 @@ public class RoutingService {
             return LocalDate.parse(dateValue);
         } catch (DateTimeParseException ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Ngày không hợp lệ");
+        }
+    }
+
+    private LocalTime parseTimeOrNull(String timeValue) {
+        if (timeValue == null || timeValue.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalTime.parse(timeValue.trim());
+        } catch (DateTimeParseException ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Giờ khởi hành không hợp lệ (HH:mm)");
         }
     }
 

@@ -30,7 +30,8 @@ public class RoutingController {
             @RequestParam(name = "fromLng", required = false) Double fromLng,
             @RequestParam(name = "toLat", required = false) Double toLat,
             @RequestParam(name = "toLng", required = false) Double toLng,
-            @RequestParam(name = "date", required = false) String date) {
-        return routingService.suggest(user, fromLocationId, toLocationId, fromLat, fromLng, toLat, toLng, date);
+            @RequestParam(name = "date", required = false) String date,
+            @RequestParam(name = "departureTime", required = false) String departureTime) {
+        return routingService.suggest(user, fromLocationId, toLocationId, fromLat, fromLng, toLat, toLng, date, departureTime);
     }
 }

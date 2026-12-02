@@ -80,6 +80,7 @@ export function RouteFinderPanel({
 
   const router = useRouter();
   const [toLocationId, setToLocationId] = useState("");
+  const [departureTime, setDepartureTime] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<RoutingSuggestResponse | null>(null);
@@ -112,6 +113,7 @@ export function RouteFinderPanel({
   const runSuggest = useCallback(
     async (
       targetDate: string,
+      targetTime: string,
       targetOriginId: string,
       targetDestId: string,
       targetFromPin: { lat: number; lng: number } | null,
@@ -127,6 +129,9 @@ export function RouteFinderPanel({
       setLoading(true);
       try {
         const qs = new URLSearchParams({ date: targetDate });
+        if (targetTime) {
+          qs.set("departureTime", targetTime);
+        }
         if (targetOriginId) {
           qs.set("fromLocationId", targetOriginId);
         }
@@ -153,7 +158,7 @@ export function RouteFinderPanel({
     [],
   );
 
-  // Auto-suggest whenever origin, destination, or map pin updates; clear map route when origin is cleared
+  // Auto-suggest whenever origin, destination, date, time, or map pin updates; clear map route when origin is cleared
   useEffect(() => {
     if (!userPin && !originId) {
       setResult(null);
@@ -162,14 +167,14 @@ export function RouteFinderPanel({
     }
     if (!destPin && !effectiveToId) return;
     if (!userPin && !destPin && originId === effectiveToId) return;
-    void runSuggest(date, originId, destPin ? "" : effectiveToId, userPin, destPin);
-  }, [userPin, destPin, date, originId, effectiveToId, runSuggest]);
+    void runSuggest(date, departureTime, originId, destPin ? "" : effectiveToId, userPin, destPin);
+  }, [userPin, destPin, date, departureTime, originId, effectiveToId, runSuggest]);
 
   async function handleUnifiedSubmit(e: React.FormEvent) {
     e.preventDefault();
     await Promise.all([
       onSearchTrips(date, ""),
-      runSuggest(date, originId, destPin ? "" : effectiveToId, userPin, destPin),
+      runSuggest(date, departureTime, originId, destPin ? "" : effectiveToId, userPin, destPin),
     ]);
   }
 
@@ -264,7 +269,7 @@ export function RouteFinderPanel({
             onSelect={(id) => {
               onOriginChange(id);
               if (id && (destPin || (effectiveToId && id !== effectiveToId))) {
-                void runSuggest(date, id, destPin ? "" : effectiveToId, null, destPin);
+                void runSuggest(date, departureTime, id, destPin ? "" : effectiveToId, null, destPin);
               }
             }}
             onUseCurrentGps={() => onUseCurrentGps("origin")}
@@ -292,7 +297,7 @@ export function RouteFinderPanel({
             onSelect={(id) => {
               setToLocationId(id);
               if ((userPin || originId) && id) {
-                void runSuggest(date, userPin ? "" : originId, id, userPin, null);
+                void runSuggest(date, departureTime, userPin ? "" : originId, id, userPin, null);
               }
             }}
             onUseCurrentGps={() => onUseCurrentGps("destination")}
@@ -318,6 +323,34 @@ export function RouteFinderPanel({
                 min={todayIsoVN()}
                 value={date}
                 onChange={(e) => onDateChange(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-2.5 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
+              />
+            </div>
+          </div>
+
+          <div className="w-full sm:w-40">
+            <label
+              htmlFor="unified-trip-time"
+              className="mb-1.5 flex items-center justify-between whitespace-nowrap px-0.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase"
+            >
+              <span>Giờ đi (từ)</span>
+              {departureTime && (
+                <button
+                  type="button"
+                  onClick={() => setDepartureTime("")}
+                  className="cursor-pointer text-[10px] font-semibold normal-case text-[#2563EB] hover:underline"
+                >
+                  Sớm nhất
+                </button>
+              )}
+            </label>
+            <div className="relative">
+              <Clock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                id="unified-trip-time"
+                type="time"
+                value={departureTime}
+                onChange={(e) => setDepartureTime(e.target.value)}
                 className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-2.5 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
               />
             </div>
