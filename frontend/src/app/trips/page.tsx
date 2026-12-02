@@ -65,6 +65,11 @@ export default function TripsPage() {
   const [destPin, setDestPin] = useState<{ lat: number; lng: number } | null>(null);
   const [pinTarget, setPinTarget] = useState<PinTarget>(null);
 
+  const handleSelectOption = useCallback((opt: RoutingOptionItem | null) => {
+    setPreviewTripId(null);
+    setSelectedOption(opt);
+  }, []);
+
   const fetchLiveFleet = useCallback(async () => {
     try {
       const res = await apiFetch<{ trips?: LiveFleetTripItem[] }>("/api/trips/live");
@@ -406,10 +411,7 @@ export default function TripsPage() {
                 setUserPin(destPin);
                 setDestPin(prevUser);
               }}
-              onSelectOption={(opt) => {
-                setPreviewTripId(null);
-                setSelectedOption(opt);
-              }}
+              onSelectOption={handleSelectOption}
               onSearchTrips={async (targetDate, targetOrigin) => {
                 await fetchTrips(targetDate, targetOrigin, false);
               }}

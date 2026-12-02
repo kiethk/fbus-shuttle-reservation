@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -93,6 +93,9 @@ export function RouteFinderPanel({
     return name.startsWith("Vị trí đã chọn") ? "Vị trí của bạn" : name;
   }
 
+  const onSelectOptionRef = useRef(onSelectOption);
+  onSelectOptionRef.current = onSelectOption;
+
   const runSuggest = useCallback(
     async (
       targetDate: string,
@@ -105,7 +108,7 @@ export function RouteFinderPanel({
       setBookingFeedback("");
       if (!targetFromPin && !targetOriginId) {
         setResult(null);
-        onSelectOption(null);
+        onSelectOptionRef.current(null);
         return;
       }
       setLoading(true);
@@ -127,14 +130,14 @@ export function RouteFinderPanel({
         }
         const data = await apiFetch<RoutingSuggestResponse>(`/api/routing/suggest?${qs.toString()}`);
         setResult(data);
-        onSelectOption(data.options[0] ?? null);
+        onSelectOptionRef.current(data.options[0] ?? null);
       } catch (err) {
         setError(err instanceof ApiError ? err.message : "Không thể tính lộ trình tối ưu.");
       } finally {
         setLoading(false);
       }
     },
-    [onSelectOption],
+    [],
   );
 
   // Auto-suggest whenever origin, destination, or map pin updates
