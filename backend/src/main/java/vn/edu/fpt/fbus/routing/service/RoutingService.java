@@ -45,7 +45,7 @@ public class RoutingService {
     private static final double ACCESS_VEHICLE_SPEED_KMH = 25.0;
     private static final double MAX_REALISTIC_WALK_KM = 1.0;
     private static final double INTER_STOP_WALK_KM = 0.85;
-    private static final double START_PRIMARY_WALK_KM = 2.0;
+    private static final double START_PRIMARY_WALK_KM = 3.5;
     private static final double START_MAX_WALK_KM = 5.0;
     private static final List<ReservationStatus> OCCUPIED_STATUSES =
             List.of(ReservationStatus.PENDING_PAYMENT, ReservationStatus.CONFIRMED, ReservationStatus.BOARDED);
@@ -156,7 +156,7 @@ public class RoutingService {
             }
             List<LocationDist> chosen = candidates.stream().filter(c -> c.distKm <= START_PRIMARY_WALK_KM).toList();
             if (chosen.isEmpty()) {
-                chosen = candidates.subList(0, Math.min(3, candidates.size()));
+                chosen = candidates.subList(0, Math.min(6, candidates.size()));
             }
             for (LocationDist ld : chosen) {
                 boolean walkable = ld.distKm <= MAX_REALISTIC_WALK_KM;
@@ -390,23 +390,6 @@ public class RoutingService {
             ));
         }
 
-        List<GraphEdge> metroComboPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.BALANCED_MULTIMODAL, true);
-        if (metroComboPath.isEmpty()) {
-            metroComboPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.BALANCED_MULTIMODAL, false);
-        }
-        if (!metroComboPath.isEmpty()) {
-            boolean hasMetro = metroComboPath.stream().anyMatch(e -> "METRO".equals(e.mode));
-            options.add(toOptionItem(
-                    "BALANCED_MULTIMODAL",
-                    hasMetro ? "Kết hợp Metro Tuyến 1 + F-BUS" : "Tuyến F-BUS Cân bằng",
-                    hasMetro ? "Combination Metro" : "F-BUS Tiêu chuẩn",
-                    hasMetro
-                            ? "Kết hợp Metro Tuyến 1 tránh kẹt xe trục Xa lộ Hà Nội + xe F-BUS Feeder chặng cuối vào trường."
-                            : "Không có chặng Metro rút ngắn lộ trình này — sử dụng tuyến F-BUS cân bằng.",
-                    metroComboPath
-            ));
-        }
-
         return new RoutingSuggestResponse(
                 false,
                 options.isEmpty() ? "Hiện chưa có chuyến phù hợp trong khung giờ này." : "Đã tìm thấy " + options.size() + " phương án tối ưu.",
@@ -455,8 +438,10 @@ public class RoutingService {
             }
 
             for (GraphEdge edge : graph.getOrDefault(cur.key.nodeId(), List.of())) {
-                // Prevent consecutive WALK edges or redundant consecutive same-mode Metro hops
-                if (cur.lastEdge != null && "WALK".equals(cur.lastEdge.mode) && "WALK".equals(edge.mode)) {
+                // Prevent consecutive WALK/ACCESS edges (never take GrabBike to a station then walk to another stop)
+                boolean lastIsAccess = cur.lastEdge != null && ("WALK".equals(cur.lastEdge.mode) || "ACCESS".equals(cur.lastEdge.mode));
+                boolean nextIsAccess = "WALK".equals(edge.mode) || "ACCESS".equals(edge.mode);
+                if (lastIsAccess && nextIsAccess) {
                     continue;
                 }
                 if (cur.lastEdge != null && "METRO".equals(cur.lastEdge.mode) && "METRO".equals(edge.mode)) {
@@ -502,7 +487,9 @@ public class RoutingService {
 
     private double edgeWeight(GraphEdge edge, Strategy strategy) {
         return switch (strategy) {
-            case FASTEST -> edge.durationMins + (edge.stopCount * 1.5) + ("EXPRESS".equals(edge.serviceType) ? -1.5 : 0.0);
+            case FASTEST -> edge.durationMins
+                    + ("METRO".equals(edge.mode) ? 0.0 : edge.stopCount * 1.5)
+                    + ("EXPRESS".equals(edge.serviceType) ? -1.5 : 0.0);
             case LOWEST_COST -> (edge.ticketCostVnd * 10.0) + (edge.durationMins * 25.0) + (edge.fuelCostVnd * 0.05);
             case BALANCED_MULTIMODAL -> (edge.durationMins * 120.0) + (edge.ticketCostVnd * 0.15) + (edge.stopCount * 60.0);
         };
