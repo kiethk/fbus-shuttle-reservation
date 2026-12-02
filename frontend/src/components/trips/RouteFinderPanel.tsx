@@ -73,8 +73,18 @@ export function RouteFinderPanel({
   const [result, setResult] = useState<RoutingSuggestResponse | null>(null);
   const [bookingLegKey, setBookingLegKey] = useState<string | null>(null);
   const [bookingFeedback, setBookingFeedback] = useState("");
+  const [showOpsMetrics, setShowOpsMetrics] = useState(false);
 
   const effectiveToId = toLocationId || defaultDest;
+
+  function getCustomerLabel(strategy: string, includesMetro: boolean) {
+    if (strategy === "FASTEST") return { tag: "Nhanh nhất", subtitle: "Ít dừng · Đi thẳng" };
+    if (strategy === "LOWEST_COST") return { tag: "Rẻ nhất", subtitle: "Xe lớn · Tiết kiệm" };
+    return {
+      tag: includesMetro ? "Kết hợp Metro" : "Tuyến thường",
+      subtitle: includesMetro ? "Metro Tuyến 1 + F-BUS" : "Lộ trình tiêu chuẩn",
+    };
+  }
 
   const runSuggest = useCallback(
     async (
@@ -296,12 +306,13 @@ export function RouteFinderPanel({
         </div>
       )}
 
-      {/* 3 Trade-off cards */}
+      {/* 3 Customer-Friendly Route Cards */}
       {result && result.options.length > 0 && (
         <div className="space-y-3 border-t border-slate-100 pt-3">
           <div className="grid gap-3 md:grid-cols-3">
             {result.options.map((opt) => {
               const isSelected = selectedOption?.strategy === opt.strategy;
+              const ui = getCustomerLabel(opt.strategy, opt.includesMetro);
               return (
                 <button
                   key={opt.strategy}
@@ -315,7 +326,7 @@ export function RouteFinderPanel({
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-extrabold ${
                         opt.strategy === "FASTEST"
                           ? "bg-orange-100 text-[#EA580C]"
                           : opt.strategy === "LOWEST_COST"
@@ -326,25 +337,27 @@ export function RouteFinderPanel({
                       {opt.strategy === "FASTEST" && <Zap className="h-3 w-3" />}
                       {opt.strategy === "LOWEST_COST" && <Fuel className="h-3 w-3" />}
                       {opt.strategy === "BALANCED_MULTIMODAL" && <TrainFront className="h-3 w-3" />}
-                      {opt.badge}
+                      {ui.tag}
                     </span>
-                    <span className="font-mono text-sm font-extrabold text-[#0F172A]">
+                    <span className="font-mono text-base font-extrabold text-[#0F172A]">
                       {opt.totalEtaMins}p
                     </span>
                   </div>
-                  <p className="mt-2 text-xs font-bold text-[#0F172A]">{opt.label}</p>
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium text-slate-600">
-                    <span>{opt.totalDistanceKm} km</span>
-                    <span>{opt.totalStops} trạm</span>
-                    <span className="font-bold text-[#0F172A]">
+                  <p className="mt-2 text-xs font-semibold text-slate-600">{ui.subtitle}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                    <span className="font-extrabold text-[#0F172A]">
                       {opt.totalTicketCostVnd === 0
-                        ? "0đ (Thẻ)"
+                        ? "Miễn phí (Thẻ)"
                         : `${opt.totalTicketCostVnd.toLocaleString("vi-VN")}đ`}
                     </span>
+                    <span>{opt.totalDistanceKm} km</span>
+                    <span>{opt.totalStops} trạm</span>
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Xăng/khách: ~{opt.totalFuelCostPerPassengerVnd.toLocaleString("vi-VN")}đ
-                  </p>
+                  {showOpsMetrics && (
+                    <p className="mt-1.5 border-t border-slate-100 pt-1 text-[11px] font-medium text-slate-500">
+                      Nhiên liệu/khách: ~{opt.totalFuelCostPerPassengerVnd.toLocaleString("vi-VN")}đ
+                    </p>
+                  )}
                 </button>
               );
             })}
@@ -352,9 +365,23 @@ export function RouteFinderPanel({
 
           {selectedOption && (
             <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-              <p className="text-xs font-medium text-slate-600">
-                <strong className="text-[#0F172A]">Đánh giá:</strong> {selectedOption.tradeoffSummary}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[#0F172A]">
+                  Chi tiết hành trình ({selectedOption.totalEtaMins} phút · {selectedOption.totalDistanceKm} km)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowOpsMetrics((v) => !v)}
+                  className="cursor-pointer text-[11px] font-semibold text-slate-500 underline hover:text-slate-800"
+                >
+                  {showOpsMetrics ? "Ẩn chi phí vận hành" : "Xem chi phí xăng"}
+                </button>
+              </div>
+              {showOpsMetrics && (
+                <p className="rounded-lg bg-white px-3 py-2 text-[11px] text-slate-600 border border-slate-200">
+                  {selectedOption.tradeoffSummary}
+                </p>
+              )}
               <div className="space-y-2">
                 {selectedOption.legs.map((leg, idx) => {
                   const legKey = `${leg.tripId ?? leg.mode}-${idx}`;
@@ -390,7 +417,7 @@ export function RouteFinderPanel({
                           <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                             <span className="font-semibold text-slate-700">
                               {leg.mode === "FBUS"
-                                ? `${leg.routeCode} · Xe ${leg.vehicleCode} (${leg.serviceType})`
+                                ? `Xe ${leg.vehicleCode} · ${leg.routeCode}${leg.vehicleCapacity ? ` (${leg.vehicleCapacity} chỗ)` : ""}`
                                 : leg.mode === "METRO"
                                   ? "Metro Tuyến 1 (vé tham khảo)"
                                   : "Đi bộ ra trạm"}
