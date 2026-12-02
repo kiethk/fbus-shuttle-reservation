@@ -212,11 +212,17 @@ export function FbusLeafletMap({
       .addTo(layer);
   }, [userPin]);
 
+  // Toggle cursor via inline style so React never overwrites Leaflet's `leaflet-container` className on containerRef
+  useEffect(() => {
+    if (!containerRef.current) return;
+    containerRef.current.style.cursor = pinSelectMode ? "crosshair" : "";
+  }, [pinSelectMode]);
+
   return (
     <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
       <div
         ref={containerRef}
-        className={`w-full ${heightClass} ${pinSelectMode ? "cursor-crosshair" : ""}`}
+        className={`w-full ${heightClass}`}
       />
       <div className="pointer-events-none absolute bottom-3 left-3 z-[400] flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] font-semibold text-slate-700">
         <span className="inline-flex items-center gap-1">
