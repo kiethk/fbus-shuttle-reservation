@@ -218,13 +218,10 @@ export default function TripsPage() {
 
   useEffect(() => {
     if (!userId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    void fetchTrips(date, originId);
-  }, [userId, date, originId, fetchTrips]);
-
-  function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    void fetchTrips(date, originId);
-  }
+    // Fetch all open trips for the date so intermediate-stop routes (e.g. Ngã tư MK on FB-06) are never hidden;
+    // rankedTrips sorts matching & closest trips to the very top.
+    void fetchTrips(date, "");
+  }, [userId, date, fetchTrips]);
 
   async function handlePayPending(trip: TripItem) {
     const reservation = trip.myReservation;
@@ -412,8 +409,8 @@ export default function TripsPage() {
                 setDestPin(prevUser);
               }}
               onSelectOption={handleSelectOption}
-              onSearchTrips={async (targetDate, targetOrigin) => {
-                await fetchTrips(targetDate, targetOrigin, false);
+              onSearchTrips={async (targetDate) => {
+                await fetchTrips(targetDate, "", false);
               }}
             />
 
@@ -511,10 +508,12 @@ export default function TripsPage() {
                         : "Bấm vào chấm trạm trên tuyến để đổi trạm lên · Bấm thẻ chuyến để xem cả tuyến"}
                   </p>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                  <Radio className="h-3 w-3 shrink-0 animate-pulse" />
-                  {liveTrips.filter((t) => t.hasLiveTelemetry).length}/{liveTrips.length} xe Live
-                </span>
+                {liveTrips.some((t) => t.hasLiveTelemetry) && (
+                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+                    <Radio className="h-3 w-3 shrink-0 animate-pulse" />
+                    {liveTrips.filter((t) => t.hasLiveTelemetry).length} xe đang chạy
+                  </span>
+                )}
               </div>
               <DynamicFbusMap
                 locations={locations}

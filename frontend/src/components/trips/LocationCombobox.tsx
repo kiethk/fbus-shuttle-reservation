@@ -74,9 +74,11 @@ export function LocationCombobox({
     ? query
     : isPinning
       ? "Click chọn vị trí trên bản đồ..."
-      : pinnedCoords
-        ? "Vị trí đã ghim trên bản đồ"
-        : selectedLoc?.name ?? "";
+      : selectedLoc
+        ? selectedLoc.name
+        : pinnedCoords
+          ? "Vị trí đã ghim trên bản đồ"
+          : "";
 
   return (
     <div ref={containerRef} className="relative min-w-0">
