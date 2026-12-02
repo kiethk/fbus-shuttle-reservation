@@ -1,14 +1,6 @@
-export type BadgeStatus =
-  | "CONFIRMED"
-  | "WAITLISTED"
-  | "BOARDED"
-  | "CANCELLED"
-  | "NO_SHOW"
-  | "EXPIRED"
-  | "OPEN"
-  | "DEPARTED"
-  | "PAID"
-  | "PENDING";
+import type { BadgeStatus } from "@/types/student";
+
+export type { BadgeStatus };
 
 const STATUS_CONFIG: Record<BadgeStatus, { label: string; className: string }> = {
   CONFIRMED: {
@@ -27,16 +19,28 @@ const STATUS_CONFIG: Record<BadgeStatus, { label: string; className: string }> =
     label: "Đã thanh toán",
     className: "border-emerald-200 bg-emerald-50 text-emerald-700",
   },
+  APPROVED: {
+    label: "Đã duyệt",
+    className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  },
   WAITLISTED: {
-    label: "Đang chờ",
-    className: "border-amber-200 bg-amber-50 text-amber-700",
+    label: "Hàng chờ",
+    className: "border-amber-200 bg-amber-50 text-amber-800",
+  },
+  PENDING_PAYMENT: {
+    label: "Chờ thanh toán",
+    className: "border-amber-300 bg-amber-50 text-amber-800",
   },
   PENDING: {
-    label: "Chờ thanh toán",
-    className: "border-amber-200 bg-amber-50 text-amber-700",
+    label: "Đang chờ duyệt",
+    className: "border-amber-200 bg-amber-50 text-amber-800",
   },
   NO_SHOW: {
     label: "Vắng mặt",
+    className: "border-rose-200 bg-rose-50 text-rose-700",
+  },
+  REJECTED: {
+    label: "Từ chối",
     className: "border-rose-200 bg-rose-50 text-rose-700",
   },
   CANCELLED: {
@@ -73,7 +77,7 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${cfg.className} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-[family-name:var(--font-ui)] text-xs font-semibold ${cfg.className} ${className}`}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
       {label}

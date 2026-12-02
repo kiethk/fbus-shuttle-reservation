@@ -3,11 +3,45 @@
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-ui: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
   --color-fpt-orange: #f37021;
   --color-fpt-orange-hover: #dc5f14;
   --color-fpt-navy: #0f172a;
+  --color-canvas: #f8fafc;
 }
 
+/* ================= STUDENT V3 IGNITE MODERN SURFACES ================= */
+.fbus-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.fbus-card-elevated {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow:
+    0 10px 28px -14px rgba(15, 23, 42, 0.12),
+    0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+@keyframes fbus-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.fbus-skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: fbus-shimmer 1.6s ease-in-out infinite;
+}
+
+/* ================= OPS SHELL & LEGACY CLASSES (DO NOT REMOVE — USED BY OPS PAGES) ================= */
 .fbus-ambient-bg {
   background-color: #f0f4f9;
 }
@@ -76,10 +110,9 @@
 
 .fbus-pass-card {
   background:
-    radial-gradient(circle at 12% 18%, rgba(243, 112, 33, 0.36) 0%, transparent 45%),
-    radial-gradient(circle at 88% 82%, rgba(56, 189, 248, 0.16) 0%, transparent 42%),
-    linear-gradient(135deg, #2b2421 0%, #1c2432 52%, #0f172a 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+    radial-gradient(circle at 12% 18%, rgba(243, 112, 33, 0.24) 0%, transparent 45%),
+    linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 @keyframes scan-laser {

@@ -9,6 +9,8 @@ export function ModalDialog({
   title,
   subtitle,
   closedBy = "any",
+  maxWidthClass = "w-[min(92vw,30rem)]",
+  mobileFullScreen = false,
   children,
 }: {
   open: boolean;
@@ -16,6 +18,8 @@ export function ModalDialog({
   title: string;
   subtitle?: string;
   closedBy?: "any" | "closerequest" | "none";
+  maxWidthClass?: string;
+  mobileFullScreen?: boolean;
   children: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -62,7 +66,12 @@ export function ModalDialog({
     let pressedOutside = false;
     const isOutside = (e: PointerEvent) => {
       const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      return (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      );
     };
 
     const onDown = (e: PointerEvent) => {
@@ -82,18 +91,22 @@ export function ModalDialog({
     };
   }, [closedBy]);
 
+  const sizeClass = mobileFullScreen
+    ? `m-auto max-sm:m-0 max-sm:h-[100dvh] max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none sm:max-h-[92dvh] ${maxWidthClass} sm:rounded-3xl`
+    : `m-auto max-h-[90dvh] ${maxWidthClass} rounded-3xl`;
+
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
       {...({ closedby: closedBy } as Record<string, string>)}
-      className="m-auto max-h-[90dvh] w-[min(92vw,30rem)] overflow-y-auto rounded-3xl border border-slate-200/80 bg-white p-0 text-slate-900 shadow-2xl"
+      className={`${sizeClass} overflow-y-auto border border-slate-200 bg-white p-0 text-[#0F172A] shadow-2xl`}
     >
-      <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-5">
-        <div>
-          <h1 id={titleId} className="font-display text-lg font-bold text-[#0F172A]">
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-100 bg-white px-5 py-4 sm:px-6 sm:py-5">
+        <div className="min-w-0">
+          <h2 id={titleId} className="font-display text-lg font-bold text-[#0F172A]">
             {title}
-          </h1>
+          </h2>
           {subtitle && <p className="mt-1 text-xs text-slate-500">{subtitle}</p>}
         </div>
         {closedBy !== "none" && (
@@ -101,13 +114,13 @@ export function ModalDialog({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Đóng"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-[#0F172A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F37021]"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
       </div>
-      <div className="px-6 py-5">{children}</div>
+      <div className="px-5 py-5 sm:px-6">{children}</div>
     </dialog>
   );
 }

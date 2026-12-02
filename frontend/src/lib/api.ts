@@ -3,6 +3,16 @@ export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:808
 const TOKEN_KEY = "fbus_token";
 const USER_KEY = "fbus_user";
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 export interface AuthUser {
   id: string;
   studentId: string | null;
@@ -25,6 +35,7 @@ export interface CachedPassInfo {
 export const sessionCache: {
   user: AuthUser | null;
   pass: CachedPassInfo | null;
+  walletBalance: number | null;
   sidebarCollapsed: boolean;
   notifications: unknown[] | null;
   trips: { key: string; items: unknown[]; demoMode: boolean } | null;
@@ -33,6 +44,7 @@ export const sessionCache: {
 } = {
   user: null,
   pass: null,
+  walletBalance: null,
   sidebarCollapsed: false,
   notifications: null,
   trips: null,
@@ -65,6 +77,7 @@ export function saveSession(token: string, user: AuthUser) {
 export function clearSession() {
   sessionCache.user = null;
   sessionCache.pass = null;
+  sessionCache.walletBalance = null;
   sessionCache.notifications = null;
   sessionCache.trips = null;
   sessionCache.locations = null;
@@ -86,7 +99,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `Lỗi ${res.status}`);
+    const message =
+      (data as { error?: string; message?: string }).error ||
+      (data as { message?: string }).message ||
+      `Lỗi ${res.status}`;
+    throw new ApiError(res.status, message);
   }
   return data as T;
 }

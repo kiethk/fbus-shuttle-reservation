@@ -1,0 +1,168 @@
+import type { AuthUser, CachedPassInfo } from "@/lib/api";
+
+export type BadgeStatus =
+  | "CONFIRMED"
+  | "WAITLISTED"
+  | "PENDING_PAYMENT"
+  | "BOARDED"
+  | "CANCELLED"
+  | "NO_SHOW"
+  | "EXPIRED"
+  | "OPEN"
+  | "DEPARTED"
+  | "PAID"
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED";
+
+export interface LocationItem {
+  id: string;
+  name: string;
+  kind?: "PICKUP_POINT" | "CAMPUS";
+  addressNote?: string | null;
+  mapsUrl?: string | null;
+}
+
+export interface TripMyReservation {
+  id?: string;
+  status: BadgeStatus;
+  ticketCode: string;
+  waitlistPosition?: number | null;
+  paymentExpiresAt?: string | null;
+}
+
+export interface TripItem {
+  id: string;
+  origin: LocationItem;
+  destination: LocationItem;
+  departureTime: string;
+  capacity: number;
+  confirmedCount: number;
+  availableSeats: number;
+  waitlistCount: number;
+  status: BadgeStatus;
+  myReservation: TripMyReservation | null;
+  backup?: boolean;
+  parentTripId?: string | null;
+}
+
+export interface TripBrief {
+  id: string;
+  departureTime: string;
+  origin: string;
+  destination: string;
+  addressNote?: string | null;
+}
+
+export interface MyTicketItem {
+  id: string;
+  ticketCode: string;
+  status: BadgeStatus;
+  waitlistPosition: number | null;
+  tripInfo: TripBrief;
+  qrData: string;
+  canCancel: boolean;
+  cancelDeadline: string | null;
+  entryType?: "BOOKED" | "WALK_IN";
+  bookingType?: "PASS" | "SINGLE_TRIP" | string;
+  paidAmount?: number;
+  paymentExpiresAt?: string | null;
+}
+
+export interface BookedReservationResult {
+  id: string;
+  ticketCode: string;
+  status: BadgeStatus;
+  waitlistPosition: number | null;
+  tripInfo?: TripBrief;
+  qrData: string;
+}
+
+export interface CancelReservationResponse {
+  message: string;
+  status: string;
+  strikeApplied: boolean;
+  promotedTicketCode: string | null;
+}
+
+export type PassPlan = "WEEKLY" | "MONTHLY";
+
+export type PassMeResponse = CachedPassInfo;
+
+export interface WalletMeResponse {
+  walletBalance: number;
+}
+
+export interface CheckoutResponse {
+  orderCode: number;
+  amount: number;
+  checkoutUrl: string;
+  qrCode: string;
+  mockMode: boolean;
+}
+
+export interface PassStatusResponse {
+  orderCode: number;
+  status: "PENDING" | "PAID" | "CANCELLED" | string;
+  validUntil: string | null;
+}
+
+export type CheckoutPurpose = "pass" | "ticket";
+
+export interface CheckoutSessionRecord {
+  orderCode: number;
+  purpose: CheckoutPurpose;
+  amount: number;
+  checkoutUrl: string;
+  qrCode: string;
+  mockMode: boolean;
+  plan?: PassPlan;
+  reservationId?: string;
+  ticketCode?: string;
+  routeLabel?: string;
+  departureTime?: string;
+  paymentExpiresAt?: string | null;
+  createdAt: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  type?: string;
+  title: string;
+  message: string;
+  isRead?: boolean;
+  read?: boolean;
+  emailSent?: boolean;
+  createdAt?: string;
+  tripId?: string | null;
+}
+
+export interface NotificationPageResponse {
+  items: NotificationItem[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface AppealItem {
+  id: string;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  adminNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export function isUserLocked(user: Pick<AuthUser, "lockedUntil">): boolean {
+  return Boolean(user.lockedUntil && new Date(user.lockedUntil) > new Date());
+}
+
+/**
+ * Backend resets `strike_count = 0` when setting `locked_until` on the 3rd strike,
+ * so locked users should consistently display 3/3 strikes across all student surfaces.
+ */
+export function getEffectiveStrikes(
+  user: Pick<AuthUser, "strikeCount" | "lockedUntil">,
+): number {
+  return isUserLocked(user) ? 3 : Math.min(3, Math.max(0, user.strikeCount));
+}
