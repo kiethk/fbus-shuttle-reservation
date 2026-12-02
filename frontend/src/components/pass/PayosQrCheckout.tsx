@@ -18,7 +18,7 @@ import {
   Ticket,
 } from "lucide-react";
 import { useCountdown } from "@/hooks/useCountdown";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { clearCheckoutSession, loadCheckoutSession } from "@/lib/checkoutStorage";
 import { formatDateTimeVN, formatDateVN, formatVnd } from "@/lib/format";
 import type {
@@ -37,6 +37,7 @@ export function PayosQrCheckout({
   const [record, setRecord] = useState<CheckoutSessionRecord | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [statusData, setStatusData] = useState<PassStatusResponse | null>(null);
+  const [terminalError, setTerminalError] = useState(false);
   const [checking, setChecking] = useState(false);
   const [mockPaying, setMockPaying] = useState(false);
   const [notice, setNotice] = useState("");
@@ -44,6 +45,10 @@ export function PayosQrCheckout({
 
   useEffect(() => {
     setRecord(loadCheckoutSession(orderCode));
+    setTerminalError(false);
+    setStatusData(null);
+    setError("");
+    setNotice("");
     setHydrated(true);
   }, [orderCode]);
 
@@ -52,6 +57,11 @@ export function PayosQrCheckout({
   const isCancelled = statusData?.status === "CANCELLED";
 
   const countdown = useCountdown(record?.paymentExpiresAt);
+  const isHoldExpired =
+    effectivePurpose === "ticket" &&
+    Boolean(record?.paymentExpiresAt) &&
+    countdown.isExpired &&
+    !isPaid;
 
   const checkStatus = useCallback(
     async (silent = false) => {
@@ -65,12 +75,14 @@ export function PayosQrCheckout({
           `/api/passes/status/${orderCode}`,
         );
         setStatusData(res);
+        setTerminalError(false);
         if (res.status === "PAID") {
           clearCheckoutSession(orderCode);
           if (effectivePurpose === "pass") {
             window.dispatchEvent(new Event("fbus:pass-updated"));
           } else {
             window.dispatchEvent(new Event("fbus:wallet-updated"));
+            window.dispatchEvent(new Event("fbus:notifications-updated"));
           }
         } else if (res.status === "CANCELLED") {
           clearCheckoutSession(orderCode);
@@ -81,7 +93,16 @@ export function PayosQrCheckout({
           );
         }
       } catch (err) {
-        if (!silent) {
+        const isTerminal =
+          err instanceof ApiError &&
+          (err.status === 400 ||
+            err.status === 403 ||
+            err.status === 404 ||
+            err.status === 410);
+        if (isTerminal) {
+          setTerminalError(true);
+          setError(err.message);
+        } else if (!silent) {
           setError(
             err instanceof Error ? err.message : "Không kiểm tra được trạng thái đơn hàng",
           );
@@ -93,20 +114,22 @@ export function PayosQrCheckout({
     [orderCode, effectivePurpose],
   );
 
-  // Initial check on mount + automatic 3-second polling while pending
+  // Wait for sessionStorage hydration before initial status check + 3-second polling
   useEffect(() => {
+    if (!hydrated) return;
     void checkStatus(true);
-  }, [checkStatus]);
+  }, [hydrated, checkStatus]);
 
   useEffect(() => {
-    if (isPaid || isCancelled) return;
+    if (!hydrated || isPaid || isCancelled || terminalError || isHoldExpired) return;
     const timer = setInterval(() => {
       void checkStatus(true);
     }, 3000);
     return () => clearInterval(timer);
-  }, [isPaid, isCancelled, checkStatus]);
+  }, [hydrated, isPaid, isCancelled, terminalError, isHoldExpired, checkStatus]);
 
   async function handleMockPay() {
+    if (isHoldExpired) return;
     setError("");
     setNotice("");
     setMockPaying(true);
@@ -122,6 +145,7 @@ export function PayosQrCheckout({
           window.dispatchEvent(new Event("fbus:pass-updated"));
         } else {
           window.dispatchEvent(new Event("fbus:wallet-updated"));
+          window.dispatchEvent(new Event("fbus:notifications-updated"));
         }
       }
     } catch (err) {
@@ -312,24 +336,47 @@ export function PayosQrCheckout({
 
         {/* Right Column: QR Panel */}
         <section className="fbus-card-elevated rounded-3xl p-6 sm:p-7 lg:col-span-7">
-          {isCancelled ? (
+          {isCancelled || terminalError || isHoldExpired ? (
             <div className="flex flex-col items-center py-10 text-center">
               <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
                 <QrCode className="h-7 w-7" aria-hidden="true" />
               </span>
               <h3 className="mt-4 font-display text-lg font-bold text-[#0F172A]">
-                Mã giao dịch đã hết hiệu lực
+                {terminalError
+                  ? "Không thể tải giao dịch"
+                  : isHoldExpired
+                    ? "Đã hết thời gian giữ chỗ thanh toán"
+                    : "Mã giao dịch đã hết hiệu lực"}
               </h3>
-              <p className="mt-1 max-w-sm text-xs text-slate-500">
-                Đơn <span className="font-mono font-semibold">#{orderCode}</span> đã bị hủy hoặc
-                hết hạn thanh toán.
+              <p className="mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
+                {terminalError
+                  ? error || `Đơn #${orderCode} không tồn tại hoặc không thuộc tài khoản của bạn.`
+                  : isHoldExpired
+                    ? `Thời gian giữ chỗ cho vé ${record?.ticketCode || `#${orderCode}`} đã hết. Nếu bạn vừa chuyển khoản xong, bấm "Kiểm tra thanh toán"; ngược lại hãy quay lại đặt chuyến mới.`
+                    : `Đơn #${orderCode} đã bị hủy hoặc hết hạn thanh toán.`}
               </p>
-              <Link
-                href={backHref}
-                className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#F37021] px-5 font-[family-name:var(--font-ui)] text-sm font-bold text-white transition hover:bg-[#DC5F14]"
-              >
-                <span>{backLabel}</span>
-              </Link>
+              <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                {isHoldExpired && (
+                  <button
+                    type="button"
+                    disabled={checking}
+                    onClick={() => void checkStatus(false)}
+                    className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 font-[family-name:var(--font-ui)] text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${checking ? "animate-spin" : ""}`}
+                      aria-hidden="true"
+                    />
+                    <span>{checking ? "Đang kiểm tra..." : "Kiểm tra thanh toán"}</span>
+                  </button>
+                )}
+                <Link
+                  href={isHoldExpired ? "/trips" : backHref}
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#F37021] px-5 font-[family-name:var(--font-ui)] text-sm font-bold text-white transition hover:bg-[#DC5F14]"
+                >
+                  <span>{isHoldExpired ? "Quay lại Tra chuyến" : backLabel}</span>
+                </Link>
+              </div>
             </div>
           ) : !hydrated ? (
             <div className="flex flex-col items-center py-10">

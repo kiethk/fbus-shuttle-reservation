@@ -24,7 +24,7 @@ function getHourVN(iso: string): number {
   const hourStr = new Intl.DateTimeFormat("en-US", {
     timeZone: VN_TIMEZONE,
     hour: "2-digit",
-    hour12: false,
+    hourCycle: "h23",
   }).format(new Date(iso));
   return Number.parseInt(hourStr, 10) || 0;
 }
@@ -59,7 +59,11 @@ export default function TripsPage() {
   }, []);
 
   const fetchTrips = useCallback(
-    async (targetDate: string, targetOrigin: string, silent = false) => {
+    async (
+      targetDate: string,
+      targetOrigin: string,
+      silent = false,
+    ): Promise<TripItem[]> => {
       if (!silent) setLoadingTrips(true);
       setPageError("");
       try {
@@ -116,12 +120,14 @@ export default function TripsPage() {
         });
 
         setTrips(mergedTrips);
+        return mergedTrips;
       } catch (err) {
         setPageError(
           err instanceof Error
             ? err.message
             : "Không thể tải danh sách chuyến xe. Vui lòng thử lại.",
         );
+        return [];
       } finally {
         setLoadingTrips(false);
       }
@@ -132,9 +138,13 @@ export default function TripsPage() {
   const userId = user?.id;
   useEffect(() => {
     if (!userId) return;
-    const defaultDate = todayIsoVN();
-    void Promise.all([fetchLocations(), fetchTrips(defaultDate, "")]);
-  }, [userId, fetchLocations, fetchTrips]);
+    void fetchLocations();
+  }, [userId, fetchLocations]);
+
+  useEffect(() => {
+    if (!userId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    void fetchTrips(date, originId);
+  }, [userId, date, originId, fetchTrips]);
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -202,6 +212,8 @@ export default function TripsPage() {
   return (
     <StudentShell
       user={user}
+      passInfo={pass}
+      walletBalance={walletBalance}
       breadcrumb="Tra chuyến & Đặt chỗ"
       title="Tra chuyến xe buýt F-BUS"
     >

@@ -53,12 +53,12 @@ export function CancelTicketModal({
       if (res.strikeApplied) {
         window.dispatchEvent(new Event("fbus:user-updated"));
       }
-      if (paidAmount > 0 && !res.strikeApplied) {
+      if (isConfirmed && paidAmount > 0 && !res.strikeApplied) {
         window.dispatchEvent(new Event("fbus:wallet-updated"));
       }
 
       const refundNote =
-        paidAmount > 0 && !res.strikeApplied
+        isConfirmed && paidAmount > 0 && !res.strikeApplied
           ? ` Đã hoàn ${formatVnd(paidAmount)} vào Ví F-BUS.`
           : "";
       const promotedNote = res.promotedTicketCode

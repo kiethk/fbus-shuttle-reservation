@@ -13,6 +13,26 @@ function isNotificationRead(item: NotificationItem): boolean {
   return Boolean(item.isRead ?? item.read ?? false);
 }
 
+let inflightNotificationsFetch: Promise<NotificationItem[]> | null = null;
+
+function fetchBellNotifications(): Promise<NotificationItem[]> {
+  if (!inflightNotificationsFetch) {
+    inflightNotificationsFetch = apiFetch<{
+      notifications?: NotificationItem[];
+      items?: NotificationItem[];
+    }>("/api/notifications?page=1&limit=10")
+      .then((res) => {
+        const list = res.items ?? res.notifications ?? [];
+        sessionCache.notifications = list;
+        return list;
+      })
+      .finally(() => {
+        inflightNotificationsFetch = null;
+      });
+  }
+  return inflightNotificationsFetch;
+}
+
 export function NotificationBell({
   variant = "icon",
   collapsed = false,
@@ -35,12 +55,7 @@ export function NotificationBell({
 
   const loadNotifications = useCallback(async () => {
     try {
-      const res = await apiFetch<{
-        notifications?: NotificationItem[];
-        items?: NotificationItem[];
-      }>("/api/notifications?page=1&limit=10");
-      const list = res.items ?? res.notifications ?? [];
-      sessionCache.notifications = list;
+      const list = await fetchBellNotifications();
       setItems(list);
     } catch {
       // Keep existing snapshot on transient network error
@@ -51,7 +66,14 @@ export function NotificationBell({
     setSupportsPopover(Object.hasOwn(HTMLElement.prototype, "popover"));
     void loadNotifications();
 
-    const onUpdated = () => void loadNotifications();
+    const onUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ source?: string }>).detail;
+      if (detail?.source === "bell" && Array.isArray(sessionCache.notifications)) {
+        setItems(sessionCache.notifications as NotificationItem[]);
+        return;
+      }
+      void loadNotifications();
+    };
     window.addEventListener("fbus:notifications-updated", onUpdated);
     return () => {
       window.removeEventListener("fbus:notifications-updated", onUpdated);
@@ -228,7 +250,7 @@ export function NotificationBell({
               type="button"
               disabled={markingAll}
               onClick={() => void handleMarkAllRead()}
-              className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#F37021] transition hover:bg-orange-50 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-[#F37021] transition hover:bg-orange-50 disabled:opacity-50"
             >
               {markingAll ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -287,7 +309,7 @@ export function NotificationBell({
             <Link
               href={inboxHref}
               onClick={closePopover}
-              className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl font-[family-name:var(--font-ui)] text-xs font-bold text-[#F37021] transition hover:bg-orange-50"
+              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl font-[family-name:var(--font-ui)] text-xs font-bold text-[#F37021] transition hover:bg-orange-50"
             >
               <span>Xem tất cả thông báo &amp; Strike</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

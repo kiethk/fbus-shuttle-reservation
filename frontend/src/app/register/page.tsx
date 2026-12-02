@@ -309,7 +309,7 @@ export default function RegisterPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || cooldown > 0}
             className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#F37021] px-4 font-[family-name:var(--font-ui)] text-sm font-bold text-white shadow-xs transition hover:bg-[#DC5F14] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F37021] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? (
@@ -317,6 +317,8 @@ export default function RegisterPage() {
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 <span>Đang gửi mã OTP...</span>
               </>
+            ) : cooldown > 0 ? (
+              <span className="font-mono">Chờ gửi lại OTP sau {cooldown}s</span>
             ) : (
               <>
                 <span>Tiếp tục &amp; Gửi OTP</span>

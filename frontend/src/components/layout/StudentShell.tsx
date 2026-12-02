@@ -75,11 +75,15 @@ export function StudentShell({
   user,
   title,
   breadcrumb,
+  passInfo: passInfoProp,
+  walletBalance: walletBalanceProp,
   children,
 }: {
   user: AuthUser;
   title: string;
   breadcrumb?: string;
+  passInfo?: CachedPassInfo | null;
+  walletBalance?: number | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -89,12 +93,17 @@ export function StudentShell({
   );
   const [loggingOut, setLoggingOut] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser>(user);
-  const [passInfo, setPassInfo] = useState<CachedPassInfo | null>(
+  const [internalPass, setInternalPass] = useState<CachedPassInfo | null>(
     () => sessionCache.pass,
   );
-  const [walletBalance, setWalletBalance] = useState<number | null>(
+  const [internalWallet, setInternalWallet] = useState<number | null>(
     () => sessionCache.walletBalance,
   );
+
+  const managedPass = passInfoProp !== undefined;
+  const managedWallet = walletBalanceProp !== undefined;
+  const passInfo = managedPass ? passInfoProp : internalPass;
+  const walletBalance = managedWallet ? walletBalanceProp : internalWallet;
 
   useEffect(() => {
     setCurrentUser(user);
@@ -102,10 +111,11 @@ export function StudentShell({
 
   useEffect(() => {
     const loadPass = () => {
+      if (managedPass) return;
       apiFetch<CachedPassInfo>("/api/passes/me")
         .then((res) => {
           sessionCache.pass = res;
-          setPassInfo(res);
+          setInternalPass(res);
         })
         .catch(() => {
           // Keep previous snapshot on transient failure
@@ -113,10 +123,11 @@ export function StudentShell({
     };
 
     const loadWallet = () => {
+      if (managedWallet) return;
       apiFetch<WalletMeResponse>("/api/wallet/me")
         .then((res) => {
           sessionCache.walletBalance = res.walletBalance;
-          setWalletBalance(res.walletBalance);
+          setInternalWallet(res.walletBalance);
         })
         .catch(() => {
           // Keep previous snapshot on transient failure
@@ -124,6 +135,7 @@ export function StudentShell({
     };
 
     const loadUser = () => {
+      if (managedPass && managedWallet) return;
       apiFetch<AuthUser>("/api/auth/me")
         .then((u) => {
           sessionCache.user = u;
@@ -144,7 +156,7 @@ export function StudentShell({
       window.removeEventListener("fbus:wallet-updated", loadWallet);
       window.removeEventListener("fbus:user-updated", loadUser);
     };
-  }, []);
+  }, [managedPass, managedWallet]);
 
   const locked = isUserLocked(currentUser);
   const effectiveStrikes = getEffectiveStrikes(currentUser);
@@ -414,7 +426,7 @@ export function StudentShell({
                   onClick={handleLogout}
                   aria-label="Đăng xuất"
                   title="Đăng xuất"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
                 >
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -489,7 +501,7 @@ export function StudentShell({
             <div className="flex shrink-0 items-center gap-2.5">
               <Link
                 href="/pass"
-                className="inline-flex h-9 items-center gap-2 rounded-full border border-slate-200 bg-[#F8FAFC] px-3.5 text-xs font-medium text-slate-700 transition hover:border-[#F37021]/40 hover:bg-orange-50/40"
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-slate-200 bg-[#F8FAFC] px-4 text-xs font-medium text-slate-700 transition hover:border-[#F37021]/40 hover:bg-orange-50/40"
               >
                 <Wallet className="h-3.5 w-3.5 text-[#F37021]" aria-hidden="true" />
                 <span className="text-slate-500">Ví:</span>

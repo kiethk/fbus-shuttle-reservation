@@ -27,7 +27,7 @@ type TicketTab = "active" | "history";
 
 export default function MyTicketsPage() {
   const router = useRouter();
-  const { user, loading: sessionLoading } = useStudentSession();
+  const { user, pass, walletBalance, loading: sessionLoading } = useStudentSession();
   const [tab, setTab] = useState<TicketTab>("active");
 
   const [tickets, setTickets] = useState<MyTicketItem[]>([]);
@@ -130,7 +130,13 @@ export default function MyTicketsPage() {
       : tickets;
 
   return (
-    <StudentShell user={user} breadcrumb="Vé của tôi" title="Vé điện tử F-BUS">
+    <StudentShell
+      user={user}
+      passInfo={pass}
+      walletBalance={walletBalance}
+      breadcrumb="Vé của tôi"
+      title="Vé điện tử F-BUS"
+    >
       <div className="mx-auto max-w-6xl space-y-6">
         <StrikeAppealBanner user={user} />
 
@@ -175,7 +181,7 @@ export default function MyTicketsPage() {
               type="button"
               onClick={() => setFeedback(null)}
               aria-label="Đóng thông báo"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-slate-900/5"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -203,7 +209,7 @@ export default function MyTicketsPage() {
               role="tab"
               aria-selected={tab === "active"}
               onClick={() => setTab("active")}
-              className={`min-h-10 rounded-lg px-4 py-2 transition ${
+              className={`min-h-11 rounded-lg px-4 py-2 transition ${
                 tab === "active"
                   ? "bg-[#0F172A] text-white"
                   : "text-slate-600 hover:bg-slate-50 hover:text-[#0F172A]"
@@ -216,7 +222,7 @@ export default function MyTicketsPage() {
               role="tab"
               aria-selected={tab === "history"}
               onClick={() => setTab("history")}
-              className={`min-h-10 rounded-lg px-4 py-2 transition ${
+              className={`min-h-11 rounded-lg px-4 py-2 transition ${
                 tab === "history"
                   ? "bg-[#0F172A] text-white"
                   : "text-slate-600 hover:bg-slate-50 hover:text-[#0F172A]"

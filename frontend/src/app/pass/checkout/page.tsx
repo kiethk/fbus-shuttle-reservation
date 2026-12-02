@@ -12,7 +12,7 @@ import type { CheckoutPurpose } from "@/types/student";
 
 function PassCheckoutContent() {
   const searchParams = useSearchParams();
-  const { user, loading } = useStudentSession();
+  const { user, pass, walletBalance, loading } = useStudentSession();
 
   const rawOrderCode = searchParams.get("orderCode") || searchParams.get("mockOrderCode");
   const rawPurpose = searchParams.get("purpose");
@@ -27,6 +27,8 @@ function PassCheckoutContent() {
   return (
     <StudentShell
       user={user}
+      passInfo={pass}
+      walletBalance={walletBalance}
       breadcrumb={purpose === "ticket" ? "Thanh toán vé lượt" : "Thanh toán thẻ F-BUS"}
       title="Cổng thanh toán PayOS VietQR"
     >

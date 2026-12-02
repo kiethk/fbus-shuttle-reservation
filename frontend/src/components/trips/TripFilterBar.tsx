@@ -144,7 +144,7 @@ export function TripFilterBar({
               role="tab"
               aria-selected={period === opt.id}
               onClick={() => onPeriodChange(opt.id)}
-              className={`min-h-9 rounded-lg px-3.5 py-1.5 transition ${
+              className={`min-h-11 rounded-lg px-3.5 py-2 transition ${
                 period === opt.id
                   ? "bg-[#0F172A] text-white"
                   : "text-slate-600 hover:bg-slate-50 hover:text-[#0F172A]"

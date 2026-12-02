@@ -163,8 +163,25 @@ export function StrikeAppealPanel({ user }: { user: AuthUser }) {
           </div>
         )}
 
-        {/* Appeal Form (only when locked and no PENDING appeal) */}
-        {locked && !pendingAppeal && (
+        {successMsg && (
+          <div
+            role="status"
+            className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
+          >
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{successMsg}</span>
+          </div>
+        )}
+
+        {/* Appeal Form (only when locked, appeals loaded, and no PENDING appeal) */}
+        {locked && loadingAppeals && (
+          <div className="mt-5 space-y-2.5 border-t border-slate-100 pt-5">
+            <div className="fbus-skeleton h-4 w-48 rounded-md" />
+            <div className="fbus-skeleton h-24 w-full rounded-xl" />
+          </div>
+        )}
+
+        {locked && !loadingAppeals && !pendingAppeal && (
           <form onSubmit={handleSubmit} className="mt-5 space-y-3 border-t border-slate-100 pt-5">
             <h3 className="font-display text-sm font-bold text-[#0F172A]">
               Gửi đơn xin mở khóa tài khoản
@@ -177,16 +194,6 @@ export function StrikeAppealPanel({ user }: { user: AuthUser }) {
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{error}</span>
-              </div>
-            )}
-
-            {successMsg && (
-              <div
-                role="status"
-                className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
-              >
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{successMsg}</span>
               </div>
             )}
 

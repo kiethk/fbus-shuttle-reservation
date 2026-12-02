@@ -24,6 +24,7 @@ export function StrikeAppealBanner({ user }: { user: AuthUser }) {
   const effectiveStrikes = getEffectiveStrikes(user);
 
   const [appeals, setAppeals] = useState<AppealItem[]>([]);
+  const [appealsLoaded, setAppealsLoaded] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -37,6 +38,8 @@ export function StrikeAppealBanner({ user }: { user: AuthUser }) {
       setAppeals(Array.isArray(list) ? list : []);
     } catch {
       // Ignore transient error
+    } finally {
+      setAppealsLoaded(true);
     }
   }, [locked]);
 
@@ -140,7 +143,7 @@ export function StrikeAppealBanner({ user }: { user: AuthUser }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-            {!pendingAppeal && (
+            {appealsLoaded && !pendingAppeal && (
               <button
                 type="button"
                 onClick={() => {

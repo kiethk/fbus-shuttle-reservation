@@ -190,7 +190,7 @@ export function NotificationInbox() {
               role="tab"
               aria-selected={filter === "all"}
               onClick={() => setFilter("all")}
-              className={`min-h-9 rounded-lg px-3 py-1.5 transition ${
+              className={`min-h-11 rounded-lg px-3.5 py-2 transition ${
                 filter === "all"
                   ? "bg-[#0F172A] text-white"
                   : "text-slate-600 hover:text-[#0F172A]"
@@ -203,7 +203,7 @@ export function NotificationInbox() {
               role="tab"
               aria-selected={filter === "unread"}
               onClick={() => setFilter("unread")}
-              className={`min-h-9 rounded-lg px-3 py-1.5 transition ${
+              className={`min-h-11 rounded-lg px-3.5 py-2 transition ${
                 filter === "unread"
                   ? "bg-[#0F172A] text-white"
                   : "text-slate-600 hover:text-[#0F172A]"
@@ -241,7 +241,7 @@ export function NotificationInbox() {
           <button
             type="button"
             onClick={() => void loadPage(page)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Thử lại</span>

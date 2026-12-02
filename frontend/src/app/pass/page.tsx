@@ -141,6 +141,8 @@ export default function PassPage() {
   return (
     <StudentShell
       user={user}
+      passInfo={pass}
+      walletBalance={walletBalance}
       breadcrumb="Thẻ F-BUS & Ví"
       title="Thẻ sinh viên & Ví F-BUS"
     >

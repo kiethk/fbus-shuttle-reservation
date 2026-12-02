@@ -7,7 +7,7 @@ import { StudentPageSkeleton } from "@/components/ui/Skeleton";
 import { useStudentSession } from "@/hooks/useStudentSession";
 
 export default function NotificationsPage() {
-  const { user, loading } = useStudentSession();
+  const { user, pass, walletBalance, loading } = useStudentSession();
 
   if (loading || !user) {
     return <StudentPageSkeleton title="Đang tải Thông báo & Strike..." />;
@@ -16,6 +16,8 @@ export default function NotificationsPage() {
   return (
     <StudentShell
       user={user}
+      passInfo={pass}
+      walletBalance={walletBalance}
       breadcrumb="Thông báo & Strike"
       title="Trung tâm Thông báo & Khiếu nại Strike"
     >

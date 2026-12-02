@@ -38,17 +38,19 @@ export function BookTripModal({
   passInfo: CachedPassInfo | null;
   walletBalance: number | null;
   onClose: () => void;
-  onBooked: () => Promise<void>;
+  onBooked: () => Promise<TripItem[] | void>;
 }) {
   const router = useRouter();
   const [booking, setBooking] = useState(false);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<BookedReservationResult | null>(null);
+  const [serverPaymentExpiresAt, setServerPaymentExpiresAt] = useState<string | null>(null);
 
   useEffect(() => {
     setError("");
     setResult(null);
+    setServerPaymentExpiresAt(null);
     setBooking(false);
     setPaying(false);
   }, [trip?.id]);
@@ -56,6 +58,7 @@ export function BookTripModal({
   function handleClose() {
     setError("");
     setResult(null);
+    setServerPaymentExpiresAt(null);
     setBooking(false);
     setPaying(false);
     onClose();
@@ -87,7 +90,17 @@ export function BookTripModal({
       if (!passCoversTrip && res.reservation.status === "CONFIRMED") {
         window.dispatchEvent(new Event("fbus:wallet-updated"));
       }
-      await onBooked();
+      const refreshedTrips = await onBooked();
+      if (Array.isArray(refreshedTrips)) {
+        const matched = refreshedTrips.find(
+          (t) =>
+            t.myReservation?.id === res.reservation.id ||
+            t.id === (res.reservation.tripInfo?.id ?? trip.id),
+        );
+        if (matched?.myReservation?.paymentExpiresAt) {
+          setServerPaymentExpiresAt(matched.myReservation.paymentExpiresAt);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Đặt chỗ thất bại");
     } finally {
@@ -105,18 +118,25 @@ export function BookTripModal({
         { method: "POST" },
       );
 
+      const routeLabel = result.tripInfo
+        ? `${result.tripInfo.origin} → ${result.tripInfo.destination}`
+        : `${trip.origin.name} → ${trip.destination.name}`;
+      const departureTime = result.tripInfo?.departureTime ?? trip.departureTime;
+
       saveCheckoutSession({
         orderCode: res.orderCode,
         purpose: "ticket",
         reservationId: result.id,
         ticketCode: result.ticketCode,
-        routeLabel: `${trip.origin.name} → ${trip.destination.name}`,
-        departureTime: trip.departureTime,
+        routeLabel,
+        departureTime,
         amount: res.amount,
         checkoutUrl: res.checkoutUrl,
         qrCode: res.qrCode,
         mockMode: res.mockMode,
-        paymentExpiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        paymentExpiresAt:
+          serverPaymentExpiresAt ??
+          new Date(Date.now() + 10 * 60 * 1000).toISOString(),
         createdAt: new Date().toISOString(),
       });
 
