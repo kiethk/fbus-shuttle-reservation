@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
-  Bus,
   ChevronLeft,
   Compass,
   CreditCard,
@@ -205,30 +204,16 @@ export function StudentShell({
               href="/trips"
               className="flex min-w-0 items-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F37021]"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F37021] text-white shadow-xs">
-                <Bus className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div
-                aria-hidden={collapsed}
-                className={`flex flex-col overflow-hidden whitespace-nowrap transition-all duration-300 ${
-                  collapsed
-                    ? "ml-0 max-w-0 opacity-0"
-                    : "ml-3 max-w-[160px] opacity-100"
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  <span className="font-display text-[17px] leading-none font-bold tracking-tight text-[#0F172A]">
-                    F-BUS
-                  </span>
-                  <span className="h-1 w-1 rounded-full bg-[#F37021]" aria-hidden="true" />
-                  <span className="font-[family-name:var(--font-ui)] text-[10px] font-bold tracking-wider text-[#F37021] uppercase">
-                    FPTU
-                  </span>
-                </div>
-                <span className="mt-0.5 font-[family-name:var(--font-ui)] text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-                  Student Shuttle
-                </span>
-              </div>
+              <img
+                src="/brand/fbus-mark-compact.png"
+                alt="F-BUS"
+                className={`h-10 w-10 shrink-0 object-contain ${collapsed ? "block" : "hidden"}`}
+              />
+              <img
+                src="/brand/fbus-logo.png"
+                alt="F-BUS – FPTU Student Shuttle"
+                className={`h-9 w-auto max-w-[200px] ${collapsed ? "hidden" : "block"}`}
+              />
             </Link>
           </div>
 
@@ -440,23 +425,11 @@ export function StudentShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile Top Bar */}
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 md:hidden">
-          <Link href="/trips" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F37021] text-white">
-              <Bus className="h-[18px] w-[18px]" aria-hidden="true" />
-            </span>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-display text-base leading-none font-bold text-[#0F172A]">
-                  F-BUS
-                </span>
-                <span className="rounded bg-orange-50 px-1.5 py-0.5 font-[family-name:var(--font-ui)] text-[10px] font-bold text-[#F37021]">
-                  FPTU
-                </span>
-              </div>
-              <p className="font-mono text-[10px] font-semibold text-slate-500">
-                {walletBalance !== null ? `Ví ${formatVnd(walletBalance)}` : currentUser.studentId || "Sinh viên"}
-              </p>
-            </div>
+          <Link href="/trips" className="flex flex-col justify-center gap-0.5">
+            <img src="/brand/fbus-logo.png" alt="F-BUS – FPTU Student Shuttle" className="h-8 w-auto self-start" />
+            <p className="font-mono text-[10px] font-semibold text-slate-500">
+              {walletBalance !== null ? `Ví ${formatVnd(walletBalance)}` : currentUser.studentId || "Sinh viên"}
+            </p>
           </Link>
 
           <div className="flex items-center gap-2">
