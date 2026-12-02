@@ -168,20 +168,18 @@ export function FbusLeafletMap({
     }
   }, [selectedOption]);
 
-  // Draw live fleet markers
+  // Draw live fleet markers (only buses actively sending GPS so parked buses never cover station/Metro icons)
   useEffect(() => {
     const layer = fleetLayerRef.current;
     if (!layer) return;
     layer.clearLayers();
     for (const trip of liveTrips) {
-      if (trip.lat == null || trip.lng == null) continue;
+      if (!trip.hasLiveTelemetry || trip.lat == null || trip.lng == null) continue;
       const statusText = trip.trafficJam
         ? "Cảnh báo: Kẹt xe"
         : trip.lowFuel
           ? "Cảnh báo: Sắp hết xăng"
-          : trip.hasLiveTelemetry
-            ? "Đang phát GPS"
-            : "Đang chờ khởi hành";
+          : "Đang phát GPS Live";
       L.marker([trip.lat, trip.lng], {
         icon: makeBusIcon(trip.vehicleCode, trip.trafficJam, trip.lowFuel, trip.hasLiveTelemetry),
         zIndexOffset: 500,
