@@ -56,6 +56,44 @@ function makeUserPinIcon() {
   });
 }
 
+// In-memory cache of OSRM road geometries so switching between 3 route cards is instant
+const osrmGeometryCache = new Map<string, [number, number][]>();
+
+async function fetchRoadGeometry(
+  profile: "driving" | "foot",
+  points: { lat: number; lng: number }[],
+): Promise<[number, number][]> {
+  const fallback: [number, number][] = points.map((p) => [p.lat, p.lng]);
+  if (points.length < 2) return fallback;
+
+  const coordStr = points.map((p) => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`).join(";");
+  const cacheKey = `${profile}:${coordStr}`;
+  const cached = osrmGeometryCache.get(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4500);
+    const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson`;
+    const res = await fetch(url, { signal: controller.signal });
+    window.clearTimeout(timer);
+    if (!res.ok) return fallback;
+
+    const data = (await res.json()) as {
+      code?: string;
+      routes?: { geometry?: { coordinates?: [number, number][] } }[];
+    };
+    const coords = data.routes?.[0]?.geometry?.coordinates;
+    if (!coords || coords.length < 2) return fallback;
+
+    const latlngs: [number, number][] = coords.map(([lng, lat]) => [lat, lng]);
+    osrmGeometryCache.set(cacheKey, latlngs);
+    return latlngs;
+  } catch {
+    return fallback;
+  }
+}
+
 export function FbusLeafletMap({
   locations,
   liveTrips,
@@ -136,7 +174,7 @@ export function FbusLeafletMap({
     }
   }, [locations]);
 
-  // Draw selected Dijkstra route polylines
+  // Draw selected route polylines snapped to real HCMC roads via OSRM (cached)
   useEffect(() => {
     const layer = routeLayerRef.current;
     const map = mapRef.current;
@@ -144,28 +182,58 @@ export function FbusLeafletMap({
     layer.clearLayers();
     if (!selectedOption || selectedOption.legs.length === 0) return;
 
-    const allPoints: L.LatLngExpression[] = [];
-    for (const leg of selectedOption.legs) {
-      if (!leg.path || leg.path.length < 2) continue;
-      const latlngs: L.LatLngExpression[] = leg.path.map((p) => [p.lat, p.lng]);
-      allPoints.push(...latlngs);
+    let cancelled = false;
 
-      const isWalk = leg.mode === "WALK";
-      const isMetro = leg.mode === "METRO";
-      L.polyline(latlngs, {
-        color: isWalk ? "#64748B" : isMetro ? "#0891B2" : "#2563EB",
-        weight: isWalk ? 4 : 6,
-        opacity: 0.92,
-        dashArray: isWalk ? "6 8" : undefined,
-      })
-        .bindPopup(
-          `<div style="font-size:12px"><strong>${leg.routeName}</strong><br/>${leg.fromName} → ${leg.toName} (${leg.durationMins} phút · ${leg.distanceKm} km)</div>`,
-        )
-        .addTo(layer);
+    async function drawLegs() {
+      if (!layer || !map || !selectedOption) return;
+      const resolvedLegs = await Promise.all(
+        selectedOption.legs.map(async (leg) => {
+          if (!leg.path || leg.path.length < 2) {
+            return { leg, latlngs: [] as [number, number][] };
+          }
+          if (leg.mode === "METRO") {
+            return {
+              leg,
+              latlngs: leg.path.map((p) => [p.lat, p.lng] as [number, number]),
+            };
+          }
+          const profile = leg.mode === "WALK" ? "foot" : "driving";
+          const latlngs = await fetchRoadGeometry(profile, leg.path);
+          return { leg, latlngs };
+        }),
+      );
+
+      if (cancelled) return;
+      layer.clearLayers();
+
+      const allPoints: L.LatLngExpression[] = [];
+      for (const { leg, latlngs } of resolvedLegs) {
+        if (latlngs.length < 2) continue;
+        allPoints.push(...latlngs);
+
+        const isWalk = leg.mode === "WALK";
+        const isMetro = leg.mode === "METRO";
+        L.polyline(latlngs, {
+          color: isWalk ? "#64748B" : isMetro ? "#0891B2" : "#2563EB",
+          weight: isWalk ? 4 : 6,
+          opacity: 0.92,
+          dashArray: isWalk ? "6 8" : undefined,
+        })
+          .bindPopup(
+            `<div style="font-size:12px"><strong>${leg.routeName}</strong><br/>${leg.fromName} → ${leg.toName} (${leg.durationMins} phút · ${leg.distanceKm} km)</div>`,
+          )
+          .addTo(layer);
+      }
+
+      if (allPoints.length >= 2) {
+        map.fitBounds(L.latLngBounds(allPoints), { padding: [36, 36], maxZoom: 15 });
+      }
     }
-    if (allPoints.length >= 2) {
-      map.fitBounds(L.latLngBounds(allPoints), { padding: [36, 36], maxZoom: 15 });
-    }
+
+    void drawLegs();
+    return () => {
+      cancelled = true;
+    };
   }, [selectedOption]);
 
   // Draw live fleet markers (only buses actively sending GPS so parked buses never cover station/Metro icons)
