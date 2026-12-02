@@ -1,4 +1,26 @@
 import type { AuthUser } from "@/lib/api";
+import type {
+  CoordinatorTrip,
+  LocationItem,
+  RosterResponse,
+} from "@/types/coordinator";
+import type {
+  AdminAppealRow,
+  AdminStatsResponse,
+  AuditLogRow,
+  StrikeUserRow,
+  SystemConfigMap,
+  TransactionRow,
+} from "@/types/admin";
+
+export type {
+  CoordinatorTrip,
+  LocationItem,
+  RosterPassenger,
+  RosterResponse,
+  WaitlistPassenger,
+} from "@/types/coordinator";
+export type { SystemConfigMap } from "@/types/admin";
 
 export function isBackendOfflineError(err: unknown): boolean {
   if (err instanceof TypeError) return true;
@@ -28,84 +50,14 @@ export const DEMO_ADMIN_USER: AuthUser = {
   active: true,
 };
 
-export interface LocationItem {
-  id: string;
-  name: string;
-  kind: "PICKUP_POINT" | "CAMPUS";
-  addressNote?: string | null;
-  mapsUrl?: string | null;
-  active: boolean;
-}
-
-export interface CoordinatorTrip {
-  id: string;
-  origin: {
-    id: string;
-    name: string;
-    addressNote?: string | null;
-    mapsUrl?: string | null;
-  };
-  destination: {
-    id: string;
-    name: string;
-  };
-  departureTime: string;
-  capacity: number;
-  confirmedCount: number;
-  boardedCount?: number;
-  availableSeats: number;
-  waitlistCount: number;
-  status: "OPEN" | "DEPARTED" | "CANCELLED";
-  boardingOpenedAt?: string | null;
-  vehicleCode?: string;
-}
-
-export interface RosterPassenger {
-  id: string;
-  studentId: string;
-  fullName: string;
-  ticketCode: string;
-  status: "CONFIRMED" | "BOARDED" | "NO_SHOW";
-  entryType?: "BOOKED" | "WALK_IN";
-  boardedAt?: string | null;
-  noShowAt?: string | null;
-}
-
-export interface WaitlistPassenger {
-  id: string;
-  studentId: string;
-  fullName: string;
-  ticketCode: string;
-  status: "WAITLISTED";
-  position: number;
-}
-
-export interface RosterResponse {
-  trip: {
-    id: string;
-    departureTime: string;
-    origin: string;
-    destination: string;
-    capacity: number;
-    status: "OPEN" | "DEPARTED" | "CANCELLED";
-    boardingOpenedAt: string | null;
-  };
-  stats: {
-    confirmedCount: number;
-    boardedCount: number;
-    noShowCount: number;
-    waitlistCount: number;
-    availableSeats: number;
-  };
-  confirmed: RosterPassenger[];
-  waitlist: WaitlistPassenger[];
-}
-
-export type SystemConfigMap = Record<string, string>;
-
 export const DEFAULT_SYSTEM_CONFIGS: SystemConfigMap = {
   pass_price: "50000",
   pass_duration_days: "30",
+  weekly_pass_price: "15000",
+  weekly_pass_duration_days: "7",
+  single_trip_price: "7000",
+  single_trip_window_hours: "48",
+  pending_payment_mins: "10",
   cutoff_warn_mins: "60",
   cutoff_cancel_mins: "30",
   boarding_open_mins: "15",
@@ -113,6 +65,7 @@ export const DEFAULT_SYSTEM_CONFIGS: SystemConfigMap = {
   lock_duration_days: "7",
   max_cancel_per_trip: "2",
   overlap_window_mins: "60",
+  backup_trigger_waitlist_count: "10",
 };
 
 export const DEMO_LOCATIONS: LocationItem[] = [
@@ -335,61 +288,13 @@ export function createDemoRoster(tripId: string): RosterResponse {
   };
 }
 
-export interface DemoTripStatRow {
-  tripId: string;
-  origin: string;
-  destination: string;
-  departureTime: string;
-  capacity: number;
-  boardedCount: number;
-  noShowCount: number;
-  fillRatePercent: number;
-}
+export type DemoTripStatRow = AdminStatsResponse["tripStats"][number];
+export type DemoAdminStats = AdminStatsResponse;
+export type DemoAdminAppealRow = AdminAppealRow;
+export type DemoTransactionRow = TransactionRow;
+export type DemoAuditLogRow = AuditLogRow;
 
-export interface DemoAdminStats {
-  totalRevenuePaid: number;
-  activePassesCount: number;
-  lockedUsersCount: number;
-  pendingAppealsCount: number;
-  tripStats: DemoTripStatRow[];
-}
-
-export interface DemoAdminAppealRow {
-  id: string;
-  studentId: string | null;
-  fullName: string;
-  email: string;
-  reason: string;
-  status: "PENDING" | "APPROVED" | "REJECTED";
-  adminNote: string | null;
-  reviewedAt: string | null;
-  createdAt: string;
-}
-
-export interface DemoTransactionRow {
-  id: string;
-  orderCode: number;
-  amount: number;
-  status: "PENDING" | "PAID" | "CANCELLED";
-  studentId: string | null;
-  fullName: string;
-  paidAt: string | null;
-  createdAt: string;
-}
-
-export interface DemoAuditLogRow {
-  id: string;
-  actorEmail: string;
-  entityType: string;
-  entityId: string;
-  action: string;
-  reason: string | null;
-  oldData: Record<string, unknown> | null;
-  newData: Record<string, unknown> | null;
-  createdAt: string;
-}
-
-export const DEMO_ADMIN_STATS: DemoAdminStats = {
+export const DEMO_ADMIN_STATS: AdminStatsResponse = {
   totalRevenuePaid: 14500000,
   activePassesCount: 278,
   lockedUsersCount: 5,
@@ -544,5 +449,24 @@ export const DEMO_ADMIN_AUDIT_LOGS: DemoAuditLogRow[] = [
     oldData: null,
     newData: { name: "Vinhomes Grand Park" },
     createdAt: isoTodayAt(6, 30),
+  },
+];
+
+export const DEMO_ADMIN_STRIKES: StrikeUserRow[] = [
+  {
+    id: "strike-user-1",
+    studentId: "DM000030",
+    fullName: "Demo Student 30",
+    email: "demo.student30@fpt.edu.vn",
+    strikeCount: 0,
+    lockedUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "strike-user-2",
+    studentId: "DM000029",
+    fullName: "Demo Student 29",
+    email: "demo.student29@fpt.edu.vn",
+    strikeCount: 2,
+    lockedUntil: null,
   },
 ];
