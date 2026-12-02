@@ -547,18 +547,29 @@ public class RoutingService {
                 if (cur.lastEdge != null && "METRO".equals(cur.lastEdge.mode) && "METRO".equals(edge.mode)) {
                     continue;
                 }
-                // Time-feasibility between 2 F-BUS trips
-                if (cur.lastEdge != null && "FBUS".equals(cur.lastEdge.mode) && "FBUS".equals(edge.mode)
-                        && cur.lastEdge.departureTime != null && edge.departureTime != null) {
-                    Instant leg1Arrive = cur.lastEdge.departureTime.plus(Duration.ofMinutes(cur.lastEdge.durationMins));
-                    long gapMins = Duration.between(leg1Arrive, edge.departureTime).toMinutes();
-                    if (gapMins < 5 || gapMins > 45) {
-                        continue;
+                // Time-feasibility & real transfer wait cost between 2 F-BUS trips
+                long fbusTransferWaitMins = 0;
+                boolean isFbusTransfer = cur.lastEdge != null && "FBUS".equals(cur.lastEdge.mode) && "FBUS".equals(edge.mode);
+                if (isFbusTransfer) {
+                    if (cur.lastEdge.departureTime != null && edge.departureTime != null) {
+                        Instant leg1Arrive = cur.lastEdge.departureTime.plus(Duration.ofMinutes(cur.lastEdge.durationMins));
+                        long gapMins = Duration.between(leg1Arrive, edge.departureTime).toMinutes();
+                        if (gapMins < 5 || gapMins > 45) {
+                            continue;
+                        }
+                        fbusTransferWaitMins = gapMins;
+                    } else {
+                        fbusTransferWaitMins = 12;
                     }
                 }
 
                 double edgeWeight = edgeWeight(edge, strategy);
-                if (cur.lastEdge != null && !cur.lastEdge.mode.equals(edge.mode)) {
+                if (isFbusTransfer) {
+                    // Always account for actual transfer wait + switching friction so direct 1-bus routes beat unnecessary 2-bus transfers
+                    edgeWeight += (strategy == Strategy.FASTEST
+                            ? (fbusTransferWaitMins + 5.0)
+                            : (fbusTransferWaitMins * 25.0 + 30000.0));
+                } else if (cur.lastEdge != null && !cur.lastEdge.mode.equals(edge.mode)) {
                     edgeWeight += (strategy == Strategy.FASTEST ? 4.0 : 200.0);
                 }
 
