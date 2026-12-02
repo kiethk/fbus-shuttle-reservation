@@ -148,37 +148,24 @@ export default function RegisterPage() {
 
   return (
     <AuthCardShell
-      title={step === 1 ? "Đăng ký tài khoản SV" : "Xác thực Email OTP"}
+      title={step === 1 ? "Đăng ký tài khoản SV" : "Nhập mã xác thực"}
       subtitle={
         step === 1
-          ? "Bước 1/2 · Khóa danh tính 1 MSSV ↔ 1 Email để đặt chuyến"
-          : "Bước 2/2 · Nhập mã xác thực 6 chữ số đã gửi về email"
+          ? "Khóa danh tính 1 MSSV ↔ 1 Email để đặt chuyến F-BUS"
+          : undefined
       }
+      stepBadge={step === 1 ? "Bước 1/2" : "Bước 2/2"}
+      maxWidthClass="max-w-[460px]"
       footer={
-        <>
-          Đã có tài khoản F-BUS?{" "}
-          <Link
-            href="/login"
-            className="font-semibold text-[#F37021] hover:text-[#DC5F14] hover:underline"
-          >
-            Đăng nhập ngay
-          </Link>
-        </>
+        <Link
+          href="/login"
+          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-600 transition hover:text-[#0F172A]"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Quay lại đăng nhập</span>
+        </Link>
       }
     >
-      {/* 2-step indicator */}
-      <div className="mb-5 flex items-center gap-2" aria-label="Tiến độ đăng ký">
-        <div
-          className={`h-1.5 flex-1 rounded-full transition-colors ${
-            step >= 1 ? "bg-[#F37021]" : "bg-slate-200"
-          }`}
-        />
-        <div
-          className={`h-1.5 flex-1 rounded-full transition-colors ${
-            step >= 2 ? "bg-[#F37021]" : "bg-slate-200"
-          }`}
-        />
-      </div>
 
       {error && (
         <div
