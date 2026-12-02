@@ -435,7 +435,7 @@ export function RouteFinderPanel({
                               {leg.mode === "FBUS"
                                 ? `Xe F-BUS ${leg.vehicleCode}${leg.vehicleCapacity ? ` (${leg.vehicleCapacity} chỗ)` : ""}`
                                 : leg.mode === "METRO"
-                                  ? "Metro Tuyến 1 (vé tham khảo)"
+                                  ? "Metro Tuyến 1 (trả thẻ/ví giảm 1.000đ)"
                                   : leg.mode === "ACCESS"
                                     ? "Xe máy / GrabBike ra trạm"
                                     : "Đi bộ ra trạm"}

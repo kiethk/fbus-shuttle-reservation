@@ -50,6 +50,30 @@ public class RoutingService {
     private static final List<ReservationStatus> OCCUPIED_STATUSES =
             List.of(ReservationStatus.PENDING_PAYMENT, ReservationStatus.CONFIRMED, ReservationStatus.BOARDED);
 
+    /**
+     * Official HCMC Metro Line 1 (Bến Thành <-> Bến xe Suối Tiên) single-trip cash fare matrix
+     * in thousands of VND, per Decision 5327/QĐ-UBND (UBND TP.HCM, 21/11/2024).
+     * Cashless payment (card / e-wallet / HURC app) is 1,000 VND cheaper per trip (6k-19k).
+     * Index 0..13 matches METRO-L1 stop_order 1..14.
+     */
+    private static final int[][] METRO_L1_CASH_FARE_K = {
+            // 1   2   3   4   5   6   7   8   9  10  11  12  13  14
+            {  0,  7,  7,  7,  7,  7,  7,  9, 10, 12, 14, 16, 18, 20 }, // 1. Bến Thành
+            {  7,  0,  7,  7,  7,  7,  7,  8, 10, 11, 13, 16, 17, 20 }, // 2. Nhà Hát TP
+            {  7,  7,  0,  7,  7,  7,  7,  7,  9, 10, 12, 15, 16, 18 }, // 3. Ba Son
+            {  7,  7,  7,  0,  7,  7,  7,  7,  7,  8, 10, 13, 14, 17 }, // 4. CV Văn Thánh
+            {  7,  7,  7,  7,  0,  7,  7,  7,  7,  7,  9, 12, 13, 16 }, // 5. Tân Cảng
+            {  7,  7,  7,  7,  7,  0,  7,  7,  7,  7,  8, 10, 12, 14 }, // 6. Thảo Điền
+            {  7,  7,  7,  7,  7,  7,  0,  7,  7,  7,  7,  9, 11, 13 }, // 7. An Phú
+            {  9,  8,  7,  7,  7,  7,  7,  0,  7,  7,  7,  8,  9, 11 }, // 8. Rạch Chiếc
+            { 10, 10,  9,  7,  7,  7,  7,  7,  0,  7,  7,  7,  8, 10 }, // 9. Phước Long
+            { 12, 11, 10,  8,  7,  7,  7,  7,  7,  0,  7,  7,  7,  8 }, // 10. Bình Thái
+            { 14, 13, 12, 10,  9,  8,  7,  7,  7,  7,  0,  7,  7,  7 }, // 11. Thủ Đức
+            { 16, 16, 15, 13, 12, 10,  9,  8,  7,  7,  7,  0,  7,  7 }, // 12. Khu CNC
+            { 18, 17, 16, 14, 13, 12, 11,  9,  8,  7,  7,  7,  0,  7 }, // 13. ĐH Quốc Gia
+            { 20, 20, 18, 17, 16, 14, 13, 11, 10,  8,  7,  7,  7,  0 }, // 14. BX Suối Tiên
+    };
+
     private final LocationRepository locationRepo;
     private final RouteRepository routeRepo;
     private final RouteStopRepository routeStopRepo;
@@ -324,7 +348,7 @@ public class RoutingService {
                     double dist = Math.max(1.0, Math.abs(toStop.getDistanceFromStartKm() - fromStop.getDistanceFromStartKm()));
                     int travelMins = Math.max(3, Math.abs(toStop.getEstimatedOffsetMins() - fromStop.getEstimatedOffsetMins()));
                     int stopCount = Math.abs(j - i);
-                    int metroFare = Math.min(route.getBaseFareVnd(), 7000 + stopCount * 1000);
+                    int metroFare = resolveMetroFareVnd(fromStop.getStopOrder(), toStop.getStopOrder(), dist, route.getBaseFareVnd());
 
                     List<RouteCoordinate> path = new ArrayList<>();
                     int step = i < j ? 1 : -1;
@@ -590,6 +614,17 @@ public class RoutingService {
 
     private void addEdge(Map<UUID, List<GraphEdge>> graph, GraphEdge edge) {
         graph.computeIfAbsent(edge.fromId, ignored -> new ArrayList<>()).add(edge);
+    }
+
+    private int resolveMetroFareVnd(int fromStopOrder, int toStopOrder, double distKm, int fallbackCapVnd) {
+        int i = fromStopOrder - 1;
+        int j = toStopOrder - 1;
+        if (i >= 0 && i < METRO_L1_CASH_FARE_K.length && j >= 0 && j < METRO_L1_CASH_FARE_K.length && i != j) {
+            return METRO_L1_CASH_FARE_K[i][j] * 1000;
+        }
+        int cap = fallbackCapVnd > 0 ? fallbackCapVnd : 20000;
+        int approx = distKm <= 6.8 ? 7000 : (int) Math.min(cap, 7000 + Math.round((distKm - 6.8) * 1000.0));
+        return Math.max(7000, approx);
     }
 
     private double round2(double v) {
