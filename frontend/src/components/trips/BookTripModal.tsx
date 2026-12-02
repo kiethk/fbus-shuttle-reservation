@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
@@ -45,6 +45,13 @@ export function BookTripModal({
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<BookedReservationResult | null>(null);
+
+  useEffect(() => {
+    setError("");
+    setResult(null);
+    setBooking(false);
+    setPaying(false);
+  }, [trip?.id]);
 
   function handleClose() {
     setError("");

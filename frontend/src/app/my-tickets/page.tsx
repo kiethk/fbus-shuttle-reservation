@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
-import { StrikeAppealBanner } from "@/components/StrikeAppealBanner";
+import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
 import { BoardingPassModal } from "@/components/tickets/BoardingPassModal";
 import { CancelTicketModal } from "@/components/tickets/CancelTicketModal";
 import { TicketCard } from "@/components/tickets/TicketCard";

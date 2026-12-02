@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertCircle, Loader2, Wallet } from "lucide-react";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { apiFetch } from "@/lib/api";
@@ -21,6 +21,11 @@ export function CancelTicketModal({
 }) {
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setError("");
+    setCancelling(false);
+  }, [ticket?.id]);
 
   function handleClose() {
     setError("");

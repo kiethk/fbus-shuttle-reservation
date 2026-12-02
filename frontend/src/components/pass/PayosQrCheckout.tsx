@@ -35,6 +35,7 @@ export function PayosQrCheckout({
   purpose: CheckoutPurpose;
 }) {
   const [record, setRecord] = useState<CheckoutSessionRecord | null>(null);
+  const [hydrated, setHydrated] = useState(false);
   const [statusData, setStatusData] = useState<PassStatusResponse | null>(null);
   const [checking, setChecking] = useState(false);
   const [mockPaying, setMockPaying] = useState(false);
@@ -43,6 +44,7 @@ export function PayosQrCheckout({
 
   useEffect(() => {
     setRecord(loadCheckoutSession(orderCode));
+    setHydrated(true);
   }, [orderCode]);
 
   const effectivePurpose: CheckoutPurpose = record?.purpose ?? purpose;
@@ -328,6 +330,12 @@ export function PayosQrCheckout({
               >
                 <span>{backLabel}</span>
               </Link>
+            </div>
+          ) : !hydrated ? (
+            <div className="flex flex-col items-center py-10">
+              <div className="fbus-skeleton h-56 w-56 rounded-3xl" />
+              <div className="fbus-skeleton mt-4 h-7 w-56 rounded-full" />
+              <div className="fbus-skeleton mt-6 h-12 w-full rounded-xl" />
             </div>
           ) : record?.qrCode ? (
             <div className="space-y-6">

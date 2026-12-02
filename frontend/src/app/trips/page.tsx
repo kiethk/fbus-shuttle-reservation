@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Bus, RefreshCw } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
-import { StrikeAppealBanner } from "@/components/StrikeAppealBanner";
+import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
 import { BookTripModal } from "@/components/trips/BookTripModal";
 import { TripCard } from "@/components/trips/TripCard";
 import { TimePeriod, TripFilterBar } from "@/components/trips/TripFilterBar";
