@@ -34,3 +34,6 @@ Thumbs.db
 *.log
 .skills/
 docs/superpowers/
+graphify-out/
+graft/
+docs/diagrams/*.html
