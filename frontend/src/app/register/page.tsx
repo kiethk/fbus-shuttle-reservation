@@ -166,7 +166,6 @@ export default function RegisterPage() {
         </Link>
       }
     >
-
       {error && (
         <div
           role="alert"
@@ -182,7 +181,10 @@ export default function RegisterPage() {
           role="status"
           className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs leading-relaxed text-emerald-800"
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <CheckCircle2
+            className="mt-0.5 h-4 w-4 shrink-0"
+            aria-hidden="true"
+          />
           <span>{notice}</span>
         </div>
       )}
@@ -227,7 +229,7 @@ export default function RegisterPage() {
               autoComplete="email"
               spellCheck={false}
               enterKeyHint="next"
-              placeholder="se180001@fpt.edu.vn"
+              placeholder="se180001@gmail.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-[#0F172A] transition outline-none placeholder:text-slate-400 focus:border-[#F37021] focus:ring-3 focus:ring-[#F37021]/15"
