@@ -19,9 +19,11 @@ export interface NotificationItem {
 export function NotificationBell({
   variant = "icon",
   collapsed = false,
+  inboxHref,
 }: {
   variant?: "sidebar" | "icon";
   collapsed?: boolean;
+  inboxHref?: string;
 }) {
   const rawId = useId();
   const popoverId = `fbus-notif-${rawId.replace(/:/g, "")}`;

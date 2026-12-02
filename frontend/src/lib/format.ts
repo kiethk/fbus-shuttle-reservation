@@ -37,6 +37,13 @@ export function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat("vi-VN").format(amount)}₫`;
 }
 
+export function formatCountdown(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 export const FPT_CAMPUS_HCMC =
   "Trường Đại học FPT TP. HCM, Lô E2a-7, Đường D1, Khu Công nghệ cao, Thủ Đức, TP. Hồ Chí Minh";
 
