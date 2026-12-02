@@ -37,7 +37,7 @@ class RoutingServiceTest {
         RoutingSuggestResponse res = routingService.suggest(student, q1.getId(), fptu.getId(), null, null, tomorrow);
 
         assertFalse(res.outOfServiceArea());
-        assertEquals(3, res.options().size());
+        assertTrue(res.options().size() >= 2 && res.options().size() <= 3);
         RoutingOptionItem metroOpt = res.options().stream()
                 .filter(o -> "BALANCED_MULTIMODAL".equals(o.strategy()))
                 .findFirst().orElseThrow();

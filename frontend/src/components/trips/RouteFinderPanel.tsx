@@ -77,12 +77,19 @@ export function RouteFinderPanel({
 
   const effectiveToId = toLocationId || defaultDest;
 
-  function getCustomerLabel(strategy: string, includesMetro: boolean) {
-    if (strategy === "FASTEST") return { tag: "Nhanh nhất", subtitle: "Ít dừng · Đi thẳng" };
-    if (strategy === "LOWEST_COST") return { tag: "Rẻ nhất", subtitle: "Xe lớn · Tiết kiệm" };
+  function getCustomerLabel(opt: RoutingOptionItem) {
+    if (opt.strategy === "FASTEST") {
+      return {
+        tag: opt.badge || "Nhanh nhất",
+        subtitle: opt.badge.includes("Rẻ") ? "Tối ưu thời gian & giá vé" : "Ít dừng · Đến nhanh nhất",
+      };
+    }
+    if (opt.strategy === "LOWEST_COST") {
+      return { tag: "Rẻ nhất", subtitle: "Tiết kiệm chi phí nhất" };
+    }
     return {
-      tag: includesMetro ? "Kết hợp Metro" : "Tuyến thường",
-      subtitle: includesMetro ? "Metro Tuyến 1 + F-BUS" : "Lộ trình tiêu chuẩn",
+      tag: opt.includesMetro ? "Kết hợp Metro" : "Tuyến thường",
+      subtitle: opt.includesMetro ? "Metro Tuyến 1 + F-BUS" : "Lộ trình tiêu chuẩn",
     };
   }
 
@@ -309,7 +316,7 @@ export function RouteFinderPanel({
           <div className="grid gap-3 md:grid-cols-3">
             {result.options.map((opt) => {
               const isSelected = selectedOption?.strategy === opt.strategy;
-              const ui = getCustomerLabel(opt.strategy, opt.includesMetro);
+              const ui = getCustomerLabel(opt);
               return (
                 <button
                   key={opt.strategy}

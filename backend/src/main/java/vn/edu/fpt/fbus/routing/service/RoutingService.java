@@ -363,18 +363,31 @@ public class RoutingService {
         List<RoutingOptionItem> options = new ArrayList<>();
 
         List<GraphEdge> fastestPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.FASTEST, false);
+        List<GraphEdge> lowestCostPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.LOWEST_COST, false);
+
+        boolean sameFastestAndCheapest = !fastestPath.isEmpty() && sameItinerary(fastestPath, lowestCostPath);
         if (!fastestPath.isEmpty()) {
-            options.add(toOptionItem("FASTEST", "Nhanh nhất & Ít dừng nhất", "Tối ưu ETA",
-                    "Ưu tiên tốc độ & tuyến Express/Feeder ít dừng; nếu hết chỗ tự động rơi về tuyến F-BUS thường.", fastestPath));
+            options.add(toOptionItem(
+                    "FASTEST",
+                    sameFastestAndCheapest ? "Nhanh & Rẻ nhất" : "Nhanh nhất",
+                    sameFastestAndCheapest ? "Nhanh & Rẻ nhất" : "Nhanh nhất",
+                    sameFastestAndCheapest
+                            ? "Lộ trình vừa nhanh nhất vừa có giá vé thấp nhất cho bạn."
+                            : "Tối ưu thời gian đến nơi ngắn nhất và ít dừng trạm nhất.",
+                    fastestPath
+            ));
         }
 
-        List<GraphEdge> lowestCostPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.LOWEST_COST, false);
-        if (!lowestCostPath.isEmpty()) {
-            options.add(toOptionItem("LOWEST_COST", "Tiết kiệm chi phí & nhiên liệu", "Tối ưu Chi phí",
+        if (!lowestCostPath.isEmpty() && !sameFastestAndCheapest) {
+            options.add(toOptionItem(
+                    "LOWEST_COST",
+                    "Rẻ nhất",
+                    "Rẻ nhất",
                     userHasPass
-                            ? "Tận dụng Thẻ F-BUS (0đ) và ưu tiên xe lớn 45 chỗ có chi phí nhiên liệu/khách thấp nhất."
-                            : "Tối thiểu hóa tổng tiền vé lượt và chi phí nhiên liệu trên mỗi hành khách.",
-                    lowestCostPath));
+                            ? "Tận dụng Thẻ F-BUS (0đ) giúp tiết kiệm tối đa chi phí đi lại."
+                            : "Ưu tiên mức giá vé thấp nhất cho ví tiền của bạn.",
+                    lowestCostPath
+            ));
         }
 
         List<GraphEdge> metroComboPath = runDijkstra(graph, startNodeId, destLocation.getId(), Strategy.BALANCED_MULTIMODAL, true);
@@ -489,10 +502,25 @@ public class RoutingService {
 
     private double edgeWeight(GraphEdge edge, Strategy strategy) {
         return switch (strategy) {
-            case FASTEST -> edge.durationMins + (edge.stopCount * 2.0) + ("EXPRESS".equals(edge.serviceType) ? -1.5 : 0.0);
-            case LOWEST_COST -> edge.ticketCostVnd + (edge.fuelCostVnd * 2.0) + (edge.durationMins * 15.0);
+            case FASTEST -> edge.durationMins + (edge.stopCount * 1.5) + ("EXPRESS".equals(edge.serviceType) ? -1.5 : 0.0);
+            case LOWEST_COST -> (edge.ticketCostVnd * 10.0) + (edge.durationMins * 25.0) + (edge.fuelCostVnd * 0.05);
             case BALANCED_MULTIMODAL -> (edge.durationMins * 120.0) + (edge.ticketCostVnd * 0.15) + (edge.stopCount * 60.0);
         };
+    }
+
+    private boolean sameItinerary(List<GraphEdge> a, List<GraphEdge> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            GraphEdge ea = a.get(i);
+            GraphEdge eb = b.get(i);
+            if (!Objects.equals(ea.mode, eb.mode)
+                    || !Objects.equals(ea.routeCode, eb.routeCode)
+                    || !Objects.equals(ea.fromId, eb.fromId)
+                    || !Objects.equals(ea.toId, eb.toId)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private RoutingOptionItem toOptionItem(
