@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bus, Crosshair, GraduationCap, MapPin, Search, TrainFront, X } from "lucide-react";
+import { Bus, GraduationCap, MapPin, Search, TrainFront, X } from "lucide-react";
 import type { LocationItem } from "@/types/student";
 
 function normalizeVi(text: string): string {
@@ -33,15 +33,13 @@ export function LocationCombobox({
   locations,
   valueId,
   pinnedCoords,
-  showQuickGeoActions = false,
   onSelect,
-  onUseCurrentGps,
-  onStartPinMode,
   onClearPin,
 }: LocationComboboxProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [hoveredLoc, setHoveredLoc] = useState<LocationItem | null>(null);
 
   const selectedLoc = useMemo(
     () => locations.find((l) => l.id === valueId) ?? null,
@@ -52,6 +50,7 @@ export function LocationCombobox({
     function handleOutside(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
+        setHoveredLoc(null);
       }
     }
     document.addEventListener("mousedown", handleOutside);
@@ -124,40 +123,16 @@ export function LocationCombobox({
       </div>
 
       {open && (
-        <div className="absolute right-0 left-0 z-50 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
-          {showQuickGeoActions && (
-            <div className="mb-1.5 grid grid-cols-2 gap-1.5 border-b border-slate-100 pb-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  onUseCurrentGps?.();
-                }}
-                className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-blue-50 px-2.5 py-2 text-xs font-bold text-[#2563EB] transition hover:bg-blue-100"
-              >
-                <Crosshair className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Vị trí hiện tại</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  onStartPinMode?.();
-                }}
-                className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-orange-50 px-2.5 py-2 text-xs font-bold text-[#EA580C] transition hover:bg-orange-100"
-              >
-                <MapPin className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Ghim trên bản đồ</span>
-              </button>
-            </div>
-          )}
-
+        <div
+          onMouseLeave={() => setHoveredLoc(null)}
+          className="absolute right-0 left-0 z-50 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+        >
           {filtered.length === 0 ? (
             <div className="px-3 py-4 text-center text-xs text-slate-500">
               Không tìm thấy trạm &ldquo;{query}&rdquo;. Thử gõ: <b>KTX</b>, <b>Metro</b>, <b>Vinhomes</b>, <b>Thủ Đức</b> hoặc <b>FPTU</b>.
             </div>
           ) : (
-            <ul className="space-y-0.5">
+            <ul className="max-h-60 overflow-y-auto p-1 space-y-0.5">
               {filtered.map((loc) => {
                 const isSelected = loc.id === valueId && !pinnedCoords;
                 const isCampus = loc.kind === "CAMPUS";
@@ -166,59 +141,56 @@ export function LocationCombobox({
                   <li key={loc.id}>
                     <button
                       type="button"
+                      title={loc.addressNote ? `${loc.name} — ${loc.addressNote}` : loc.name}
+                      onMouseEnter={() => setHoveredLoc(loc)}
                       onClick={() => {
                         if (pinnedCoords && onClearPin) onClearPin();
                         onSelect(loc.id);
                         setQuery("");
+                        setHoveredLoc(null);
                         setOpen(false);
                       }}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
                         isSelected
                           ? "bg-blue-50 font-bold text-[#2563EB]"
-                          : "text-slate-700 hover:bg-slate-50"
+                          : "text-slate-700 hover:bg-slate-100"
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-white ${
-                            isCampus ? "bg-[#EA580C]" : isMetro ? "bg-[#0891B2]" : "bg-[#2563EB]"
-                          }`}
-                        >
-                          {isCampus ? (
-                            <GraduationCap className="h-3.5 w-3.5" />
-                          ) : isMetro ? (
-                            <TrainFront className="h-3.5 w-3.5" />
-                          ) : (
-                            <Bus className="h-3.5 w-3.5" />
-                          )}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate font-semibold text-[#0F172A]">
-                            {loc.name}
-                          </span>
-                          {loc.addressNote && (
-                            <span className="block truncate text-[10px] text-slate-400">
-                              {loc.addressNote}
-                            </span>
-                          )}
+                        {isCampus ? (
+                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-[#EA580C]" />
+                        ) : isMetro ? (
+                          <TrainFront className="h-3.5 w-3.5 shrink-0 text-[#0891B2]" />
+                        ) : (
+                          <Bus className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />
+                        )}
+                        <span className="truncate font-semibold text-[#0F172A]">
+                          {loc.name}
                         </span>
                       </span>
                       <span
-                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
                           isCampus
                             ? "bg-orange-100 text-[#EA580C]"
                             : isMetro
                               ? "bg-cyan-100 text-[#0891B2]"
-                              : "bg-slate-100 text-slate-600"
+                              : "bg-slate-100 text-slate-500"
                         }`}
                       >
-                        {isCampus ? "Hub" : isMetro ? "Metro L1" : "F-BUS"}
+                        {isCampus ? "Hub" : isMetro ? "Metro" : "F-BUS"}
                       </span>
                     </button>
                   </li>
                 );
               })}
             </ul>
+          )}
+
+          {hoveredLoc?.addressNote && (
+            <div className="border-t border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600">
+              <span className="font-semibold text-slate-800">Địa chỉ: </span>
+              {hoveredLoc.addressNote}
+            </div>
           )}
         </div>
       )}
