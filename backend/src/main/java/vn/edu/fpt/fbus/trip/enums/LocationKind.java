@@ -4,5 +4,6 @@ import vn.edu.fpt.fbus.trip.entity.Trip;
 
 public enum LocationKind {
     PICKUP_POINT,
-    CAMPUS
+    CAMPUS,
+    METRO_STATION
 }

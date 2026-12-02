@@ -6,6 +6,7 @@ import vn.edu.fpt.fbus.reservation.enums.EntryType;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import vn.edu.fpt.fbus.trip.entity.Location;
 import vn.edu.fpt.fbus.trip.entity.Trip;
 import vn.edu.fpt.fbus.user.entity.User;
 
@@ -62,6 +63,20 @@ public class Reservation {
     @Column(name = "no_show_at")
     private Instant noShowAt;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "boarding_location_id")
+    private Location boardingLocation;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "alighting_location_id")
+    private Location alightingLocation;
+
+    @Column(name = "boarding_stop_order", nullable = false)
+    private int boardingStopOrder = 1;
+
+    @Column(name = "alighting_stop_order", nullable = false)
+    private int alightingStopOrder = 2;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -90,5 +105,13 @@ public class Reservation {
     public void setCancelledAt(Instant cancelledAt) { this.cancelledAt = cancelledAt; }
     public Instant getNoShowAt() { return noShowAt; }
     public void setNoShowAt(Instant noShowAt) { this.noShowAt = noShowAt; }
+    public Location getBoardingLocation() { return boardingLocation; }
+    public void setBoardingLocation(Location boardingLocation) { this.boardingLocation = boardingLocation; }
+    public Location getAlightingLocation() { return alightingLocation; }
+    public void setAlightingLocation(Location alightingLocation) { this.alightingLocation = alightingLocation; }
+    public int getBoardingStopOrder() { return boardingStopOrder; }
+    public void setBoardingStopOrder(int boardingStopOrder) { this.boardingStopOrder = boardingStopOrder; }
+    public int getAlightingStopOrder() { return alightingStopOrder; }
+    public void setAlightingStopOrder(int alightingStopOrder) { this.alightingStopOrder = alightingStopOrder; }
     public Instant getCreatedAt() { return createdAt; }
 }
