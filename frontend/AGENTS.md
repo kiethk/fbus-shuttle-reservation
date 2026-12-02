@@ -33,12 +33,21 @@ src/
 └── types/                    # Shared TypeScript interfaces & union types by domain (e.g. student.ts)
 ```
 
-### Placement & Refactoring Rules
+### Feature-First Component Organization (Mandatory)
 
-- **Keep `app/**/page.tsx` thin:** Pages should orchestrate state, data fetching, and layout shell composition. Extract reusable cards, modals, forms, tables, and tab panels into `components/<feature>/`.
-- **New feature domains:** When adding or splitting large Ops features (e.g., `admin/`, `coordinator/`, `boarding/`), create a dedicated `src/components/<feature>/` folder and `src/types/<feature>.ts` file rather than growing monolithic `page.tsx` files.
-- **Reuse `components/ui/`:** Always check and reuse `ModalDialog`, `StatusBadge`, and `Skeleton` variants before creating new primitive UI elements.
-- **Keep existing root components intact:** `OpsShell.tsx`, `QrScannerBox.tsx`, and `NotificationBell.tsx` currently live at `src/components/` — do not break their existing imports unless intentionally migrating all callers.
+All feature components **must be grouped by business feature/domain** under `src/components/<feature>/` — never dump feature-specific components into `src/components/` root or inline large UI blocks inside `src/app/**/page.tsx`.
+
+- **Existing feature folders:**
+  - `src/components/auth/` — Login, registration, OTP verification (`AuthCardShell`, `OtpInput`)
+  - `src/components/trips/` — Trip search, filtering, booking (`TripCard`, `TripFilterBar`, `BookTripModal`)
+  - `src/components/tickets/` — My tickets, QR boarding pass, cancellation (`TicketCard`, `BoardingPassModal`, `CancelTicketModal`)
+  - `src/components/pass/` — Bus pass, pricing plans, wallet, PayOS QR checkout (`PassOverviewCard`, `PricingPlanCards`, `WalletCard`, `PayosQrCheckout`)
+  - `src/components/notifications/` — Inbox, bell, strike & appeal flow (`NotificationBell`, `NotificationInbox`, `StrikeAppealBanner`, `StrikeAppealPanel`)
+- **Adding or refactoring Ops / new features:**
+  - When building or splitting features for **Coordinator**, **Boarding**, or **Admin** (e.g., tabs, tables, forms, modals currently inside `app/admin/page.tsx` or `app/coordinator/page.tsx`), create dedicated feature folders: `src/components/admin/`, `src/components/coordinator/`, `src/components/boarding/`, and matching domain type files in `src/types/` (e.g., `admin.ts`, `coordinator.ts`).
+  - Only place truly cross-feature, domain-agnostic primitives in `src/components/ui/` (`ModalDialog`, `Skeleton`, `StatusBadge`) and role-level app frames in `src/components/layout/` (`StudentShell`).
+- **Keep `app/**/page.tsx` thin:** Pages only handle routing, data fetching, state wiring, and composing components from `src/components/<feature>/`.
+- **Legacy root components:** `OpsShell.tsx`, `QrScannerBox.tsx`, and `NotificationBell.tsx` currently exist at `src/components/` — do not break their existing imports unless migrating all callers, and never add new files directly to `src/components/`.
 
 ## 3. API, Auth & State Management
 
