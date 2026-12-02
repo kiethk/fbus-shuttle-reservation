@@ -12,7 +12,6 @@ import {
   Loader2,
   MapPin,
   Navigation,
-  Sparkles,
   TrainFront,
   Zap,
 } from "lucide-react";
@@ -50,8 +49,13 @@ export function RouteFinderPanel({
   onSelectOption,
   onBookedSegment,
 }: RouteFinderPanelProps) {
-  const defaultDest =
-    locations.find((l) => l.kind === "CAMPUS" || l.name === "FPTU Campus")?.id ?? "";
+  const campusLoc = locations.find(
+    (l) => l.kind === "CAMPUS" || l.name.toLowerCase().includes("fptu"),
+  );
+  const defaultDest = campusLoc?.id ?? "";
+  const sortedDestinations = campusLoc
+    ? [campusLoc, ...locations.filter((l) => l.id !== campusLoc.id)]
+    : locations;
 
   const [fromLocationId, setFromLocationId] = useState("");
   const [toLocationId, setToLocationId] = useState("");
@@ -120,13 +124,12 @@ export function RouteFinderPanel({
     <section className="fbus-card rounded-2xl p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-[#2563EB]">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            Dijkstra + Metro Tuyến 1 + Trade-off
-          </span>
-          <h2 className="mt-1.5 font-display text-lg font-extrabold text-[#0F172A]">
-            Gợi ý lộ trình thông minh (bán kính 20km quanh FPTU)
+          <h2 className="font-display text-lg font-extrabold text-[#0F172A]">
+            Gợi ý lộ trình thông minh
           </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Chọn điểm đón, dùng GPS hoặc đặt ghim trên bản đồ (bán kính 20km quanh FPTU Campus)
+          </p>
         </div>
       </div>
 
@@ -172,7 +175,8 @@ export function RouteFinderPanel({
             onChange={(e) => setToLocationId(e.target.value)}
             className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 outline-none focus:border-[#2563EB]"
           >
-            {locations.map((loc) => (
+            {!campusLoc && <option value="">FPTU Campus (mặc định)</option>}
+            {sortedDestinations.map((loc) => (
               <option key={loc.id} value={loc.id}>
                 {loc.kind === "METRO_STATION" ? "[Metro] " : loc.kind === "CAMPUS" ? "[Hub] " : ""}
                 {loc.name}

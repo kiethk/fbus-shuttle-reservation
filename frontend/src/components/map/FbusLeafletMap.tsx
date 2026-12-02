@@ -88,13 +88,18 @@ export function FbusLeafletMap({
       maxBounds: HCMC_BOUNDS,
       maxBoundsViscosity: 1.0,
       zoomControl: true,
+      attributionControl: false,
     });
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap",
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+      subdomains: "abcd",
       minZoom: 12,
       maxZoom: 18,
     }).addTo(map);
+
+    window.setTimeout(() => {
+      map.invalidateSize();
+    }, 200);
 
     stopsLayerRef.current = L.layerGroup().addTo(map);
     routeLayerRef.current = L.layerGroup().addTo(map);

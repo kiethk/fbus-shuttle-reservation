@@ -360,8 +360,8 @@ export default function TripsPage() {
                     Click lên bản đồ để đặt ghim vị trí xuất phát · Tự động cập nhật mỗi 2 giây
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
-                  <Radio className="h-3 w-3 animate-pulse" />
+                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+                  <Radio className="h-3 w-3 shrink-0 animate-pulse" />
                   {liveTrips.filter((t) => t.hasLiveTelemetry).length}/{liveTrips.length} xe Live
                 </span>
               </div>

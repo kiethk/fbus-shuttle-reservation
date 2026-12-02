@@ -33,12 +33,12 @@ export function TripFilterBar({
     <div className="space-y-4">
       <form
         onSubmit={onSubmit}
-        className="fbus-card flex flex-col gap-3 rounded-2xl p-4 sm:grid sm:grid-cols-2 lg:flex lg:flex-row lg:items-end"
+        className="fbus-card grid grid-cols-1 gap-3 rounded-2xl p-4 sm:grid-cols-2"
       >
-        <div className="lg:w-[196px] lg:shrink-0">
+        <div>
           <label
             htmlFor="trip-date"
-            className="mb-1.5 block px-0.5 font-[family-name:var(--font-ui)] text-[11px] font-bold tracking-wider text-slate-500 uppercase"
+            className="mb-1.5 block whitespace-nowrap px-0.5 font-[family-name:var(--font-ui)] text-[11px] font-bold tracking-wider text-slate-500 uppercase"
           >
             Ngày khởi hành
           </label>
@@ -59,10 +59,10 @@ export function TripFilterBar({
           </div>
         </div>
 
-        <div className="lg:min-w-0 lg:flex-1">
+        <div className="min-w-0">
           <label
             htmlFor="trip-origin"
-            className="mb-1.5 block px-0.5 font-[family-name:var(--font-ui)] text-[11px] font-bold tracking-wider text-slate-500 uppercase"
+            className="mb-1.5 block whitespace-nowrap px-0.5 font-[family-name:var(--font-ui)] text-[11px] font-bold tracking-wider text-slate-500 uppercase"
           >
             Điểm đón
           </label>
@@ -77,7 +77,7 @@ export function TripFilterBar({
               onChange={(e) => onOriginChange(e.target.value)}
               className="h-11 w-full rounded-xl border border-slate-300 bg-white pr-3 pl-10 text-sm font-semibold text-[#0F172A] outline-none transition focus:border-[#F37021] focus:ring-3 focus:ring-[#F37021]/15"
             >
-              <option value="">Tất cả điểm đón KTX &amp; Thủ Đức</option>
+              <option value="">Tất cả điểm đón</option>
               {locations.map((loc) => (
                 <option key={loc.id} value={loc.id}>
                   {loc.name}
@@ -87,9 +87,9 @@ export function TripFilterBar({
           </div>
         </div>
 
-        <div className="lg:w-[205px] lg:shrink-0">
-          <span className="mb-1.5 block px-0.5 font-[family-name:var(--font-ui)] text-[11px] font-bold tracking-wider text-slate-500 uppercase">
-            Điểm đến
+        <div>
+          <span className="mb-1.5 block whitespace-nowrap px-0.5 font-[family-name:var(--font-ui)] text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+            Điểm đến mặc định
           </span>
           <div className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm font-semibold text-slate-700">
             <GraduationCap
@@ -100,11 +100,11 @@ export function TripFilterBar({
           </div>
         </div>
 
-        <div className="lg:shrink-0">
+        <div className="flex items-end">
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-5 font-[family-name:var(--font-ui)] text-sm font-bold text-white transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F37021] disabled:opacity-60 lg:w-auto"
+            className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#0F172A] px-5 font-[family-name:var(--font-ui)] text-sm font-bold text-white transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F37021] disabled:opacity-60"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#F37021]" aria-hidden="true" />
@@ -129,13 +129,13 @@ export function TripFilterBar({
         <div
           role="tablist"
           aria-label="Lọc theo khung giờ"
-          className="inline-flex rounded-xl border border-slate-200 bg-white p-1 font-[family-name:var(--font-ui)] text-xs font-semibold"
+          className="inline-flex shrink-0 self-start rounded-xl border border-slate-200 bg-white p-1 font-[family-name:var(--font-ui)] text-xs font-semibold"
         >
           {(
             [
               { id: "ALL", label: "Tất cả" },
-              { id: "MORNING", label: "Sáng (< 12:00)" },
-              { id: "AFTERNOON", label: "Chiều (≥ 12:00)" },
+              { id: "MORNING", label: "Buổi sáng" },
+              { id: "AFTERNOON", label: "Buổi chiều" },
             ] as const
           ).map((opt) => (
             <button
@@ -144,7 +144,7 @@ export function TripFilterBar({
               role="tab"
               aria-selected={period === opt.id}
               onClick={() => onPeriodChange(opt.id)}
-              className={`min-h-11 rounded-lg px-3.5 py-2 transition ${
+              className={`min-h-9 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 transition ${
                 period === opt.id
                   ? "bg-[#0F172A] text-white"
                   : "text-slate-600 hover:bg-slate-50 hover:text-[#0F172A]"
