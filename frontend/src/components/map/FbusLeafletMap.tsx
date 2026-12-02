@@ -212,12 +212,13 @@ export function FbusLeafletMap({
         allPoints.push(...latlngs);
 
         const isWalk = leg.mode === "WALK";
+        const isAccess = leg.mode === "ACCESS";
         const isMetro = leg.mode === "METRO";
         L.polyline(latlngs, {
-          color: isWalk ? "#64748B" : isMetro ? "#0891B2" : "#2563EB",
-          weight: isWalk ? 4 : 6,
+          color: isWalk ? "#64748B" : isAccess ? "#EA580C" : isMetro ? "#0891B2" : "#2563EB",
+          weight: isWalk || isAccess ? 4 : 6,
           opacity: 0.92,
-          dashArray: isWalk ? "6 8" : undefined,
+          dashArray: isWalk || isAccess ? "6 8" : undefined,
         })
           .bindPopup(
             `<div style="font-size:12px"><strong>${leg.routeName}</strong><br/>${leg.fromName} → ${leg.toName} (${leg.durationMins} phút · ${leg.distanceKm} km)</div>`,

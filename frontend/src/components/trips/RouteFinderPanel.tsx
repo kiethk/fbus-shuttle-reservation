@@ -176,9 +176,6 @@ export function RouteFinderPanel({
         <h2 className="font-display text-lg font-extrabold text-[#0F172A]">
           Tìm lộ trình &amp; Chuyến xe F-BUS
         </h2>
-        <p className="mt-0.5 text-xs text-slate-500">
-          Gõ tìm điểm đón, dùng GPS hoặc đặt ghim trên bản đồ để tự động đề xuất tuyến tối ưu
-        </p>
       </div>
 
       {/* ONE Unified Search Form */}
@@ -399,13 +396,17 @@ export function RouteFinderPanel({
                               ? "bg-[#0891B2]"
                               : leg.mode === "WALK"
                                 ? "bg-slate-500"
-                                : "bg-[#2563EB]"
+                                : leg.mode === "ACCESS"
+                                  ? "bg-[#EA580C]"
+                                  : "bg-[#2563EB]"
                           }`}
                         >
                           {leg.mode === "METRO" ? (
                             <TrainFront className="h-4 w-4" />
                           ) : leg.mode === "WALK" ? (
                             <Footprints className="h-4 w-4" />
+                          ) : leg.mode === "ACCESS" ? (
+                            <Navigation className="h-4 w-4" />
                           ) : (
                             <Bus className="h-4 w-4" />
                           )}
@@ -420,7 +421,9 @@ export function RouteFinderPanel({
                                 ? `Xe ${leg.vehicleCode} · ${leg.routeCode}${leg.vehicleCapacity ? ` (${leg.vehicleCapacity} chỗ)` : ""}`
                                 : leg.mode === "METRO"
                                   ? "Metro Tuyến 1 (vé tham khảo)"
-                                  : "Đi bộ ra trạm"}
+                                  : leg.mode === "ACCESS"
+                                    ? "Xe máy / GrabBike ra trạm"
+                                    : "Đi bộ ra trạm"}
                             </span>
                             <span className="inline-flex items-center gap-0.5">
                               <Clock className="h-3 w-3" /> {leg.durationMins}p
@@ -447,7 +450,11 @@ export function RouteFinderPanel({
                         </button>
                       ) : (
                         <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                          {leg.mode === "METRO" ? "Mua vé tại ga Metro" : "Di chuyển bộ"}
+                          {leg.mode === "METRO"
+                            ? "Mua vé tại ga Metro"
+                            : leg.mode === "ACCESS"
+                              ? "Tự di chuyển ra trạm"
+                              : "Đi bộ"}
                         </span>
                       )}
                     </div>

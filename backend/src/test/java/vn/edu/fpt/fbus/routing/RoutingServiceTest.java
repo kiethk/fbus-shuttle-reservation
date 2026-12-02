@@ -54,11 +54,12 @@ class RoutingServiceTest {
                 .findFirst().orElseThrow();
         String tomorrow = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1).toString();
 
-        // Near Ga Metro Thảo Điền (~300m away)
+        // Near Ga Metro Thảo Điền (~560m from Thảo Điền, ~1.05km from An Phú) -> WALK or ACCESS
         RoutingSuggestResponse nearRes = routingService.suggest(student, null, fptu.getId(), 10.8055, 106.7345, tomorrow);
         assertFalse(nearRes.outOfServiceArea());
         assertFalse(nearRes.options().isEmpty());
-        assertEquals("WALK", nearRes.options().getFirst().legs().getFirst().mode());
+        String firstLegMode = nearRes.options().getFirst().legs().getFirst().mode();
+        assertTrue(firstLegMode.equals("WALK") || firstLegMode.equals("ACCESS"));
 
         // Hanoi coordinates (> 1000km away) -> outOfServiceArea = true
         RoutingSuggestResponse farRes = routingService.suggest(student, null, fptu.getId(), 21.0285, 105.8542, tomorrow);

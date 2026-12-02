@@ -42,6 +42,8 @@ public class RoutingService {
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final UUID START_VIRTUAL_ID = UUID.fromString("00000000-0000-0000-0000-000000000000");
     private static final double WALK_SPEED_KMH = 4.5;
+    private static final double ACCESS_VEHICLE_SPEED_KMH = 25.0;
+    private static final double MAX_REALISTIC_WALK_KM = 1.0;
     private static final double INTER_STOP_WALK_KM = 0.85;
     private static final double START_PRIMARY_WALK_KM = 2.0;
     private static final double START_MAX_WALK_KM = 5.0;
@@ -157,15 +159,19 @@ public class RoutingService {
                 chosen = candidates.subList(0, Math.min(3, candidates.size()));
             }
             for (LocationDist ld : chosen) {
-                int walkMins = Math.max(2, (int) Math.round((ld.distKm / WALK_SPEED_KMH) * 60.0));
+                boolean walkable = ld.distKm <= MAX_REALISTIC_WALK_KM;
+                String legMode = walkable ? "WALK" : "ACCESS";
+                String legLabel = walkable ? "Đi bộ ra trạm đón" : "Di chuyển ra trạm (Xe máy / GrabBike)";
+                double speed = walkable ? WALK_SPEED_KMH : ACCESS_VEHICLE_SPEED_KMH;
+                int accessMins = Math.max(2, (int) Math.round((ld.distKm / speed) * 60.0));
                 List<RouteCoordinate> path = List.of(
                         new RouteCoordinate(fromLat, fromLng),
                         new RouteCoordinate(ld.loc.getLat(), ld.loc.getLng())
                 );
                 addEdge(graph, new GraphEdge(
-                        START_VIRTUAL_ID, ld.loc.getId(), "WALK", "WALK", "WALK", "Đi bộ ra trạm đón",
+                        START_VIRTUAL_ID, ld.loc.getId(), legMode, legMode, legMode, legLabel,
                         null, null, null, originLabel, ld.loc.getName(), null, null,
-                        0, round2(ld.distKm), walkMins, 0, 0, false, null, path
+                        0, round2(ld.distKm), accessMins, 0, 0, false, null, path
                 ));
             }
         }
