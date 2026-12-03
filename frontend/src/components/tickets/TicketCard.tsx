@@ -62,16 +62,8 @@ export function TicketCard({
 
   const footerNote = isPendingPayment
     ? "Vé lượt 7.000₫ đang giữ ghế tạm thời. Thanh toán chuyển khoản QR trước khi hết giờ để nhận mã QR lên xe."
-    : isPrimary
-      ? ticket.status === "BOARDED"
-        ? "Bạn đã hoàn tất điểm danh lên xe cho chuyến này."
-        : ticket.cancelDeadline
-          ? `Hủy miễn phạt trước ${formatTimeVN(ticket.cancelDeadline)}${
-              (ticket.paidAmount ?? 0) > 0
-                ? ` (hoàn ${formatVnd(ticket.paidAmount!)} vào Ví F-BUS)`
-                : ""
-            }.`
-          : null
+    : isPrimary && ticket.status === "BOARDED"
+      ? "Bạn đã hoàn tất điểm danh lên xe cho chuyến này."
       : isWaitlisted
         ? "Tự động đôn lên Có chỗ khi có sinh viên hủy vé, hoặc mang mã QR vớt ghế tại bến."
         : null;
