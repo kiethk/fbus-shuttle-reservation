@@ -5,12 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  BellRing,
   CheckCircle2,
   ClipboardList,
   History,
   MapPin,
-  Plus,
   QrCode,
   X,
 } from "lucide-react";
@@ -626,35 +624,10 @@ export default function CoordinatorPage() {
           <p className="mt-1 text-[11px] text-slate-600">
             {assignedRouteIds.length > 0
               ? `Phụ trách ${assignedRouteIds.length} tuyến`
-              : "Điều phối toàn mạng"}{" "}
+              : "Chưa phân công tuyến"}{" "}
             | <strong className="text-[#0F172A]">{kpis.totalTrips} chuyến</strong>
           </p>
         </div>
-      }
-      headerActions={
-        viewMode === "manage" ? (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                setDemoTripId(firstBoardingTripId);
-                setDemoModalOpen(true);
-              }}
-              className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-[#0F172A] transition hover:bg-slate-50 md:flex-none"
-            >
-              <BellRing className="h-4 w-4 text-[#EA580C]" />
-              <span>Nhắc lịch (Demo)</span>
-            </button>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] md:flex-none"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Tạo chuyến mới</span>
-            </button>
-          </>
-        ) : undefined
       }
     >
       <div className="space-y-5">
