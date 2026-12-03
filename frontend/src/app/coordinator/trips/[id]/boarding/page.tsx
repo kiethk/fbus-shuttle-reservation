@@ -12,6 +12,10 @@ import { DepartConfirmModal } from "@/components/boarding/DepartConfirmModal";
 import { MobileDepartBar } from "@/components/boarding/MobileDepartBar";
 import { ReconciliationBar } from "@/components/boarding/ReconciliationBar";
 import { WaitlistPanel } from "@/components/boarding/WaitlistPanel";
+import {
+  WalkInPaymentModal,
+  type WalkInPaymentPrompt,
+} from "@/components/boarding/WalkInPaymentModal";
 import { playScanBeep } from "@/components/boarding/scanFeedbackAudio";
 import { ApiError, apiFetch, AuthUser } from "@/lib/api";
 import { formatDateTimeVN, formatTimeVN } from "@/lib/format";
@@ -46,16 +50,11 @@ export default function BoardingPage() {
   const [stopFilterOrder, setStopFilterOrder] = useState<number | null>(null);
   const [mobileTab, setMobileTab] = useState<MobileTab>("CONFIRMED");
   const [departModalMode, setDepartModalMode] = useState<"cutoff" | "depart" | null>(null);
-  const [cutoffDoneLocal, setCutoffDoneLocal] = useState(false);
+  const [cutoffDoneStopOrder, setCutoffDoneStopOrder] = useState<number | null>(null);
   const [selectedStopFilter, setSelectedStopFilter] = useState<number>(1);
   const [walkInBoardingStop, setWalkInBoardingStop] = useState<number>(1);
   const [walkInAlightingStop, setWalkInAlightingStop] = useState<number>(2);
-  const [walkInPaymentModal, setWalkInPaymentModal] = useState<{
-    studentId: string;
-    fullName: string;
-    amountDue: number;
-    paymentMessage: string;
-  } | null>(null);
+  const [walkInPrompt, setWalkInPrompt] = useState<WalkInPaymentPrompt | null>(null);
 
   const loadRoster = useCallback(async () => {
     setLoading(true);
@@ -132,13 +131,11 @@ export default function BoardingPage() {
         body: JSON.stringify({ identifier }),
       });
       if (res.action === "PAYMENT_REQUIRED") {
-        setWalkInPaymentModal({
+        setWalkInPrompt({
           studentId: res.studentId ?? identifier.toUpperCase(),
           fullName: res.fullName ?? res.name ?? `Sinh viên ${identifier}`,
+          walletBalance: 0,
           amountDue: res.amountDue ?? 7000,
-          paymentMessage:
-            res.paymentMessage ??
-            "Vui lòng thu tiền mặt trực tiếp tại bến trước khi cho lên xe.",
         });
         return;
       }
@@ -397,19 +394,17 @@ export default function BoardingPage() {
       });
 
       if (res.action === "PAYMENT_REQUIRED") {
-        setWalkInPaymentModal({
+        setWalkInPrompt({
           studentId: res.studentId ?? mssv,
           fullName: res.fullName ?? `Sinh viên ${mssv}`,
+          walletBalance: 0,
           amountDue: res.amountDue ?? 7000,
-          paymentMessage:
-            res.paymentMessage ??
-            "Vui lòng thu tiền mặt trực tiếp tại bến trước khi cho lên xe.",
         });
         return;
       }
 
       playScanBeep("success");
-      setWalkInPaymentModal(null);
+      setWalkInPrompt(null);
       setManualIdentifier("");
       const title =
         res.action === "BOARDED"
@@ -454,7 +449,7 @@ export default function BoardingPage() {
               availableSeats: Math.max(0, roster.stats.availableSeats - 1),
             },
           });
-          setWalkInPaymentModal(null);
+          setWalkInPrompt(null);
           setManualIdentifier("");
           setScanBanner({
             kind: "success",
@@ -464,7 +459,7 @@ export default function BoardingPage() {
         }
       } else {
         playScanBeep("error");
-        setWalkInPaymentModal(null);
+        setWalkInPrompt(null);
         setScanBanner({
           kind: "error",
           title: "✕ Không thể đón khách vãng lai",
@@ -480,7 +475,7 @@ export default function BoardingPage() {
     if (!roster || roster.trip.status !== "OPEN") return;
     const ok = window.confirm(
       unboardedCount > 0
-        ? `Xác nhận rời trạm ${stopName}? (${unboardedCount} khách chưa lên tại trạm này vẫn có thể quét mã ở các trạm kế tiếp; chỉ tính vắng mặt khi chốt vắng mặt hoặc kết thúc chuyến.)`
+        ? `Xác nhận rời trạm ${stopName}? (${unboardedCount} vé chưa lên ở trạm này sẽ chuyển sang Vắng mặt +1 vi phạm và nhả ghế.)`
         : `Xác nhận xe rời trạm ${stopName} và chuyển sang trạm tiếp theo?`,
     );
     if (!ok) return;
@@ -533,7 +528,7 @@ export default function BoardingPage() {
         { method: "POST", body: JSON.stringify({ stopOrder: currStop }) },
       );
       setDepartModalMode(null);
-      setCutoffDoneLocal(true);
+      setCutoffDoneStopOrder(currStop);
       setScanBanner({
         kind: "success",
         title: "✓ Đã chốt vắng mặt (Đến giờ chạy)",
@@ -560,7 +555,7 @@ export default function BoardingPage() {
           },
         });
         setDepartModalMode(null);
-        setCutoffDoneLocal(true);
+        setCutoffDoneStopOrder(roster.trip.currentBoardingStopOrder ?? 1);
         setScanBanner({
           kind: "success",
           title: "✓ Đã chốt vắng mặt (Đến giờ chạy · Demo)",
@@ -596,7 +591,7 @@ export default function BoardingPage() {
       });
       setDepartModalMode(null);
       if (res.tripStatus === "OPEN") {
-        setCutoffDoneLocal(false);
+        setCutoffDoneStopOrder(null);
         setScanBanner({
           kind: "success",
           title: `✓ Đã rời trạm ${res.departedStopOrder} — Chuyển sang trạm ${res.nextStopOrder}`,
@@ -707,7 +702,7 @@ export default function BoardingPage() {
     { key: "history", label: "Lịch sử vận hành", icon: History, href: "/coordinator?view=history" },
   ];
 
-  const cutoffDone = cutoffDoneLocal || roster.stats.noShowCount > 0;
+  const cutoffDone = cutoffDoneStopOrder === (roster.trip.currentBoardingStopOrder ?? 1);
   const stopBoardedCount = roster.confirmed.filter(
     (p) =>
       p.status === "BOARDED" &&
@@ -772,40 +767,6 @@ export default function BoardingPage() {
               {isDeparted ? "Quay lại lịch sử vận hành" : "Quay lại danh sách điểm danh"}
             </span>
           </Link>
-
-          {!isDeparted && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleOpenDemoBoarding}
-                disabled={submitting || isBoardingOpen}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition disabled:opacity-60 ${
-                  isBoardingOpen
-                    ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "border border-slate-200 bg-white text-[#0F172A] hover:bg-slate-50"
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#EA580C]" />
-                <span>
-                  {isBoardingOpen
-                    ? roster.trip.boardingOpenedAt
-                      ? `Đã mở ${formatTimeVN(roster.trip.boardingOpenedAt)}`
-                      : "Đã mở Boarding"
-                    : "Mở Boarding (Demo)"}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDepartModalMode("depart")}
-                disabled={submitting}
-                className="hidden items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white shadow-md transition hover:bg-slate-800 disabled:opacity-50 lg:inline-flex"
-              >
-                <Flag className="h-3.5 w-3.5 text-[#EA580C]" />
-                <span>Hoàn thành chuyến</span>
-              </button>
-            </div>
-          )}
         </div>
         {demoMode && (
           <div className="liquid-glass-subtle flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/60 px-4 py-2 text-xs text-amber-800">
@@ -842,7 +803,9 @@ export default function BoardingPage() {
             onSelectStopFilter={setStopFilterOrder}
             passengers={roster.confirmed}
             isDeparted={isDeparted || !isBoardingOpen}
+            cutoffDone={cutoffDone}
             submitting={submitting}
+            onOpenCutoffModal={() => setDepartModalMode("cutoff")}
             onDepartStop={handleDepartStop}
             onOpenDepartTrip={() => setDepartModalMode("depart")}
           />
@@ -986,11 +949,13 @@ export default function BoardingPage() {
 
       <MobileDepartBar
         visible={!isDeparted}
+        cutoffDone={cutoffDone}
         boardedPct={boardedPct}
         boardedCount={stopBoardedCount}
         capacity={roster.trip.capacity}
         availableSeats={stopAvailableSeats}
         submitting={submitting}
+        onOpenCutoffModal={() => setDepartModalMode("cutoff")}
         onOpenDepartModal={() => setDepartModalMode("depart")}
       />
 
@@ -1003,46 +968,32 @@ export default function BoardingPage() {
         onConfirm={departModalMode === "cutoff" ? handleCutoffTrip : handleDepartTrip}
       />
 
-      {walkInPaymentModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
-          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-amber-200 bg-white p-6 shadow-2xl">
-            <h2 className="font-display text-lg font-bold text-[#0F172A]">
-              Thu tiền mặt trực tiếp tại bến
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed text-slate-600">
-              Sinh viên <strong>{walkInPaymentModal.fullName}</strong> (
-              <span className="font-mono font-bold text-[#0F172A]">
-                {walkInPaymentModal.studentId}
-              </span>
-              )
-            </p>
-            <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-3.5 text-xs text-amber-900">
-              <p className="font-bold">
-                Số tiền cần thu: {walkInPaymentModal.amountDue.toLocaleString("vi-VN")}đ
-              </p>
-              <p className="mt-1 opacity-90">{walkInPaymentModal.paymentMessage}</p>
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setWalkInPaymentModal(null)}
-                className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => submitWalkIn(walkInPaymentModal.studentId, true)}
-                className="rounded-xl bg-[#EA580C] px-4 py-2 text-xs font-bold text-white hover:bg-[#DC5F14] disabled:opacity-50"
-              >
-                {submitting ? "Đang xác nhận..." : "Đã thu tiền & Cho lên xe"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <WalkInPaymentModal
+        tripId={tripId}
+        prompt={walkInPrompt}
+        currentStopOrder={walkInBoardingStop}
+        alightingStopOrder={walkInAlightingStop}
+        onClose={() => {
+          setWalkInPrompt(null);
+          void loadRoster();
+        }}
+        onPaidCash={(ticketCode, fullName, studentId, amount) => {
+          setWalkInPrompt(null);
+          setManualIdentifier("");
+          playScanBeep("success");
+          setScanBanner({
+            kind: "success",
+            title: `✓ Đã thu tiền mặt ${amount.toLocaleString("vi-VN")}₫ & Cho lên xe`,
+            detail: `${fullName} (${studentId}) | ${ticketCode}`,
+          });
+          void loadRoster();
+        }}
+        onPaidQr={(ticketCode) => {
+          setWalkInPrompt(null);
+          setManualIdentifier("");
+          void handleScanIdentifier(ticketCode);
+        }}
+      />
 
       {scanBanner?.kind === "error" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">

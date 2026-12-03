@@ -88,16 +88,25 @@ public class ReservationService {
         return book(authUser, tripId, boardingStopOrderReq, alightingStopOrderReq, null);
     }
 
-    @Transactional
-    public ReservationResponse book(
+    private record BookingValidationContext(
+            User user,
+            Trip trip,
+            int boardingOrder,
+            int alightingOrder,
+            Location boardingLoc,
+            Location alightingLoc,
+            Instant effectiveBoardingTime,
+            boolean hasValidPass,
+            List<Reservation> occupied,
+            int maxOccupiedOnSegment
+    ) {}
+
+    private BookingValidationContext validateAndResolveBooking(
             User authUser,
             UUID tripId,
             Integer boardingStopOrderReq,
             Integer alightingStopOrderReq,
-            String paymentMethodReq) {
-        Instant now = Instant.now();
-
-        // 1. Lock user row to prevent concurrent strike/overlap race
+            Instant now) {
         User user = userRepo.findByIdForUpdate(authUser.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại"));
 
@@ -106,7 +115,6 @@ public class ReservationService {
                     "Tài khoản bị khóa đặt chỗ đến " + DATE_FMT.format(user.getLockedUntil()));
         }
 
-        // 2. Lock trip row (SELECT ... FOR UPDATE)
         Trip trip = tripRepo.findByIdForUpdate(tripId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
 
@@ -139,7 +147,6 @@ public class ReservationService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến không khả dụng");
         }
 
-        // 3. Check monthly/weekly pass or single-trip eligibility
         boolean hasValidPass = passRepo.findTopByUserIdOrderByValidUntilDesc(user.getId())
                 .map(p -> !p.getValidUntil().isBefore(effectiveBoardingTime))
                 .orElse(false);
@@ -154,19 +161,16 @@ public class ReservationService {
             }
         }
 
-        // 4. Prevent duplicate active booking on same trip
         if (reservationRepo.existsByTripIdAndUserIdAndStatusIn(tripId, user.getId(), ACTIVE_STATUSES)) {
             throw new ApiException(HttpStatus.CONFLICT, "Bạn đã có vé trên chuyến này");
         }
 
-        // 5. Max cancel limit per trip
         int maxCancels = configService.getInt("max_cancel_per_trip", 2);
         long prevCancels = reservationRepo.countByTripIdAndUserIdAndStatus(tripId, user.getId(), ReservationStatus.CANCELLED);
         if (prevCancels >= maxCancels) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Bạn đã hết lượt đặt lại chuyến này");
         }
 
-        // 6. Segment-aware travel interval overlap check: [effectiveBoardingTime, effectiveAlightingTime)
         Instant queryStart = effectiveBoardingTime.minus(Duration.ofHours(4));
         Instant queryEnd = effectiveAlightingTime.plus(Duration.ofHours(4));
         List<Reservation> nearby = reservationRepo.findUserReservationsInWindow(
@@ -188,13 +192,114 @@ public class ReservationService {
             }
         }
 
+        List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
+        int maxOccupiedOnSegment = SegmentOccupancyHelper.maxOccupiedOnRange(occupied, boardingOrder, alightingOrder);
+        return new BookingValidationContext(
+                user, trip, boardingOrder, alightingOrder,
+                boardingLoc, alightingLoc, effectiveBoardingTime, hasValidPass, occupied, maxOccupiedOnSegment);
+    }
+
+    @Transactional
+    public int[] validateForQrBooking(
+            User authUser,
+            UUID tripId,
+            Integer boardingStopOrderReq,
+            Integer alightingStopOrderReq) {
+        BookingValidationContext ctx = validateAndResolveBooking(
+                authUser, tripId, boardingStopOrderReq, alightingStopOrderReq, Instant.now());
+        if (ctx.maxOccupiedOnSegment() >= ctx.trip().getCapacity()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Chuyến đã hết chỗ trống trên chặng này");
+        }
+        return new int[]{ctx.boardingOrder(), ctx.alightingOrder()};
+    }
+
+    @Transactional
+    public Reservation finalizeQrPaidBooking(
+            User txUser,
+            UUID tripId,
+            int boardingOrder,
+            int alightingOrder,
+            int paidAmount) {
+        User user = userRepo.findByIdForUpdate(txUser.getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Tài khoản không tồn tại"));
+        Trip trip = tripRepo.findByIdForUpdate(tripId).orElse(null);
+
+        if (trip == null || trip.getStatus() != TripStatus.OPEN
+                || reservationRepo.existsByTripIdAndUserIdAndStatusIn(tripId, user.getId(), ACTIVE_STATUSES)) {
+            user.setWalletBalance(user.getWalletBalance() + paidAmount);
+            userRepo.save(user);
+            if (trip != null) {
+                notificationService.createInApp(
+                        user, trip, "SINGLE_TRIP_REFUNDED",
+                        "Hoàn tiền vé lượt vào Ví F-BUS",
+                        "Chuyến không còn khả dụng hoặc bạn đã có vé — đã hoàn " + paidAmount + "đ vào Ví F-BUS.");
+            }
+            return null;
+        }
+
+        List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
+        int maxOccupied = SegmentOccupancyHelper.maxOccupiedOnRange(occupied, boardingOrder, alightingOrder);
+        if (maxOccupied >= trip.getCapacity()) {
+            user.setWalletBalance(user.getWalletBalance() + paidAmount);
+            userRepo.save(user);
+            notificationService.createInApp(
+                    user, trip, "SINGLE_TRIP_REFUNDED",
+                    "Hết chỗ trong lúc thanh toán — Đã hoàn tiền vào Ví",
+                    "Ghế cuối vừa có người đặt trước. Hệ thống đã hoàn " + paidAmount + "đ vào Ví F-BUS của bạn.");
+            return null;
+        }
+
+        List<RouteStop> stops = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                : List.of();
+        Location boardingLoc = resolveStopLocation(trip, stops, boardingOrder, true);
+        Location alightingLoc = resolveStopLocation(trip, stops, alightingOrder, false);
+
+        Reservation reservation = new Reservation();
+        reservation.setTrip(trip);
+        reservation.setUser(user);
+        reservation.setTicketCode(generateUniqueTicketCode());
+        reservation.setEntryType(EntryType.BOOKED);
+        reservation.setBookingType("SINGLE_TRIP");
+        reservation.setStatus(ReservationStatus.CONFIRMED);
+        reservation.setPaidAmount(paidAmount);
+        reservation.setBoardingLocation(boardingLoc);
+        reservation.setAlightingLocation(alightingLoc);
+        reservation.setBoardingStopOrder(boardingOrder);
+        reservation.setAlightingStopOrder(alightingOrder);
+        Reservation saved = reservationRepo.save(reservation);
+
+        notificationService.createInApp(
+                user, trip, "SINGLE_TRIP_PAID",
+                "Đặt vé lẻ thành công!",
+                "Vé " + saved.getTicketCode() + " đã được xác nhận chỗ ngồi.");
+        return saved;
+    }
+
+    @Transactional
+    public ReservationResponse book(
+            User authUser,
+            UUID tripId,
+            Integer boardingStopOrderReq,
+            Integer alightingStopOrderReq,
+            String paymentMethodReq) {
+        Instant now = Instant.now();
+        BookingValidationContext ctx = validateAndResolveBooking(
+                authUser, tripId, boardingStopOrderReq, alightingStopOrderReq, now);
+        User user = ctx.user();
+        Trip trip = ctx.trip();
+        int boardingOrder = ctx.boardingOrder();
+        int alightingOrder = ctx.alightingOrder();
+        Location boardingLoc = ctx.boardingLoc();
+        Location alightingLoc = ctx.alightingLoc();
+        Instant effectiveBoardingTime = ctx.effectiveBoardingTime();
+        boolean hasValidPass = ctx.hasValidPass();
+        int maxOccupiedOnSegment = ctx.maxOccupiedOnSegment();
+
         // 7. Generate unique ticket code
         String ticketCode = generateUniqueTicketCode();
 
         // 8. Segment-aware seat allocation or FIFO waitlist
-        List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
-        int maxOccupiedOnSegment = SegmentOccupancyHelper.maxOccupiedOnRange(occupied, boardingOrder, alightingOrder);
-
         String normalizedPayMethod = paymentMethodReq != null ? paymentMethodReq.trim().toUpperCase() : "";
         boolean usePass = hasValidPass && !"WALLET".equals(normalizedPayMethod) && !"PAYOS".equals(normalizedPayMethod);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, UserCheck, Users } from "lucide-react";
+import { Search, Users } from "lucide-react";
 import { formatTimeVN } from "@/lib/format";
 import type { MobileTab, PassengerFilter, RosterPassenger, WaitlistPassenger } from "@/types/coordinator";
 
@@ -138,19 +138,6 @@ export function ConfirmedRosterPanel({
                 </div>
               </div>
 
-              {!isDeparted && p.status === "CONFIRMED" && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={submitting || !isBoardingOpen}
-                    onClick={() => onScanIdentifier(p.ticketCode)}
-                    className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
-                  >
-                    <UserCheck className="h-3.5 w-3.5" />
-                    <span>Lên xe</span>
-                  </button>
-                </div>
-              )}
             </div>
           ))
         )}

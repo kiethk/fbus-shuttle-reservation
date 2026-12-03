@@ -100,5 +100,11 @@ class AdminTripScheduleIntegrationTest {
                 .andReturn();
 
         assertEquals(200, res.getResponse().getStatus());
+
+        MvcResult res2 = mockMvc.perform(post("/api/admin/demo/prepare")
+                .header("Authorization", "Bearer " + token))
+                .andReturn();
+
+        assertEquals(200, res2.getResponse().getStatus());
     }
 }
