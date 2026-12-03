@@ -100,8 +100,13 @@ export function LiveFleetPanel({
       } else {
         setLiveTrips(rawTrips);
       }
-      if (gpsRes?.ok && Array.isArray(gpsRes.vehicles) && gpsRes.vehicles.length > 0) {
-        setGpsVehicles(gpsRes.vehicles);
+      if (gpsRes?.ok && Array.isArray(gpsRes.vehicles)) {
+        const allowSet =
+          allowedVehicleCodes !== undefined ? new Set(allowedVehicleCodes) : null;
+        const filteredGps = allowSet
+          ? gpsRes.vehicles.filter((v) => Boolean(v.vehicleCode && allowSet.has(v.vehicleCode)))
+          : gpsRes.vehicles;
+        setGpsVehicles(filteredGps);
       }
     } catch (err) {
       if (!silent) {
@@ -146,14 +151,28 @@ export function LiveFleetPanel({
       }
 
       setGpsVehicles((prev) => {
+        const allowSet =
+          allowedVehicleCodes !== undefined ? new Set(allowedVehicleCodes) : null;
         const byKey = new Map<string, GpsBusVehiclePayload>();
         for (const item of prev) {
           const k = item.tripId || item.vehicleCode;
           if (k) byKey.set(k, item);
         }
         for (const incoming of data.vehicles ?? []) {
+          if (allowSet && (!incoming.vehicleCode || !allowSet.has(incoming.vehicleCode))) {
+            continue;
+          }
           const k = incoming.tripId || incoming.vehicleCode;
-          if (k) byKey.set(k, { ...byKey.get(k), ...incoming });
+          if (!k) continue;
+          const existing = byKey.get(k);
+          if (
+            existing?.updatedAtMs != null &&
+            incoming.updatedAtMs != null &&
+            incoming.updatedAtMs < existing.updatedAtMs
+          ) {
+            continue;
+          }
+          byKey.set(k, { ...existing, ...incoming });
         }
         return Array.from(byKey.values());
       });
@@ -161,7 +180,7 @@ export function LiveFleetPanel({
 
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, []);
+  }, [allowedVehicleCodes]);
 
   const todayIso = todayIsoVN();
 
@@ -172,8 +191,23 @@ export function LiveFleetPanel({
     const fallbackByVehicle = new Map<string, GpsBusVehiclePayload>();
     for (const v of gpsVehicles) {
       if (v.tripId) byTripId.set(v.tripId, v);
-      if (v.vehicleCode && (v.status === "RUNNING" || v.status === "PAUSED")) {
-        fallbackByVehicle.set(v.vehicleCode, v);
+      if (v.vehicleCode && v.lat != null && v.lng != null) {
+        const existing = fallbackByVehicle.get(v.vehicleCode);
+        const isIncomingActive =
+          v.status === "RUNNING" || v.status === "PAUSED" || (v.speedKmh ?? 0) > 0;
+        const isExistingActive =
+          existing != null &&
+          (existing.status === "RUNNING" ||
+            existing.status === "PAUSED" ||
+            (existing.speedKmh ?? 0) > 0);
+        if (
+          !existing ||
+          (isIncomingActive && !isExistingActive) ||
+          (isIncomingActive === isExistingActive &&
+            (v.updatedAtMs ?? 0) >= (existing.updatedAtMs ?? 0))
+        ) {
+          fallbackByVehicle.set(v.vehicleCode, v);
+        }
       }
     }
 
@@ -182,6 +216,11 @@ export function LiveFleetPanel({
     for (const [vehicleCode, gv] of fallbackByVehicle.entries()) {
       const candidates = liveTrips.filter((t) => t.vehicleCode === vehicleCode);
       if (candidates.length === 0) continue;
+      // If one of the trips already matches gv.tripId directly, bind fallback there instead of overwriting another slot
+      if (gv.tripId && candidates.some((t) => t.tripId === gv.tripId)) {
+        bestTripForVehicle.set(vehicleCode, gv.tripId);
+        continue;
+      }
       candidates.sort((a, b) => {
         const routeMatchA = gv.routeCode && a.routeCode === gv.routeCode ? 0 : 1;
         const routeMatchB = gv.routeCode && b.routeCode === gv.routeCode ? 0 : 1;
@@ -200,16 +239,13 @@ export function LiveFleetPanel({
           ? fallbackByVehicle.get(trip.vehicleCode)
           : undefined;
       const gps = direct ?? fallback;
-      if (!gps) return trip;
+      if (!gps || gps.lat == null || gps.lng == null) return trip;
 
-      const isActiveSim =
-        gps.status === "RUNNING" || gps.status === "PAUSED" || (gps.speedKmh ?? 0) > 0;
       const backendMs = trip.telemetryUpdatedAt ? new Date(trip.telemetryUpdatedAt).getTime() : 0;
       const gpsMs = gps.updatedAtMs ?? 0;
 
-      if (!isActiveSim && trip.hasLiveTelemetry) return trip;
-      if (trip.hasLiveTelemetry && backendMs > gpsMs && gpsMs > 0) return trip;
-      if (!isActiveSim) return trip;
+      // Keep backend telemetry only when backend ping is strictly newer than gps-bus-xi by > 5s
+      if (trip.hasLiveTelemetry && gpsMs > 0 && backendMs - gpsMs > 5000) return trip;
 
       const speed = gps.speedKmh ?? trip.speedKmh;
       const fuel = gps.fuelLevelPct ?? trip.fuelLevelPct;
@@ -219,6 +255,8 @@ export function LiveFleetPanel({
           (speed != null && speed > 0 && speed < 12),
       );
       const isLowFuel = Boolean(gps.lowFuelWarning || (fuel != null && fuel <= 15));
+      const updatedIso =
+        gpsMs > 0 ? new Date(gpsMs).toISOString() : trip.telemetryUpdatedAt;
 
       return {
         ...trip,
@@ -231,6 +269,7 @@ export function LiveFleetPanel({
         hasLiveTelemetry: true,
         trafficJam: isTrafficJam,
         lowFuel: isLowFuel,
+        telemetryUpdatedAt: updatedIso,
         etaToNextStopSec: gps.etaToNextStopSec ?? null,
         nextStopName: gps.nextStopName ?? null,
       };

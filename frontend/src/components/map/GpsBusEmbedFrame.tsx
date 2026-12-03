@@ -75,6 +75,27 @@ export function getGpsBusBaseUrl(): string {
   return (configured || DEFAULT_GPS_BUS_URL).replace(/\/+$/, "");
 }
 
+function pickMatchingTelemetryVehicle(
+  vehicles: GpsBusTelemetryVehicle[],
+  targetTripId?: string | null,
+  targetVehicleCode?: string | null,
+): GpsBusTelemetryVehicle | null {
+  if (vehicles.length === 0) return null;
+  const normTrip = targetTripId?.trim();
+  const normVeh = targetVehicleCode?.trim();
+  if (!normTrip && !normVeh) return vehicles[0] ?? null;
+
+  if (normTrip) {
+    const byTrip = vehicles.find((v) => v.tripId === normTrip);
+    if (byTrip) return byTrip;
+  }
+  if (normVeh) {
+    const byVeh = vehicles.find((v) => v.vehicleCode === normVeh);
+    if (byVeh) return byVeh;
+  }
+  return null;
+}
+
 function formatArrivalMinutes(seconds: number | null): string | null {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return null;
   if (seconds < 60) return "Sắp tới trạm";
@@ -133,10 +154,14 @@ export function GpsBusEmbedFrame({
   const onPassengerProgressRef = useRef(onPassengerProgress);
   const onSelectStopRef = useRef(onSelectStopFromEmbed);
   const onSelectRouteRef = useRef(onSelectRouteFromEmbed);
+  const targetTripRef = useRef(tripId || focusTripId);
+  const targetVehicleRef = useRef(vehicleCode || focusVehicleCode);
   onTelemetryRef.current = onTelemetryUpdate;
   onPassengerProgressRef.current = onPassengerProgress;
   onSelectStopRef.current = onSelectStopFromEmbed;
   onSelectRouteRef.current = onSelectRouteFromEmbed;
+  targetTripRef.current = tripId || focusTripId;
+  targetVehicleRef.current = vehicleCode || focusVehicleCode;
 
   const baseUrl = useMemo(() => getGpsBusBaseUrl(), []);
   const targetOrigin = useMemo(() => {
@@ -240,7 +265,11 @@ export function GpsBusEmbedFrame({
 
       if (raw.type === "GPS_BUS_TELEMETRY_UPDATE" && Array.isArray(raw.vehicles)) {
         const vehicles = raw.vehicles as GpsBusTelemetryVehicle[];
-        const primary = vehicles[0] ?? null;
+        const primary = pickMatchingTelemetryVehicle(
+          vehicles,
+          targetTripRef.current,
+          targetVehicleRef.current,
+        );
         setLatest(primary);
         setVehicleCount(vehicles.length);
         onTelemetryRef.current?.(primary);
@@ -250,6 +279,13 @@ export function GpsBusEmbedFrame({
         typeof raw.progress === "object"
       ) {
         const nextProgress = raw.progress as GpsBusPassengerProgress;
+        const normTrip = targetTripRef.current?.trim();
+        const normVeh = targetVehicleRef.current?.trim();
+        const matchesTarget =
+          (!normTrip && !normVeh) ||
+          (normTrip && nextProgress.tripId === normTrip) ||
+          (normVeh && nextProgress.vehicleCode === normVeh);
+        if (!matchesTarget) return;
         setProgress(nextProgress);
         onPassengerProgressRef.current?.(nextProgress);
       } else if (

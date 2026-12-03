@@ -84,18 +84,22 @@ export function ActiveRide3DPanel({
     telemetry && alightOrder != null ? alightOrder - telemetry.currentStopOrder : null;
   const stopsRemainingToAlight = progress?.stopsRemainingToAlight ?? fallbackStopsRemaining;
 
+  // GPS simulator advances telemetry.currentStopOrder to the *target* stop immediately upon
+  // leaving the previous stop (e.g. currentStopOrder = 2 while heading to stop 2).
+  // Therefore, trust progress.hasArrivedAtAlight when progress is available, and only infer
+  // fallback arrival when telemetry is strictly *past* alightOrder.
   const isArrived =
     isBoarded &&
-    (Boolean(progress?.hasArrivedAtAlight) ||
-      (fallbackStopsRemaining !== null && fallbackStopsRemaining <= 0));
+    (progress != null
+      ? Boolean(progress.hasArrivedAtAlight)
+      : fallbackStopsRemaining !== null && fallbackStopsRemaining < 0);
 
   const distanceToAlightMeters = progress?.distanceToAlightMeters ?? null;
   const isApproaching500m =
     isBoarded &&
     !isArrived &&
     (Boolean(progress?.isApproachingAlight) ||
-      (distanceToAlightMeters !== null && distanceToAlightMeters <= 500) ||
-      (distanceToAlightMeters === null && stopsRemainingToAlight === 1));
+      (distanceToAlightMeters !== null && distanceToAlightMeters <= 500));
 
   // Trigger celebratory fireworks modal ONCE per ticket upon arrival at destination
   useEffect(() => {

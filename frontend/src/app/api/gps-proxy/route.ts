@@ -23,7 +23,7 @@ export async function GET() {
   try {
     const res = await fetch(`${baseUrl}/api/fleet/state`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(8000),
       headers: { Accept: "application/json" },
     });
     if (!res.ok) {
