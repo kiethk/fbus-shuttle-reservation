@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
-  Box,
   Bus,
   List,
   Map as MapIcon,
@@ -13,7 +12,6 @@ import {
 } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { DynamicFbusMap } from "@/components/map/DynamicFbusMap";
-import { GpsBusEmbedFrame } from "@/components/map/GpsBusEmbedFrame";
 import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
 import {
   BookTripModal,
@@ -57,42 +55,6 @@ function haversineKm(
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function matchLocationFromEmbed(
-  locations: readonly LocationItem[],
-  query: { locationId?: string; name?: string; lat?: number; lng?: number },
-): LocationItem | null {
-  if (query.locationId) {
-    const byId = locations.find((l) => l.id === query.locationId);
-    if (byId) return byId;
-  }
-  const normName = query.name?.trim().toLowerCase() ?? "";
-  if (normName) {
-    const exact = locations.find(
-      (l) => l.name.trim().toLowerCase() === normName,
-    );
-    if (exact) return exact;
-    const partial = locations.find((l) => {
-      const candidate = l.name.trim().toLowerCase();
-      return candidate.includes(normName) || normName.includes(candidate);
-    });
-    if (partial) return partial;
-  }
-  if (typeof query.lat === "number" && typeof query.lng === "number") {
-    let best: LocationItem | null = null;
-    let bestDist = 0.6; // within 600m
-    for (const loc of locations) {
-      if (loc.lat == null || loc.lng == null) continue;
-      const dist = haversineKm(query.lat, query.lng, loc.lat, loc.lng);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = loc;
-      }
-    }
-    if (best) return best;
-  }
-  return null;
-}
-
 export default function TripsPage() {
   const router = useRouter();
   const {
@@ -133,17 +95,6 @@ export default function TripsPage() {
   );
   const [pinTarget, setPinTarget] = useState<PinTarget>(null);
   const [mobileView, setMobileView] = useState<"list" | "map">("list");
-  const [mapPanelMode, setMapPanelMode] = useState<"route" | "live3d">("route");
-  const [live3dScope, setLive3dScope] = useState<"focus" | "all">("focus");
-  const [activeBookedTickets, setActiveBookedTickets] = useState<
-    MyTicketItem[]
-  >([]);
-
-  useEffect(() => {
-    if (pinTarget) {
-      setMapPanelMode("route");
-    }
-  }, [pinTarget]);
 
   const handleSelectOption = useCallback((opt: RoutingOptionItem | null) => {
     setPreviewTripId(null);
@@ -252,19 +203,6 @@ export default function TripsPage() {
         const activeTickets = Array.isArray(activeRes)
           ? activeRes
           : (activeRes.reservations ?? []);
-
-        const bookedForLive = activeTickets.filter(
-          (t) => t.status === "CONFIRMED" || t.status === "BOARDED",
-        );
-        bookedForLive.sort((a, b) => {
-          if (a.status === "BOARDED" && b.status !== "BOARDED") return -1;
-          if (b.status === "BOARDED" && a.status !== "BOARDED") return 1;
-          return (
-            Date.parse(a.tripInfo.departureTime) -
-            Date.parse(b.tripInfo.departureTime)
-          );
-        });
-        setActiveBookedTickets(bookedForLive);
 
         const activeByTripId = new Map<string, MyTicketItem>();
         for (const ticket of activeTickets) {
@@ -799,245 +737,26 @@ export default function TripsPage() {
                     Bản đồ tuyến &amp; vị trí xe F-BUS trực tuyến
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    {mapPanelMode === "live3d"
-                      ? previewTrip
-                        ? `Đang theo dõi 3D Xe ${previewTrip.vehicleCode} · Bấm "Tìm đường" để chọn trạm hoặc đặt ghim`
-                        : "Xem vị trí toàn đoàn xe chạy 3D theo thời gian thực"
-                      : pinTarget === "destination"
-                        ? "Đang chọn ghim ĐIỂM ĐẾN — bấm vào vị trí bất kỳ trên bản đồ"
-                        : pinTarget === "origin"
-                          ? "Đang chọn ghim ĐIỂM XUẤT PHÁT — bấm vào vị trí bất kỳ trên bản đồ"
-                          : "Bấm vào chấm trạm trên tuyến để đổi trạm lên · Bấm thẻ chuyến để xem cả tuyến"}
+                    {pinTarget === "destination"
+                      ? "Đang chọn ghim ĐIỂM ĐẾN — bấm vào vị trí bất kỳ trên bản đồ"
+                      : pinTarget === "origin"
+                        ? "Đang chọn ghim ĐIỂM XUẤT PHÁT — bấm vào vị trí bất kỳ trên bản đồ"
+                        : "Bấm vào chấm trạm trên tuyến để đổi trạm lên · Bấm thẻ chuyến để xem cả tuyến"}
                   </p>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  {liveTrips.some((t) => t.hasLiveTelemetry) && (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
-                      <Radio
-                        className="h-3 w-3 shrink-0 animate-pulse"
-                        aria-hidden="true"
-                      />
-                      {liveTrips.filter((t) => t.hasLiveTelemetry).length} xe
-                      chạy
-                    </span>
-                  )}
-
-                  <div
-                    role="tablist"
-                    aria-label="Chế độ hiển thị bản đồ"
-                    className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={mapPanelMode === "route"}
-                      onClick={() => setMapPanelMode("route")}
-                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 transition ${
-                        mapPanelMode === "route"
-                          ? "bg-[#0F172A] text-white shadow-xs"
-                          : "text-slate-600 hover:text-[#0F172A]"
-                      }`}
-                    >
-                      <MapIcon className="h-3 w-3" aria-hidden="true" />
-                      <span>Tìm đường</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={mapPanelMode === "live3d"}
-                      onClick={() => {
-                        setPinTarget(null);
-                        setMapPanelMode("live3d");
-                      }}
-                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 transition ${
-                        mapPanelMode === "live3d"
-                          ? "bg-[#F37021] text-white shadow-xs"
-                          : "text-slate-600 hover:text-[#0F172A]"
-                      }`}
-                    >
-                      <Box className="h-3 w-3" aria-hidden="true" />
-                      <span>Live</span>
-                    </button>
-                  </div>
-                </div>
+                {liveTrips.some((t) => t.hasLiveTelemetry) && (
+                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                    <Radio
+                      className="h-3 w-3 shrink-0 animate-pulse"
+                      aria-hidden="true"
+                    />
+                    {liveTrips.filter((t) => t.hasLiveTelemetry).length} xe chạy
+                  </span>
+                )}
               </div>
 
-              {mapPanelMode === "live3d" ? (
-                (() => {
-                  const primaryBooked = activeBookedTickets[0] ?? null;
-                  const selectedFbusLeg =
-                    selectedOption?.legs.find(
-                      (leg) =>
-                        leg.mode === "FBUS" && (leg.tripId || leg.vehicleCode),
-                    ) ?? null;
-
-                  const hasFocusTarget = Boolean(
-                    previewTrip || selectedOption || primaryBooked,
-                  );
-                  const useFocus = live3dScope === "focus" && hasFocusTarget;
-
-                  // Only hard-filter the iframe URL when explicitly previewing a single trip or tracking a booked ticket;
-                  // when browsing Dijkstra suggestions (Nhanh nhất / Rẻ nhất), keep all routes interactive in 3D and focus via postMessage with 0 reload flicker!
-                  const hardFilterByTrip =
-                    useFocus &&
-                    (Boolean(previewTrip) ||
-                      (!selectedOption && Boolean(primaryBooked)));
-                  const embedTripId = !hardFilterByTrip
-                    ? null
-                    : previewTrip
-                      ? previewTrip.tripId
-                      : primaryBooked
-                        ? primaryBooked.tripInfo.id
-                        : null;
-                  const embedVehicleCode = !hardFilterByTrip
-                    ? null
-                    : previewTrip
-                      ? previewTrip.vehicleCode
-                      : primaryBooked
-                        ? (primaryBooked.tripInfo.vehicleCode ?? null)
-                        : null;
-                  const embedBoardStop = !useFocus
-                    ? null
-                    : previewTrip
-                      ? null
-                      : selectedFbusLeg
-                        ? selectedFbusLeg.boardingStopOrder
-                        : primaryBooked
-                          ? (primaryBooked.boardingStopOrder ?? null)
-                          : null;
-                  const embedAlightStop = !useFocus
-                    ? null
-                    : previewTrip
-                      ? null
-                      : selectedFbusLeg
-                        ? selectedFbusLeg.alightingStopOrder
-                        : primaryBooked
-                          ? (primaryBooked.alightingStopOrder ?? null)
-                          : null;
-                  const embedTicketStatus = !hardFilterByTrip
-                    ? null
-                    : !previewTrip && primaryBooked
-                      ? primaryBooked.status
-                      : null;
-
-                  const focusLabel = previewTrip
-                    ? `Chuyến đang xem (Xe ${previewTrip.vehicleCode})`
-                    : selectedOption
-                      ? `${selectedOption.label}${selectedFbusLeg?.vehicleCode ? ` · Xe ${selectedFbusLeg.vehicleCode}` : ""}`
-                      : primaryBooked
-                        ? `Chuyến đã đặt${primaryBooked.tripInfo.vehicleCode ? ` · Xe ${primaryBooked.tripInfo.vehicleCode}` : ""}${primaryBooked.status === "BOARDED" ? " · Đã lên xe" : ""}`
-                        : null;
-
-                  return (
-                    <div className="space-y-2.5">
-                      {hasFocusTarget && focusLabel && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]">
-                          <span className="truncate font-semibold text-slate-700">
-                            {useFocus
-                              ? focusLabel
-                              : "Đang hiển thị toàn bộ đoàn xe"}
-                          </span>
-                          <div className="inline-flex shrink-0 rounded-lg border border-slate-200 bg-white p-0.5 font-bold">
-                            <button
-                              type="button"
-                              onClick={() => setLive3dScope("focus")}
-                              className={`cursor-pointer rounded-md px-2 py-1 transition ${
-                                useFocus
-                                  ? "bg-[#F37021] text-white"
-                                  : "text-slate-600 hover:text-[#0F172A]"
-                              }`}
-                            >
-                              {selectedOption
-                                ? "Tuyến đang tìm"
-                                : previewTrip
-                                  ? "Chuyến đang xem"
-                                  : "Chuyến đã đặt"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setLive3dScope("all")}
-                              className={`cursor-pointer rounded-md px-2 py-1 transition ${
-                                !useFocus
-                                  ? "bg-[#0F172A] text-white"
-                                  : "text-slate-600 hover:text-[#0F172A]"
-                              }`}
-                            >
-                              Toàn đoàn xe
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      <GpsBusEmbedFrame
-                        tripId={embedTripId}
-                        vehicleCode={embedVehicleCode}
-                        focusTripId={
-                          useFocus && !previewTrip
-                            ? (selectedFbusLeg?.tripId ?? null)
-                            : null
-                        }
-                        focusVehicleCode={
-                          useFocus && !previewTrip
-                            ? (selectedFbusLeg?.vehicleCode ?? null)
-                            : null
-                        }
-                        boardStop={embedBoardStop}
-                        alightStop={embedAlightStop}
-                        ticketStatus={embedTicketStatus}
-                        syncedOption={
-                          useFocus && !previewTrip ? selectedOption : null
-                        }
-                        source="live"
-                        theme="light"
-                        view="3d"
-                        follow={Boolean(
-                          hardFilterByTrip && (embedTripId || embedVehicleCode),
-                        )}
-                        heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
-                        onSelectStopFromEmbed={(stop) => {
-                          const matched = matchLocationFromEmbed(
-                            locations,
-                            stop,
-                          );
-                          if (!matched) return;
-                          setPreviewTripId(null);
-                          setUserPin(null);
-                          setExternalDestId("");
-                          setOriginId(matched.id);
-                          setMapStopTrigger((c) => c + 1);
-                          setLive3dScope("focus");
-                        }}
-                        onSelectRouteFromEmbed={(route) => {
-                          const originLoc = matchLocationFromEmbed(locations, {
-                            name: route.originName,
-                            lat: route.originLat,
-                            lng: route.originLng,
-                          });
-                          const destLoc = matchLocationFromEmbed(locations, {
-                            name: route.destName,
-                            lat: route.destLat,
-                            lng: route.destLng,
-                          });
-                          if (!originLoc) return;
-                          setPreviewTripId(null);
-                          setUserPin(null);
-                          setDestPin(null);
-                          setExternalDestId(
-                            destLoc && destLoc.id !== originLoc.id
-                              ? destLoc.id
-                              : "",
-                          );
-                          setOriginId(originLoc.id);
-                          setMapStopTrigger((c) => c + 1);
-                          setLive3dScope("focus");
-                        }}
-                      />
-                    </div>
-                  );
-                })()
-              ) : (
-                <DynamicFbusMap
+              <DynamicFbusMap
                   locations={locations}
                   liveTrips={liveTrips}
                   selectedOption={selectedOption}
@@ -1083,7 +802,6 @@ export default function TripsPage() {
                   }}
                   heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
                 />
-              )}
             </div>
           </aside>
         </div>

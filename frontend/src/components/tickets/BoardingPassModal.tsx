@@ -9,10 +9,8 @@ import {
   MapPin,
   Navigation,
   QrCode,
-  Radio,
   ShieldCheck,
 } from "lucide-react";
-import { GpsBusEmbedFrame } from "@/components/map/GpsBusEmbedFrame";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { apiFetch, type AuthUser } from "@/lib/api";
 import {
@@ -22,7 +20,7 @@ import {
 } from "@/lib/format";
 import type { MyTicketItem } from "@/types/student";
 
-type ModalStage = "qr" | "just_boarded" | "chase3d";
+type ModalStage = "qr" | "just_boarded";
 
 export function BoardingPassModal({
   ticket,
@@ -55,7 +53,6 @@ export function BoardingPassModal({
     }
 
     let cancelled = false;
-    let transitionTimer: number | null = null;
 
     const checkStatus = async () => {
       if (cancelled || document.visibilityState === "hidden") return;
@@ -70,11 +67,6 @@ export function BoardingPassModal({
           setLiveTicket(matched);
           setStage("just_boarded");
           onBoardedRef.current?.(matched);
-          transitionTimer = window.setTimeout(() => {
-            if (!cancelled) {
-              setStage("chase3d");
-            }
-          }, 1400);
         }
       } catch {
         // Non-fatal background check while showing QR
@@ -88,9 +80,6 @@ export function BoardingPassModal({
     return () => {
       cancelled = true;
       window.clearInterval(interval);
-      if (transitionTimer !== null) {
-        window.clearTimeout(transitionTimer);
-      }
     };
   }, [ticketId, initialStatus]);
 
@@ -112,27 +101,17 @@ export function BoardingPassModal({
         .join(" | ")
     : "";
 
-  const isChaseView = stage === "chase3d";
-
   return (
     <ModalDialog
       open={Boolean(activeTicket)}
       onClose={onClose}
-      title={
-        isChaseView
-          ? `Hành trình 3D${activeTicket?.tripInfo.vehicleCode ? ` · Xe ${activeTicket.tripInfo.vehicleCode}` : ""}`
-          : "Thẻ lên xe F-BUS"
-      }
-      subtitle={
-        isChaseView
-          ? `${activeTicket?.tripInfo.origin} → ${activeTicket?.tripInfo.destination} · Góc nhìn theo đuôi xe`
-          : "Xuất trình mã QR này cho Điều phối viên tại cửa xe"
-      }
-      maxWidthClass={isChaseView ? "w-[min(96vw,56rem)]" : "sm:w-[min(92vw,28rem)]"}
+      title="Thẻ lên xe F-BUS"
+      subtitle="Xuất trình mã QR này cho Điều phối viên tại cửa xe"
+      maxWidthClass="sm:w-[min(92vw,28rem)]"
       mobileFullScreen
     >
       {activeTicket && stage === "just_boarded" && (
-        <div className="flex flex-col items-center justify-center py-10 text-center">
+        <div className="flex flex-col items-center justify-center py-8 text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
             <CheckCircle2 className="h-9 w-9" aria-hidden="true" />
           </div>
@@ -140,52 +119,38 @@ export function BoardingPassModal({
             Điểm danh lên xe thành công!
           </h3>
           <p className="mt-1.5 text-sm text-slate-600">
-            Đang chuyển sang bản đồ 3D bám theo đuôi{" "}
+            Bạn đã lên{" "}
             <strong>
               {activeTicket.tripInfo.vehicleCode
                 ? `Xe ${activeTicket.tripInfo.vehicleCode}`
                 : "xe F-BUS"}
             </strong>{" "}
-            tới <strong>{activeTicket.tripInfo.destination}</strong>...
+            hướng tới <strong>{activeTicket.tripInfo.destination}</strong>.
           </p>
-        </div>
-      )}
-
-      {activeTicket && stage === "chase3d" && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-bold text-emerald-800">
-              <Radio className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
-              Đã lên xe · Đang hướng tới {activeTicket.tripInfo.destination}
-            </span>
+          <div className="mt-5 flex w-full flex-col gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F37021] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14]"
+            >
+              <Navigation className="h-4 w-4" aria-hidden="true" />
+              <span>Theo dõi hành trình trực tiếp</span>
+            </button>
             <button
               type="button"
               onClick={() => setStage("qr")}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-2.5 text-[11px] font-bold text-emerald-800 transition hover:bg-emerald-100"
+              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
             >
               <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Xem lại mã QR</span>
             </button>
           </div>
-
-          <GpsBusEmbedFrame
-            tripId={activeTicket.tripInfo.id}
-            vehicleCode={activeTicket.tripInfo.vehicleCode ?? undefined}
-            boardStop={activeTicket.boardingStopOrder ?? null}
-            alightStop={activeTicket.alightingStopOrder ?? null}
-            ticketStatus={activeTicket.status}
-            source="live"
-            theme="light"
-            view="3d"
-            follow
-            heightClass="h-[62dvh] min-h-[380px] sm:h-[500px]"
-          />
         </div>
       )}
 
       {activeTicket && stage === "qr" && (
         <div className="flex flex-col gap-3.5">
-          {/* Clean high-contrast boarding pass header */}
+          {/* Compact High-Contrast Boarding Pass Header */}
           <div className="rounded-xl bg-[#0F172A] p-4 text-white">
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5 text-xs">
               <div className="flex items-center gap-2 font-mono font-bold">
@@ -244,24 +209,13 @@ export function BoardingPassModal({
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>
                 {activeTicket.status === "WAITLISTED"
-                  ? "Mã QR hàng chờ · Tự chuyển 3D khi được quét lên xe"
+                  ? "Mã QR hàng chờ · Đưa ĐPV quét khi còn ghế"
                   : activeTicket.status === "BOARDED"
                     ? "Vé đã điểm danh lên xe"
-                    : "Quét tại cửa xe · Tự mở bản đồ 3D theo đuôi xe"}
+                    : "Xuất trình mã QR này tại cửa xe"}
               </span>
             </p>
           </div>
-
-          {activeTicket.status === "BOARDED" && (
-            <button
-              type="button"
-              onClick={() => setStage("chase3d")}
-              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F37021] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14]"
-            >
-              <Navigation className="h-4 w-4" aria-hidden="true" />
-              <span>Mở bản đồ 3D theo đuôi xe</span>
-            </button>
-          )}
 
           {/* Compact Passenger & Vehicle Info */}
           <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-[#F8FAFC] text-xs">
