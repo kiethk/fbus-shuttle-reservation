@@ -8,6 +8,7 @@ import vn.edu.fpt.fbus.common.ApiException;
 import vn.edu.fpt.fbus.telemetry.dto.ActiveTripStopItem;
 import vn.edu.fpt.fbus.telemetry.dto.ActiveTripTelemetryItem;
 import vn.edu.fpt.fbus.telemetry.dto.ActiveTripsResponse;
+import vn.edu.fpt.fbus.telemetry.dto.ActiveVehicleItem;
 import vn.edu.fpt.fbus.telemetry.dto.LiveFleetTripItem;
 import vn.edu.fpt.fbus.telemetry.dto.TelemetryPingRequest;
 import vn.edu.fpt.fbus.telemetry.dto.TelemetryPingResponse;
@@ -109,7 +110,20 @@ public class TelemetryService {
                     stopItems
             ));
         }
-        return new ActiveTripsResponse(items);
+
+        List<ActiveVehicleItem> activeVehicles = vehicleRepo.findAllByActiveTrueOrderByVehicleCodeAsc().stream()
+                .map(v -> new ActiveVehicleItem(
+                        v.getId(),
+                        v.getVehicleCode(),
+                        v.getLicensePlate(),
+                        v.getCapacity(),
+                        v.getAvgSpeedKmh(),
+                        v.getFuelCostPerKm(),
+                        v.getFuelLevelPct()
+                ))
+                .toList();
+
+        return new ActiveTripsResponse(items, activeVehicles);
     }
 
     @Transactional

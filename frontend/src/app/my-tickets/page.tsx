@@ -149,9 +149,11 @@ export default function MyTicketsPage() {
         })
       : tickets;
 
-  const activeBoardedTicket =
+  const activeLiveTicket =
     tab === "active"
-      ? orderedTickets.find((t) => t.status === "BOARDED") ?? null
+      ? (orderedTickets.find((t) => t.status === "BOARDED") ??
+        orderedTickets.find((t) => t.status === "CONFIRMED") ??
+        null)
       : null;
 
   return (
@@ -258,10 +260,10 @@ export default function MyTicketsPage() {
           </div>
         </div>
 
-        {/* Pinned live 3D behind-the-bus panel when student is currently BOARDED */}
-        {!loading && activeBoardedTicket && (
+        {/* Pinned live 3D panel for active BOARDED ride or upcoming CONFIRMED waiting ticket */}
+        {!loading && activeLiveTicket && (
           <ActiveRide3DPanel
-            ticket={activeBoardedTicket}
+            ticket={activeLiveTicket}
             onOpenQr={setQrTicket}
             onOpenFullScreen={setTrackTicket}
           />

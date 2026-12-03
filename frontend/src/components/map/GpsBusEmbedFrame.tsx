@@ -4,6 +4,39 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, Gauge, Radio } from "lucide-react";
 import type { RoutingOptionItem } from "@/types/student";
 
+export type GpsBusDispatchPhase =
+  | "STANDBY_DEPOT"
+  | "DEPOT_IDLE"
+  | "DEADHEAD_TO_ORIGIN"
+  | "STAGING_AT_ORIGIN"
+  | "IN_SERVICE"
+  | "RETURNING_TO_DEPOT";
+
+export interface GpsBusPassengerProgress {
+  tripId: string;
+  vehicleCode: string;
+  routeCode: string;
+  status: string;
+  dispatchPhase: GpsBusDispatchPhase;
+  speedKmh: number;
+  fuelLevelPct: number;
+  currentStopOrder: number;
+  departureTimeIso: string | null;
+  secondsUntilDeparture: number | null;
+  boardStopOrder: number | null;
+  boardStopName: string | null;
+  distanceToBoardMeters: number | null;
+  etaToBoardSec: number | null;
+  stopsRemainingToBoard: number | null;
+  alightStopOrder: number | null;
+  alightStopName: string | null;
+  distanceToAlightMeters: number | null;
+  etaToAlightSec: number | null;
+  stopsRemainingToAlight: number | null;
+  isApproachingAlight: boolean;
+  hasArrivedAtAlight: boolean;
+}
+
 export interface GpsBusTelemetryVehicle {
   tripId: string;
   vehicleCode: string;
@@ -65,6 +98,7 @@ export interface GpsBusEmbedFrameProps {
   showTelemetryBar?: boolean;
   showExternalLink?: boolean;
   onTelemetryUpdate?: (vehicle: GpsBusTelemetryVehicle | null) => void;
+  onPassengerProgress?: (progress: GpsBusPassengerProgress | null) => void;
   onSelectStopFromEmbed?: (stop: GpsBusStopSelection) => void;
   onSelectRouteFromEmbed?: (route: GpsBusRouteSelection) => void;
 }
@@ -86,17 +120,21 @@ export function GpsBusEmbedFrame({
   showTelemetryBar = true,
   showExternalLink = false,
   onTelemetryUpdate,
+  onPassengerProgress,
   onSelectStopFromEmbed,
   onSelectRouteFromEmbed,
 }: GpsBusEmbedFrameProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [latest, setLatest] = useState<GpsBusTelemetryVehicle | null>(null);
+  const [progress, setProgress] = useState<GpsBusPassengerProgress | null>(null);
   const [vehicleCount, setVehicleCount] = useState<number>(0);
 
   const onTelemetryRef = useRef(onTelemetryUpdate);
+  const onPassengerProgressRef = useRef(onPassengerProgress);
   const onSelectStopRef = useRef(onSelectStopFromEmbed);
   const onSelectRouteRef = useRef(onSelectRouteFromEmbed);
   onTelemetryRef.current = onTelemetryUpdate;
+  onPassengerProgressRef.current = onPassengerProgress;
   onSelectStopRef.current = onSelectStopFromEmbed;
   onSelectRouteRef.current = onSelectRouteFromEmbed;
 
@@ -181,6 +219,7 @@ export function GpsBusEmbedFrame({
 
   useEffect(() => {
     setLatest(null);
+    setProgress(null);
     setVehicleCount(0);
   }, [iframeSrc]);
 
@@ -205,6 +244,14 @@ export function GpsBusEmbedFrame({
         setLatest(primary);
         setVehicleCount(vehicles.length);
         onTelemetryRef.current?.(primary);
+      } else if (
+        raw.type === "GPS_BUS_PASSENGER_PROGRESS" &&
+        raw.progress &&
+        typeof raw.progress === "object"
+      ) {
+        const nextProgress = raw.progress as GpsBusPassengerProgress;
+        setProgress(nextProgress);
+        onPassengerProgressRef.current?.(nextProgress);
       } else if (
         raw.type === "GPS_BUS_STOP_SELECTED" &&
         typeof raw.locationId === "string" &&
@@ -241,7 +288,31 @@ export function GpsBusEmbedFrame({
     return () => window.removeEventListener("message", handleMessage);
   }, [targetOrigin]);
 
-  const arrivalText = formatArrivalMinutes(latest?.etaToNextStopSec ?? null);
+  const isWaitingTicket = ticketStatus?.toUpperCase() === "CONFIRMED";
+  const arrivalText = useMemo(() => {
+    if (progress) {
+      if (isWaitingTicket && progress.etaToBoardSec != null) {
+        if (progress.dispatchPhase === "STAGING_AT_ORIGIN" && progress.secondsUntilDeparture != null) {
+          const mins = Math.max(1, Math.ceil(progress.secondsUntilDeparture / 60));
+          return `Xe đang chờ tại trạm · Khởi hành sau ~${mins} phút`;
+        }
+        if (progress.etaToBoardSec < 60) return "Xe sắp tới trạm đón";
+        return `Khoảng ${Math.max(1, Math.round(progress.etaToBoardSec / 60))} phút tới trạm đón`;
+      }
+      if (!isWaitingTicket && progress.distanceToAlightMeters != null) {
+        if (progress.hasArrivedAtAlight) return "Đã đến điểm xuống";
+        if (progress.isApproachingAlight) {
+          return `Sắp đến điểm đến (còn ~${progress.distanceToAlightMeters}m)`;
+        }
+        if (progress.etaToAlightSec != null) {
+          return progress.etaToAlightSec < 60
+            ? "Sắp đến điểm xuống"
+            : `Khoảng ${Math.max(1, Math.round(progress.etaToAlightSec / 60))} phút tới điểm xuống`;
+        }
+      }
+    }
+    return formatArrivalMinutes(latest?.etaToNextStopSec ?? null);
+  }, [progress, isWaitingTicket, latest?.etaToNextStopSec]);
 
   return (
     <div className="space-y-2">
