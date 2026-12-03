@@ -1,18 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Loader2, Route as RouteIcon, UserCheck, UserPlus, Users, X } from "lucide-react";
+import { Bus, Check, Loader2, UserCheck, UserPlus, Users, X } from "lucide-react";
 import { apiFetch, type AuthUser } from "@/lib/api";
 
 export interface AdminCoordinatorItem extends AuthUser {
-  assignedRouteIds?: string[];
-  assignedRouteCodes?: string[];
+  assignedVehicleIds?: string[];
+  assignedVehicleCodes?: string[];
+  assignedVehicleLabels?: string[];
 }
 
-interface AssignableRoute {
+interface AssignableVehicle {
   id: string;
-  code: string;
-  name: string;
+  vehicleCode: string;
+  licensePlate: string;
+  capacity: number;
 }
 
 interface AdminCoordinatorsTabProps {
@@ -28,72 +30,77 @@ export function AdminCoordinatorsTab({
   onOpenCreate,
   onToggleStatus,
 }: AdminCoordinatorsTabProps) {
-  const [routes, setRoutes] = useState<AssignableRoute[]>([]);
-  const [assignedMap, setAssignedMap] = useState<Record<string, { ids: string[]; codes: string[] }>>(
+  const [vehicles, setVehicles] = useState<AssignableVehicle[]>([]);
+  const [assignedMap, setAssignedMap] = useState<Record<string, { ids: string[]; labels: string[] }>>(
     {},
   );
   const [editingCoord, setEditingCoord] = useState<AdminCoordinatorItem | null>(null);
   const [draftIds, setDraftIds] = useState<Set<string>>(new Set());
-  const [savingRoutes, setSavingRoutes] = useState(false);
-  const [routeError, setRouteError] = useState("");
+  const [savingVehicles, setSavingVehicles] = useState(false);
+  const [vehicleError, setVehicleError] = useState("");
 
   useEffect(() => {
-    const next: Record<string, { ids: string[]; codes: string[] }> = {};
+    const next: Record<string, { ids: string[]; labels: string[] }> = {};
     for (const c of coordinators) {
       next[c.id] = {
-        ids: c.assignedRouteIds ?? [],
-        codes: c.assignedRouteCodes ?? [],
+        ids: c.assignedVehicleIds ?? [],
+        labels: c.assignedVehicleLabels ?? [],
       };
     }
     setAssignedMap(next);
   }, [coordinators]);
 
   useEffect(() => {
-    apiFetch<AssignableRoute[]>("/api/admin/coordinators/routes")
-      .then((list) => setRoutes(Array.isArray(list) ? list : []))
-      .catch(() => setRoutes([]));
+    apiFetch<AssignableVehicle[]>("/api/admin/coordinators/vehicles")
+      .then((list) => setVehicles(Array.isArray(list) ? list : []))
+      .catch(() => setVehicles([]));
   }, []);
 
   function openAssignModal(coord: AdminCoordinatorItem) {
-    const currentIds = assignedMap[coord.id]?.ids ?? coord.assignedRouteIds ?? [];
+    const currentIds = assignedMap[coord.id]?.ids ?? coord.assignedVehicleIds ?? [];
     setDraftIds(new Set(currentIds));
-    setRouteError("");
+    setVehicleError("");
     setEditingCoord(coord);
   }
 
-  function toggleRoute(routeId: string) {
+  function toggleVehicle(vehicleId: string) {
     setDraftIds((prev) => {
       const next = new Set(prev);
-      if (next.has(routeId)) next.delete(routeId);
-      else next.add(routeId);
+      if (next.has(vehicleId)) {
+        next.delete(vehicleId);
+      } else {
+        // Default 1 coordinator = 1 bus; keep toggleable so admin can assign 1 (or more if needed)
+        next.clear();
+        next.add(vehicleId);
+      }
       return next;
     });
   }
 
-  async function handleSaveRoutes() {
+  async function handleSaveVehicles() {
     if (!editingCoord) return;
-    setSavingRoutes(true);
-    setRouteError("");
+    setSavingVehicles(true);
+    setVehicleError("");
     try {
       const res = await apiFetch<AdminCoordinatorItem>(
-        `/api/admin/coordinators/${editingCoord.id}/routes`,
+        `/api/admin/coordinators/${editingCoord.id}/vehicles`,
         {
           method: "PUT",
-          body: JSON.stringify({ routeIds: Array.from(draftIds) }),
+          body: JSON.stringify({ vehicleIds: Array.from(draftIds) }),
         },
       );
       setAssignedMap((prev) => ({
         ...prev,
         [editingCoord.id]: {
-          ids: res.assignedRouteIds ?? Array.from(draftIds),
-          codes: res.assignedRouteCodes ?? [],
+          ids: res.assignedVehicleIds ?? Array.from(draftIds),
+          labels: res.assignedVehicleLabels ?? [],
         },
       }));
       setEditingCoord(null);
     } catch (err) {
-      setRouteError(err instanceof Error ? err.message : "Không thể lưu phân công tuyến.");
+      setVehicleError(err instanceof Error ? err.message : "Không thể lưu phân công xe.");
     } finally {
-      setSavingRoutes(false);
+      setSavingVehicles(false);
     }
   }
 
@@ -109,7 +116,7 @@ export function AdminCoordinatorsTab({
               Danh sách Điều phối viên ({coordinators.length})
             </h2>
             <p className="text-xs text-slate-500">
-              Quản lý tài khoản ĐPV và phân công tuyến phụ trách mặc định trên /coordinator.
+              Mỗi Điều phối viên phụ trách một xe buýt cố định để điểm danh trực tiếp trên xe.
             </p>
           </div>
         </div>
@@ -125,7 +132,7 @@ export function AdminCoordinatorsTab({
 
       <div className="space-y-2.5">
         {coordinators.map((c) => {
-          const codes = assignedMap[c.id]?.codes ?? c.assignedRouteCodes ?? [];
+          const labels = assignedMap[c.id]?.labels ?? c.assignedVehicleLabels ?? [];
           return (
             <div
               key={c.id}
@@ -150,13 +157,13 @@ export function AdminCoordinatorsTab({
                   </div>
                   <p className="text-xs text-slate-500">{c.email}</p>
                   <p className="mt-1 text-xs text-slate-600">
-                    <span className="font-semibold text-slate-400">Tuyến phụ trách: </span>
-                    {codes.length > 0 ? (
+                    <span className="font-semibold text-slate-400">Xe phụ trách: </span>
+                    {labels.length > 0 ? (
                       <span className="font-mono font-semibold text-[#0F172A]">
-                        {codes.join(" | ")}
+                        {labels.join(" | ")}
                       </span>
                     ) : (
-                      <span className="text-slate-400">Chưa gán tuyến (mặc định xem tất cả)</span>
+                      <span className="text-slate-400">Chưa gán xe</span>
                     )}
                   </p>
                 </div>
@@ -165,12 +172,12 @@ export function AdminCoordinatorsTab({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={submitting || routes.length === 0}
+                  disabled={submitting || vehicles.length === 0}
                   onClick={() => openAssignModal(c)}
                   className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-[#0F172A] transition hover:border-[#2563EB] hover:text-[#2563EB] disabled:opacity-50"
                 >
-                  <RouteIcon className="h-3.5 w-3.5" />
-                  <span>Phân công tuyến ({codes.length})</span>
+                  <Bus className="h-3.5 w-3.5" />
+                  <span>Phân công xe</span>
                 </button>
                 <button
                   type="button"
@@ -191,14 +198,14 @@ export function AdminCoordinatorsTab({
         )}
       </div>
 
-      {/* Assign Routes Modal */}
+      {/* Assign Vehicle Modal */}
       {editingCoord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
           <div className="flex max-h-[88dvh] w-full max-w-lg flex-col rounded-2xl border border-slate-200 bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
               <div>
                 <h3 className="font-display text-base font-extrabold text-[#0F172A]">
-                  Phân công tuyến phụ trách
+                  Phân công xe phụ trách
                 </h3>
                 <p className="text-xs text-slate-500">
                   {editingCoord.fullName} | {editingCoord.email}
@@ -216,17 +223,9 @@ export function AdminCoordinatorsTab({
 
             <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 text-xs">
               <span className="font-semibold text-slate-600">
-                Đã chọn <strong className="font-mono text-[#0F172A]">{draftIds.size}</strong> /{" "}
-                {routes.length} tuyến
+                Chọn 1 xe đi cùng Điều phối viên ({vehicles.length} xe khả dụng)
               </span>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setDraftIds(new Set(routes.map((r) => r.id)))}
-                  className="cursor-pointer font-bold text-[#2563EB] hover:underline"
-                >
-                  Chọn tất cả
-                </button>
+              {draftIds.size > 0 && (
                 <button
                   type="button"
                   onClick={() => setDraftIds(new Set())}
@@ -234,22 +233,22 @@ export function AdminCoordinatorsTab({
                 >
                   Bỏ chọn
                 </button>
-              </div>
+              )}
             </div>
 
             <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-4">
-              {routeError && (
+              {vehicleError && (
                 <p className="mb-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
-                  {routeError}
+                  {vehicleError}
                 </p>
               )}
-              {routes.map((r) => {
-                const checked = draftIds.has(r.id);
+              {vehicles.map((v) => {
+                const checked = draftIds.has(v.id);
                 return (
                   <button
-                    key={r.id}
+                    key={v.id}
                     type="button"
-                    onClick={() => toggleRoute(r.id)}
+                    onClick={() => toggleVehicle(v.id)}
                     className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition ${
                       checked
                         ? "border-[#2563EB] bg-blue-50/60"
@@ -258,12 +257,12 @@ export function AdminCoordinatorsTab({
                   >
                     <div className="min-w-0">
                       <span className="font-mono text-xs font-extrabold text-[#0F172A]">
-                        {r.code}
+                        Xe {v.vehicleCode} | {v.licensePlate}
                       </span>
-                      <p className="truncate text-xs text-slate-600">{r.name}</p>
+                      <p className="truncate text-xs text-slate-600">{v.capacity} chỗ</p>
                     </div>
                     <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                         checked
                           ? "border-[#2563EB] bg-[#2563EB] text-white"
                           : "border-slate-300 bg-white"
@@ -280,18 +279,18 @@ export function AdminCoordinatorsTab({
               <button
                 type="button"
                 onClick={() => setEditingCoord(null)}
-                disabled={savingRoutes}
+                disabled={savingVehicles}
                 className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 hover:bg-slate-50"
               >
                 Hủy
               </button>
               <button
                 type="button"
-                disabled={savingRoutes}
-                onClick={handleSaveRoutes}
+                disabled={savingVehicles}
+                onClick={handleSaveVehicles}
                 className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:opacity-60"
               >
-                {savingRoutes && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {savingVehicles && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>Lưu phân công</span>
               </button>
             </div>

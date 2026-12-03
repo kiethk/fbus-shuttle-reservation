@@ -11,13 +11,11 @@ import vn.edu.fpt.fbus.common.ApiException;
 import vn.edu.fpt.fbus.reservation.enums.ReservationStatus;
 import vn.edu.fpt.fbus.reservation.repository.ReservationRepository;
 import vn.edu.fpt.fbus.trip.dto.TripReservationCount;
-import vn.edu.fpt.fbus.trip.entity.CoordinatorRoute;
 import vn.edu.fpt.fbus.trip.entity.Route;
 import vn.edu.fpt.fbus.trip.entity.RouteStop;
 import vn.edu.fpt.fbus.trip.entity.Trip;
 import vn.edu.fpt.fbus.trip.entity.Vehicle;
 import vn.edu.fpt.fbus.trip.enums.RouteMode;
-import vn.edu.fpt.fbus.trip.repository.CoordinatorRouteRepository;
 import vn.edu.fpt.fbus.trip.repository.RouteRepository;
 import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
@@ -35,6 +33,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -52,7 +51,6 @@ public class CoordinatorCatalogController {
     private final RouteRepository routeRepo;
     private final RouteStopRepository routeStopRepo;
     private final VehicleRepository vehicleRepo;
-    private final CoordinatorRouteRepository coordinatorRouteRepo;
     private final TripRepository tripRepo;
     private final ReservationRepository reservationRepo;
     private final CoordinatorAuthorizationService coordinatorAuthService;
@@ -61,14 +59,12 @@ public class CoordinatorCatalogController {
             RouteRepository routeRepo,
             RouteStopRepository routeStopRepo,
             VehicleRepository vehicleRepo,
-            CoordinatorRouteRepository coordinatorRouteRepo,
             TripRepository tripRepo,
             ReservationRepository reservationRepo,
             CoordinatorAuthorizationService coordinatorAuthService) {
         this.routeRepo = routeRepo;
         this.routeStopRepo = routeStopRepo;
         this.vehicleRepo = vehicleRepo;
-        this.coordinatorRouteRepo = coordinatorRouteRepo;
         this.tripRepo = tripRepo;
         this.reservationRepo = reservationRepo;
         this.coordinatorAuthService = coordinatorAuthService;
@@ -77,11 +73,9 @@ public class CoordinatorCatalogController {
     @GetMapping("/catalog")
     @Transactional(readOnly = true)
     public Map<String, Object> catalog(@AuthenticationPrincipal User coordinator) {
-        java.util.Set<UUID> assignedSet = coordinatorAuthService.getAssignedRouteIds(coordinator);
-        List<Route> routes = routeRepo.findAllByActiveTrueAndModeOrderByCodeAsc(RouteMode.FBUS)
-                .stream()
-                .filter(r -> assignedSet.contains(r.getId()))
-                .toList();
+        Set<UUID> assignedVehicleSet = coordinatorAuthService.getAssignedVehicleIds(coordinator);
+
+        List<Route> routes = routeRepo.findAllByActiveTrueAndModeOrderByCodeAsc(RouteMode.FBUS);
         List<UUID> routeIds = routes.stream().map(Route::getId).toList();
         Map<UUID, List<RouteStop>> stopsByRoute = new HashMap<>();
         if (!routeIds.isEmpty()) {
@@ -110,8 +104,9 @@ public class CoordinatorCatalogController {
             routeDtos.add(dto);
         }
 
-        List<Map<String, Object>> vehicleDtos = vehicleRepo.findAllByActiveTrueOrderByVehicleCodeAsc()
-                .stream()
+        List<Vehicle> allVehicles = vehicleRepo.findAllByActiveTrueOrderByVehicleCodeAsc();
+        List<Map<String, Object>> assignedVehicleDtos = allVehicles.stream()
+                .filter(v -> assignedVehicleSet.contains(v.getId()))
                 .map(v -> {
                     Map<String, Object> dto = new LinkedHashMap<>();
                     dto.put("id", v.getId());
@@ -122,17 +117,16 @@ public class CoordinatorCatalogController {
                 })
                 .toList();
 
-        List<UUID> assignedRouteIds = coordinator == null
-                ? List.of()
-                : coordinatorRouteRepo.findByCoordinatorId(coordinator.getId())
-                        .stream()
-                        .map(CoordinatorRoute::getRouteId)
-                        .toList();
+        List<UUID> assignedVehicleIds = allVehicles.stream()
+                .filter(v -> assignedVehicleSet.contains(v.getId()))
+                .map(Vehicle::getId)
+                .toList();
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("routes", routeDtos);
-        resp.put("vehicles", vehicleDtos);
-        resp.put("assignedRouteIds", assignedRouteIds);
+        resp.put("vehicles", assignedVehicleDtos);
+        resp.put("assignedVehicleIds", assignedVehicleIds);
+        resp.put("assignedVehicles", assignedVehicleDtos);
         return resp;
     }
 
@@ -142,8 +136,8 @@ public class CoordinatorCatalogController {
             @AuthenticationPrincipal User coordinator,
             @RequestParam(name = "date") String dateStr,
             @RequestParam(name = "origin_id", required = false) String originIdStr) {
-        java.util.Set<UUID> assignedSet = coordinatorAuthService.getAssignedRouteIds(coordinator);
-        if (assignedSet.isEmpty()) {
+        Set<UUID> assignedVehicleSet = coordinatorAuthService.getAssignedVehicleIds(coordinator);
+        if (assignedVehicleSet.isEmpty()) {
             return Map.of("trips", List.of());
         }
 
@@ -167,7 +161,7 @@ public class CoordinatorCatalogController {
         Instant end = date.plusDays(1).atStartOfDay(VN_ZONE).toInstant();
         List<Trip> trips = tripRepo.findCoordinatorTripsByRange(start, end, originId)
                 .stream()
-                .filter(t -> t.getRoute() != null && assignedSet.contains(t.getRoute().getId()))
+                .filter(t -> t.getVehicle() != null && assignedVehicleSet.contains(t.getVehicle().getId()))
                 .toList();
 
         List<UUID> tripIds = trips.stream().map(Trip::getId).toList();

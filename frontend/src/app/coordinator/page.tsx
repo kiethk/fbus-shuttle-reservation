@@ -87,7 +87,7 @@ export default function CoordinatorPage() {
   const [locations, setLocations] = useState<LocationItem[]>(DEMO_LOCATIONS);
   const [catalogRoutes, setCatalogRoutes] = useState<CoordinatorCatalogRoute[]>([]);
   const [catalogVehicles, setCatalogVehicles] = useState<CoordinatorCatalogVehicle[]>([]);
-  const [assignedRouteIds, setAssignedRouteIds] = useState<string[]>([]);
+  const [assignedVehicleIds, setAssignedVehicleIds] = useState<string[]>([]);
 
   const [trips, setTrips] = useState<CoordinatorTrip[]>([]);
   const [loading, setLoading] = useState(true);
@@ -124,8 +124,8 @@ export default function CoordinatorPage() {
     try {
       const cat = await apiFetch<CoordinatorCatalogResponse>("/api/coordinator/catalog");
       setCatalogRoutes(cat.routes ?? []);
-      setCatalogVehicles(cat.vehicles ?? []);
-      setAssignedRouteIds(cat.assignedRouteIds ?? []);
+      setCatalogVehicles(cat.assignedVehicles ?? cat.vehicles ?? []);
+      setAssignedVehicleIds(cat.assignedVehicleIds ?? []);
     } catch {
       // Non-fatal in offline demo mode
     }
@@ -234,10 +234,13 @@ export default function CoordinatorPage() {
     [locations],
   );
 
-  const assignedRouteSet = useMemo(() => new Set(assignedRouteIds), [assignedRouteIds]);
-  const assignedRouteCodes = useMemo(
-    () => catalogRoutes.map((r) => r.code),
-    [catalogRoutes],
+  const assignedVehicleCodes = useMemo(
+    () => catalogVehicles.map((v) => v.vehicleCode),
+    [catalogVehicles],
+  );
+  const assignedVehicleLabels = useMemo(
+    () => catalogVehicles.map((v) => `Xe ${v.vehicleCode} (${v.licensePlate})`),
+    [catalogVehicles],
   );
 
   const scopedTrips = useMemo(() => {
@@ -367,8 +370,7 @@ export default function CoordinatorPage() {
   }, [scopedTrips, trips]);
 
   function openCreateModal() {
-    const defaultRoute =
-      catalogRoutes.find((r) => assignedRouteSet.has(r.id)) ?? catalogRoutes[0] ?? null;
+    const defaultRoute = catalogRoutes[0] ?? null;
     const defaultVehicle = catalogVehicles[0] ?? null;
     setNewRouteId(defaultRoute?.id ?? "");
     setNewVehicleId(defaultVehicle?.id ?? "");
@@ -676,9 +678,9 @@ export default function CoordinatorPage() {
             <span>Ca trực ĐPV</span>
           </div>
           <p className="mt-1 text-[11px] text-slate-600">
-            {assignedRouteIds.length > 0
-              ? `Phụ trách ${assignedRouteIds.length} tuyến`
-              : "Chưa phân công tuyến"}{" "}
+            {assignedVehicleLabels.length > 0
+              ? assignedVehicleLabels[0]
+              : "Chưa phân công xe"}{" "}
             | <strong className="text-[#0F172A]">{kpis.totalTrips} chuyến</strong>
           </p>
         </div>
@@ -714,7 +716,7 @@ export default function CoordinatorPage() {
         )}
 
         {viewMode === "live-map" ? (
-          <LiveFleetPanel allowDepartStop allowedRouteCodes={assignedRouteCodes} />
+          <LiveFleetPanel allowDepartStop allowedVehicleCodes={assignedVehicleCodes} />
         ) : (
           <>
             {viewMode === "manage" && <CoordinatorKpiCards kpis={kpis} />}
@@ -733,7 +735,7 @@ export default function CoordinatorPage() {
                 historyFilter={historyFilter}
                 onHistoryFilterChange={setHistoryFilter}
                 kpis={kpis}
-                assignedRouteCodes={assignedRouteCodes}
+                assignedVehicleLabels={assignedVehicleLabels}
               />
             )}
 
@@ -755,8 +757,8 @@ export default function CoordinatorPage() {
                 </div>
               ) : displayedTrips.length === 0 ? (
                 <div className="fbus-card rounded-2xl p-8 text-center text-sm text-slate-500">
-                  {assignedRouteIds.length === 0
-                    ? "Tài khoản này chưa được Admin phân công tuyến phụ trách. Liên hệ Admin vào /admin → Điều phối viên → Phân công tuyến."
+                  {assignedVehicleIds.length === 0
+                    ? "Tài khoản này chưa được Admin phân công xe phụ trách. Liên hệ Admin vào /admin → Điều phối viên → Phân công xe."
                     : viewMode === "history"
                       ? "Chưa có chuyến đã xuất bến hoặc đã hủy trong ngày đã chọn."
                       : "Không có chuyến nào phù hợp bộ lọc hiện tại."}

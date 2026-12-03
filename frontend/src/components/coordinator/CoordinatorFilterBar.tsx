@@ -22,7 +22,7 @@ interface CoordinatorFilterBarProps {
   historyFilter: HistoryStatusFilter;
   onHistoryFilterChange: (val: HistoryStatusFilter) => void;
   kpis: CoordinatorKpis;
-  assignedRouteCodes: string[];
+  assignedVehicleLabels: string[];
 }
 
 export function CoordinatorFilterBar({
@@ -38,7 +38,7 @@ export function CoordinatorFilterBar({
   historyFilter,
   onHistoryFilterChange,
   kpis,
-  assignedRouteCodes,
+  assignedVehicleLabels,
 }: CoordinatorFilterBarProps) {
   return (
     <section className="fbus-card rounded-2xl p-4 space-y-3">
@@ -87,13 +87,13 @@ export function CoordinatorFilterBar({
 
         <div className="sm:col-span-12 lg:col-span-4">
           <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Tuyến phụ trách
+            Xe phụ trách
           </span>
           <div className="flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-[#0F172A]">
-            {assignedRouteCodes.length > 0 ? (
-              <span className="truncate font-mono">{assignedRouteCodes.join(" | ")}</span>
+            {assignedVehicleLabels.length > 0 ? (
+              <span className="truncate font-mono">{assignedVehicleLabels.join(" | ")}</span>
             ) : (
-              <span className="text-slate-400">Chưa được Admin phân công tuyến</span>
+              <span className="text-slate-400">Chưa được Admin phân công xe</span>
             )}
           </div>
         </div>

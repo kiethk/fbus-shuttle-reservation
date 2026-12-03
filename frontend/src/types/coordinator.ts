@@ -28,7 +28,8 @@ export interface CoordinatorCatalogVehicle {
 export interface CoordinatorCatalogResponse {
   routes: CoordinatorCatalogRoute[];
   vehicles: CoordinatorCatalogVehicle[];
-  assignedRouteIds: string[];
+  assignedVehicleIds: string[];
+  assignedVehicles?: CoordinatorCatalogVehicle[];
 }
 
 export type CoordinatorView = "manage" | "boarding" | "live-map" | "history";

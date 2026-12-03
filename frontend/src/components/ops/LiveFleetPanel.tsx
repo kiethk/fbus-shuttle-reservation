@@ -20,12 +20,12 @@ import type { LiveFleetTripItem, LocationItem } from "@/types/student";
 
 interface LiveFleetPanelProps {
   allowDepartStop?: boolean;
-  allowedRouteCodes?: string[];
+  allowedVehicleCodes?: string[];
 }
 
 export function LiveFleetPanel({
   allowDepartStop = false,
-  allowedRouteCodes,
+  allowedVehicleCodes,
 }: LiveFleetPanelProps) {
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [liveTrips, setLiveTrips] = useState<LiveFleetTripItem[]>([]);
@@ -45,9 +45,9 @@ export function LiveFleetPanel({
       ]);
       setLocations(Array.isArray(locRes) ? locRes : (locRes.locations ?? []));
       const rawTrips = fleetRes.trips ?? [];
-      if (allowedRouteCodes !== undefined) {
-        const allowSet = new Set(allowedRouteCodes);
-        setLiveTrips(rawTrips.filter((t) => Boolean(t.routeCode && allowSet.has(t.routeCode))));
+      if (allowedVehicleCodes !== undefined) {
+        const allowSet = new Set(allowedVehicleCodes);
+        setLiveTrips(rawTrips.filter((t) => Boolean(t.vehicleCode && allowSet.has(t.vehicleCode))));
       } else {
         setLiveTrips(rawTrips);
       }
@@ -58,7 +58,7 @@ export function LiveFleetPanel({
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [allowedRouteCodes]);
+  }, [allowedVehicleCodes]);
 
   useEffect(() => {
     void loadData(false);
@@ -179,8 +179,8 @@ export function LiveFleetPanel({
             <div>
               <h3 className="font-display text-base font-extrabold text-[#0F172A]">
                 Bản đồ đội xe trực tuyến
-                {allowedRouteCodes && allowedRouteCodes.length > 0
-                  ? ` (${allowedRouteCodes.join(" | ")})`
+                {allowedVehicleCodes && allowedVehicleCodes.length > 0
+                  ? ` (${allowedVehicleCodes.map((c) => `Xe ${c}`).join(" | ")})`
                   : ""}
               </h3>
               <p className="text-xs text-slate-500">

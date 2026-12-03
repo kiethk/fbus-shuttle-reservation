@@ -170,7 +170,6 @@ public class TripService {
         Location dest;
 
         if (req.routeId() != null) {
-            coordinatorAuthService.assertCanManageRoute(coordinator, req.routeId());
             route = routeRepo.findById(req.routeId())
                     .filter(Route::isActive)
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Tuyến xe không tồn tại hoặc đã ẩn"));
@@ -197,6 +196,7 @@ public class TripService {
 
         Vehicle vehicle = null;
         if (req.vehicleId() != null) {
+            coordinatorAuthService.assertCanManageVehicle(coordinator, req.vehicleId());
             vehicle = vehicleRepo.findById(req.vehicleId())
                     .filter(Vehicle::isActive)
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Xe không tồn tại hoặc đã ngừng hoạt động"));
