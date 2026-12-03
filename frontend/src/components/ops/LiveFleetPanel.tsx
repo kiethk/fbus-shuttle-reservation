@@ -4,25 +4,23 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  Box,
   Bus,
   Clock,
   Eye,
   Fuel,
   Gauge,
+  Map as MapIcon,
   Navigation,
   QrCode,
   Radio,
   RefreshCw,
 } from "lucide-react";
 import { DynamicFbusMap } from "@/components/map/DynamicFbusMap";
+import { GpsBusEmbedFrame, getGpsBusBaseUrl } from "@/components/map/GpsBusEmbedFrame";
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatTimeVN, todayIsoVN } from "@/lib/format";
 import type { LiveFleetTripItem, LocationItem } from "@/types/student";
-
-const GPS_BUS_URL = (process.env.NEXT_PUBLIC_GPS_BUS_URL ?? "https://gps-bus-xi.vercel.app").replace(
-  /\/+$/,
-  "",
-);
 
 interface GpsBusVehiclePayload {
   tripId?: string;
@@ -69,7 +67,7 @@ export function LiveFleetPanel({
   const [busyTripId, setBusyTripId] = useState<string | null>(null);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const [scopeWindow, setScopeWindow] = useState<"TODAY" | "ALL">("TODAY");
-  const [mapMode, setMapMode] = useState<"2D" | "3D">("2D");
+  const [mapMode, setMapMode] = useState<"live3d" | "map2d">("live3d");
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
 
@@ -111,11 +109,10 @@ export function LiveFleetPanel({
     return () => window.clearInterval(timer);
   }, [loadData]);
 
-  // Real-time postMessage sync when the 3D map iframe is active
   useEffect(() => {
     let allowedOrigin = "";
     try {
-      allowedOrigin = new URL(GPS_BUS_URL).origin;
+      allowedOrigin = new URL(getGpsBusBaseUrl()).origin;
     } catch {
       return;
     }
@@ -157,7 +154,6 @@ export function LiveFleetPanel({
 
   const todayIso = todayIsoVN();
 
-  // Merge GPS-Bus external telemetry onto F-BUS trips (tripId match first, then nearest trip by vehicleCode)
   const mergedTrips = useMemo<MergedFleetTripItem[]>(() => {
     if (gpsVehicles.length === 0) return liveTrips;
 
@@ -170,7 +166,6 @@ export function LiveFleetPanel({
       }
     }
 
-    // Pick at most one best-matching trip per vehicleCode when tripIds differ across environments
     const bestTripForVehicle = new Map<string, string>();
     const nowMs = Date.now();
     for (const [vehicleCode, gv] of fallbackByVehicle.entries()) {
@@ -259,6 +254,10 @@ export function LiveFleetPanel({
     [mergedTrips, selectedTripId],
   );
 
+  const followVehicleCode =
+    previewTrip?.vehicleCode ??
+    (allowedVehicleCodes && allowedVehicleCodes.length === 1 ? allowedVehicleCodes[0] : null);
+
   async function handleDepartStop(trip: LiveFleetTripItem) {
     const currentStop = trip.currentStopOrder ?? 1;
     setBusyTripId(trip.tripId);
@@ -285,21 +284,6 @@ export function LiveFleetPanel({
       setBusyTripId(null);
     }
   }
-
-  const embedSrc = useMemo(() => {
-    const params = new URLSearchParams({ theme: "light" });
-    const followCode =
-      previewTrip?.vehicleCode ??
-      (allowedVehicleCodes && allowedVehicleCodes.length === 1 ? allowedVehicleCodes[0] : null);
-    if (previewTrip) params.set("tripId", previewTrip.tripId);
-    if (followCode) {
-      params.set("vehicleCode", followCode);
-      params.set("follow", "true");
-    } else {
-      params.set("follow", "false");
-    }
-    return `${GPS_BUS_URL}/embed?${params.toString()}`;
-  }, [previewTrip, allowedVehicleCodes]);
 
   const liveCount = displayedTrips.filter((t) => t.hasLiveTelemetry).length;
   const alertCount = displayedTrips.filter((t) => t.trafficJam || t.lowFuel).length;
@@ -360,41 +344,57 @@ export function LiveFleetPanel({
                   : ""}
               </h3>
               <p className="text-xs text-slate-500">
-                Cập nhật vị trí GPS và cảnh báo vận hành tự động mỗi 2 giây
+                {previewTrip
+                  ? `Đang bám theo Xe ${previewTrip.vehicleCode} (${previewTrip.routeCode})`
+                  : "Cập nhật vị trí, tốc độ, nhiên liệu và cảnh báo tự động mỗi 2 giây"}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="tablist"
-                aria-label="Chế độ bản đồ"
-                className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold"
-              >
-                {(["2D", "3D"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="tab"
-                    aria-selected={mapMode === mode}
-                    onClick={() => setMapMode(mode)}
-                    className={`h-8 cursor-pointer rounded-lg px-3 transition ${
-                      mapMode === mode
-                        ? "bg-white text-[#0F172A] shadow-2xs"
-                        : "text-slate-500 hover:text-[#0F172A]"
-                    }`}
-                  >
-                    Bản đồ {mode}
-                  </button>
-                ))}
-              </div>
               {previewTrip && (
                 <button
                   type="button"
                   onClick={() => setSelectedTripId(null)}
                   className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-[#2563EB] hover:bg-blue-100"
                 >
-                  Bỏ chọn xe
+                  Xem toàn đoàn
                 </button>
               )}
+
+              <div
+                role="tablist"
+                aria-label="Chế độ bản đồ"
+                className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mapMode === "live3d"}
+                  onClick={() => setMapMode("live3d")}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 transition ${
+                    mapMode === "live3d"
+                      ? "bg-[#F37021] text-white"
+                      : "text-slate-600 hover:text-[#0F172A]"
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>3D Live</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mapMode === "map2d"}
+                  onClick={() => setMapMode("map2d")}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 transition ${
+                    mapMode === "map2d"
+                      ? "bg-[#0F172A] text-white"
+                      : "text-slate-600 hover:text-[#0F172A]"
+                  }`}
+                >
+                  <MapIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>2D nội bộ</span>
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={() => void loadData(false)}
@@ -405,21 +405,23 @@ export function LiveFleetPanel({
               </button>
             </div>
           </div>
-          {mapMode === "2D" ? (
+
+          {mapMode === "live3d" ? (
+            <GpsBusEmbedFrame
+              tripId={previewTrip?.tripId ?? null}
+              vehicleCode={followVehicleCode}
+              theme="light"
+              view="3d"
+              follow={Boolean(followVehicleCode)}
+              heightClass="h-[520px]"
+              showExternalLink
+            />
+          ) : (
             <DynamicFbusMap
               locations={locations}
               liveTrips={displayedTrips}
               previewTrip={previewTrip}
               heightClass="h-[520px]"
-            />
-          ) : (
-            <iframe
-              key={embedSrc}
-              src={embedSrc}
-              title="Bản đồ 3D theo dõi xe buýt F-BUS"
-              className="h-[520px] w-full rounded-2xl border border-slate-200"
-              loading="lazy"
-              allow="fullscreen"
             />
           )}
         </div>

@@ -15,5 +15,9 @@ public record MyReservationItem(
         String entryType,
         String bookingType,
         int paidAmount,
-        Instant paymentExpiresAt
+        Instant paymentExpiresAt,
+        int boardingStopOrder,
+        int alightingStopOrder,
+        String boardingLocationName,
+        String alightingLocationName
 ) {}
