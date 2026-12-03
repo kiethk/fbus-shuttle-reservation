@@ -86,13 +86,15 @@ export default function BoardingPage() {
     loadRoster();
   }, [user, loadRoster]);
 
-  const isBoardingOpen = useMemo(() => {
-    if (!roster) return false;
-    if (roster.trip.status !== "OPEN") return false;
-    if (roster.trip.boardingOpenedAt) return true;
-    const diffMs = new Date(roster.trip.departureTime).getTime() - Date.now();
-    return diffMs <= 15 * 60 * 1000;
+  const boardingWindowState = useMemo<"OPEN" | "TOO_EARLY" | "EXPIRED">(() => {
+    if (!roster || roster.trip.status !== "OPEN") return "EXPIRED";
+    const diffMins = (new Date(roster.trip.departureTime).getTime() - Date.now()) / 60000;
+    if (diffMins < -60) return "EXPIRED";
+    if (!roster.trip.boardingOpenedAt && diffMins > 15) return "TOO_EARLY";
+    return "OPEN";
   }, [roster]);
+
+  const isBoardingOpen = boardingWindowState === "OPEN";
 
   async function handleScanIdentifier(rawIdentifier: string) {
     const identifier = rawIdentifier.trim();
@@ -640,38 +642,16 @@ export default function BoardingPage() {
             <span>Quay lại</span>
           </Link>
 
-          {!isDeparted && (
-            <>
-              <button
-                type="button"
-                onClick={handleOpenDemoBoarding}
-                disabled={submitting || isBoardingOpen}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition disabled:opacity-60 ${
-                  isBoardingOpen
-                    ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "liquid-glass text-[#0F172A] hover:bg-white"
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#F37021]" />
-                <span>
-                  {isBoardingOpen
-                    ? roster.trip.boardingOpenedAt
-                      ? `Đã mở ${formatTimeVN(roster.trip.boardingOpenedAt)}`
-                      : "Đã mở Boarding"
-                    : "Mở Boarding (Demo)"}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDepartModalOpen(true)}
-                disabled={submitting}
-                className="hidden items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white shadow-md transition hover:bg-slate-800 disabled:opacity-50 lg:inline-flex"
-              >
-                <Flag className="h-3.5 w-3.5 text-[#F37021]" />
-                <span>Xe đã xuất bến (DEPARTED)</span>
-              </button>
-            </>
+          {!isDeparted && isBoardingOpen && (
+            <button
+              type="button"
+              onClick={() => setDepartModalOpen(true)}
+              disabled={submitting}
+              className="hidden cursor-pointer items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-50 lg:inline-flex"
+            >
+              <Flag className="h-3.5 w-3.5 text-[#EA580C]" />
+              <span>Kết thúc chuyến (Xuất bến)</span>
+            </button>
           )}
         </div>
       }
@@ -694,6 +674,16 @@ export default function BoardingPage() {
           </div>
         )}
 
+        {!isDeparted && !isBoardingOpen && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
+            {boardingWindowState === "TOO_EARLY"
+              ? `Chưa tới khung giờ điểm danh. Hệ thống tự động mở quét QR lúc ${formatTimeVN(
+                  new Date(new Date(roster.trip.departureTime).getTime() - 15 * 60000).toISOString(),
+                )} (trước giờ chạy 15 phút).`
+              : "Chuyến này đã quá thời gian điểm danh (quá 60 phút sau giờ khởi hành). Mọi thao tác quét QR / chốt trạm đã được khóa."}
+          </div>
+        )}
+
         {roster.trip.stops && roster.trip.stops.length > 0 && (
           <BoardingStopStepper
             stops={roster.trip.stops}
@@ -701,7 +691,7 @@ export default function BoardingPage() {
             selectedStopFilter={stopFilterOrder}
             onSelectStopFilter={setStopFilterOrder}
             passengers={roster.confirmed}
-            isDeparted={isDeparted}
+            isDeparted={isDeparted || !isBoardingOpen}
             submitting={submitting}
             onDepartStop={handleDepartStop}
             onOpenDepartTrip={() => setDepartModalOpen(true)}

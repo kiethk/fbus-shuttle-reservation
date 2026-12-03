@@ -23,7 +23,12 @@ export function CoordinatorTripCard({
   onCreateBackup,
   onRequestCancel,
 }: CoordinatorTripCardProps) {
-  const isBoarding = trip.status === "OPEN" && Boolean(trip.boardingOpenedAt);
+  const depMs = new Date(trip.departureTime).getTime();
+  const diffMins = (depMs - Date.now()) / 60000;
+  const isTooEarly = trip.status === "OPEN" && !trip.boardingOpenedAt && diffMins > 15;
+  const isExpiredWindow = trip.status === "OPEN" && diffMins < -60;
+  const isBoarding = trip.status === "OPEN" && !isTooEarly && !isExpiredWindow;
+  const openTimeLabel = formatTimeVN(new Date(depMs - 15 * 60000).toISOString());
   const boarded = trip.boardedCount ?? 0;
   const fillPct = Math.min(
     100,
@@ -37,15 +42,17 @@ export function CoordinatorTripCard({
   metaParts.push(`${trip.capacity} chỗ`);
   if (trip.backup) metaParts.push("Xe tăng cường");
 
-  const statusConfig = isBoarding
-    ? { label: "Đang điểm danh", cls: "bg-orange-50 text-[#EA580C] border-orange-200" }
-    : trip.status === "OPEN"
-      ? trip.availableSeats === 0
-        ? { label: "Kín chỗ", cls: "bg-amber-50 text-amber-800 border-amber-200" }
-        : { label: "Đang mở", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
-      : trip.status === "DEPARTED"
-        ? { label: "Đã xuất bến", cls: "bg-slate-100 text-slate-600 border-slate-200" }
-        : { label: "Đã hủy", cls: "bg-rose-50 text-rose-700 border-rose-200" };
+  const statusConfig = isExpiredWindow
+    ? { label: "Quá giờ điểm danh", cls: "bg-slate-100 text-slate-600 border-slate-200" }
+    : isBoarding
+      ? { label: "Đang điểm danh", cls: "bg-orange-50 text-[#EA580C] border-orange-200" }
+      : trip.status === "OPEN"
+        ? trip.availableSeats === 0
+          ? { label: "Kín chỗ", cls: "bg-amber-50 text-amber-800 border-amber-200" }
+          : { label: "Sắp chạy", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+        : trip.status === "DEPARTED"
+          ? { label: "Đã xuất bến", cls: "bg-slate-100 text-slate-600 border-slate-200" }
+          : { label: "Đã hủy", cls: "bg-rose-50 text-rose-700 border-rose-200" };
 
   return (
     <article className="fbus-card rounded-2xl p-4 sm:p-5 transition hover:border-slate-300">
@@ -106,19 +113,28 @@ export function CoordinatorTripCard({
 
         {/* Right: Uniform height action buttons */}
         <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
-          {trip.status === "OPEN" && (
-            <Link
-              href={`/coordinator/trips/${trip.id}/boarding`}
-              className={`inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-extrabold text-white transition sm:flex-none ${
-                isBoarding
-                  ? "bg-[#EA580C] hover:bg-[#DC5F14]"
-                  : "bg-[#0F172A] hover:bg-slate-800"
-              }`}
-            >
-              <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isBoarding ? "Điểm danh QR" : "Mở điểm danh"}</span>
-            </Link>
-          )}
+          {trip.status === "OPEN" &&
+            (isExpiredWindow ? (
+              <span className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-slate-100 px-4 text-xs font-bold text-slate-500">
+                Đã quá giờ
+              </span>
+            ) : isTooEarly ? (
+              <Link
+                href={`/coordinator/trips/${trip.id}/boarding`}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50 sm:flex-none"
+              >
+                <ClipboardList className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                <span>Mở điểm danh lúc {openTimeLabel}</span>
+              </Link>
+            ) : (
+              <Link
+                href={`/coordinator/trips/${trip.id}/boarding`}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] sm:flex-none"
+              >
+                <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Điểm danh QR</span>
+              </Link>
+            ))}
 
           {trip.status === "OPEN" && trip.availableSeats === 0 && trip.waitlistCount > 0 && (
             <button

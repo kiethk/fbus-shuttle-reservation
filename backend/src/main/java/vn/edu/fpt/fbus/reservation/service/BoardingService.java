@@ -199,6 +199,7 @@ public class BoardingService {
         if (trip.getStatus() != TripStatus.OPEN) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến đã xuất bến hoặc bị hủy");
         }
+        assertWithinBoardingWindow(trip, now);
 
         Reservation reservation;
         if (identifier.toUpperCase().startsWith("FBUS-")) {
@@ -269,9 +270,7 @@ public class BoardingService {
         if (trip.getStatus() != TripStatus.OPEN) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến không ở trạng thái OPEN");
         }
-        if (!isInBoardingWindow(trip, now)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ được đánh dấu No-show khi đã mở Boarding");
-        }
+        assertWithinBoardingWindow(trip, now);
 
         Reservation reservation = reservationRepo.findByIdForUpdate(reservationId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy vé"));
@@ -366,6 +365,7 @@ public class BoardingService {
         if (trip.getStatus() != TripStatus.OPEN) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến không ở trạng thái OPEN");
         }
+        assertWithinBoardingWindow(trip, now);
 
         User student = userRepo.findByStudentIdIgnoreCase(studentId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên " + studentId));
@@ -444,6 +444,7 @@ public class BoardingService {
         if (trip.getStatus() != TripStatus.OPEN) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến đã xuất bến hoặc bị hủy");
         }
+        assertWithinBoardingWindow(trip, now);
 
         List<RouteStop> stops = trip.getRoute() != null
                 ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
@@ -518,6 +519,7 @@ public class BoardingService {
         if (trip.getStatus() != TripStatus.OPEN) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến đã xuất bến hoặc bị hủy");
         }
+        assertWithinBoardingWindow(trip, now);
 
         trip.setStatus(TripStatus.DEPARTED);
         tripRepo.save(trip);
@@ -560,8 +562,30 @@ public class BoardingService {
 
     private boolean isInBoardingWindow(Trip trip, Instant now) {
         int boardingOpenMins = configService.getInt("boarding_open_mins", 15);
-        return trip.getBoardingOpenedAt() != null
-                || !now.isBefore(trip.getDepartureTime().minus(Duration.ofMinutes(boardingOpenMins)));
+        int boardingCloseAfterMins = configService.getInt("boarding_close_after_mins", 60);
+        Instant earliest = trip.getDepartureTime().minus(Duration.ofMinutes(boardingOpenMins));
+        Instant latest = trip.getDepartureTime().plus(Duration.ofMinutes(boardingCloseAfterMins));
+        boolean opened = trip.getBoardingOpenedAt() != null || !now.isBefore(earliest);
+        return opened && !now.isAfter(latest);
+    }
+
+    private void assertWithinBoardingWindow(Trip trip, Instant now) {
+        int boardingOpenMins = configService.getInt("boarding_open_mins", 15);
+        int boardingCloseAfterMins = configService.getInt("boarding_close_after_mins", 60);
+        Instant earliest = trip.getDepartureTime().minus(Duration.ofMinutes(boardingOpenMins));
+        Instant latest = trip.getDepartureTime().plus(Duration.ofMinutes(boardingCloseAfterMins));
+        if (trip.getBoardingOpenedAt() == null && now.isBefore(earliest)) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Chưa tới khung giờ điểm danh (chỉ mở trước giờ khởi hành " + boardingOpenMins + " phút)"
+            );
+        }
+        if (now.isAfter(latest)) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Chuyến đã quá thời gian điểm danh (quá " + boardingCloseAfterMins + " phút sau giờ khởi hành)"
+            );
+        }
     }
 
     private void applyStrike(User student, Trip trip, Instant now) {

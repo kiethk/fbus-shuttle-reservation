@@ -73,7 +73,7 @@ class PerStopBoardingTest {
         trip.setDestination(stops.getLast().getLocation());
         trip.setRoute(fb01);
         trip.setVehicleCode("01");
-        trip.setDepartureTime(Instant.now().plus(Duration.ofHours(2)));
+        trip.setDepartureTime(Instant.now().plus(Duration.ofMinutes(10)));
         trip.setCapacity(10);
         trip.setStatus(TripStatus.OPEN);
         trip = tripRepo.save(trip);
