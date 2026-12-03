@@ -40,3 +40,7 @@ graft/
 docs/diagrams/*.html
 
 set-tunnel.ps1
+
+# Trail local cache
+.trail/README.md
+.trail/cache/
