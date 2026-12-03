@@ -1,11 +1,14 @@
 package vn.edu.fpt.fbus.admin.controller;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import vn.edu.fpt.fbus.admin.service.AdminDemoService;
 import vn.edu.fpt.fbus.common.ApiException;
 import vn.edu.fpt.fbus.reservation.enums.ReservationStatus;
 import vn.edu.fpt.fbus.reservation.repository.ReservationRepository;
@@ -19,6 +22,7 @@ import vn.edu.fpt.fbus.trip.repository.RouteRepository;
 import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
 import vn.edu.fpt.fbus.trip.repository.VehicleRepository;
+import vn.edu.fpt.fbus.user.entity.User;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,7 +37,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/admin/trips")
+@RequestMapping("/api/admin")
 public class AdminTripController {
 
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -49,21 +53,24 @@ public class AdminTripController {
     private final VehicleRepository vehicleRepo;
     private final TripRepository tripRepo;
     private final ReservationRepository reservationRepo;
+    private final AdminDemoService adminDemoService;
 
     public AdminTripController(
             RouteRepository routeRepo,
             RouteStopRepository routeStopRepo,
             VehicleRepository vehicleRepo,
             TripRepository tripRepo,
-            ReservationRepository reservationRepo) {
+            ReservationRepository reservationRepo,
+            AdminDemoService adminDemoService) {
         this.routeRepo = routeRepo;
         this.routeStopRepo = routeStopRepo;
         this.vehicleRepo = vehicleRepo;
         this.tripRepo = tripRepo;
         this.reservationRepo = reservationRepo;
+        this.adminDemoService = adminDemoService;
     }
 
-    @GetMapping("/catalog")
+    @GetMapping("/trips/catalog")
     @Transactional(readOnly = true)
     public Map<String, Object> catalog() {
         List<Route> routes = routeRepo.findAllByActiveTrueAndModeOrderByCodeAsc(RouteMode.FBUS);
@@ -82,6 +89,10 @@ public class AdminTripController {
             UUID destId = stops.isEmpty() ? null : stops.getLast().getLocation().getId();
             String originName = stops.isEmpty() ? "" : stops.getFirst().getLocation().getName();
             String destName = stops.isEmpty() ? "" : stops.getLast().getLocation().getName();
+            int durationMins = stops.stream()
+                    .mapToInt(RouteStop::getEstimatedOffsetMins)
+                    .max()
+                    .orElse(30);
 
             Map<String, Object> dto = new LinkedHashMap<>();
             dto.put("id", r.getId());
@@ -92,6 +103,7 @@ public class AdminTripController {
             dto.put("originName", originName);
             dto.put("destinationName", destName);
             dto.put("stopCount", stops.size());
+            dto.put("durationMins", durationMins > 0 ? durationMins : 30);
             routeDtos.add(dto);
         }
 
@@ -113,7 +125,7 @@ public class AdminTripController {
         );
     }
 
-    @GetMapping
+    @GetMapping("/trips")
     @Transactional(readOnly = true)
     public Map<String, Object> listByDate(@RequestParam(name = "date") String dateStr) {
         LocalDate date;
@@ -126,6 +138,19 @@ public class AdminTripController {
         Instant start = date.atStartOfDay(VN_ZONE).toInstant();
         Instant end = date.plusDays(1).atStartOfDay(VN_ZONE).toInstant();
         List<Trip> trips = tripRepo.findCoordinatorTripsByRange(start, end, null);
+
+        List<UUID> routeIds = trips.stream()
+                .map(Trip::getRoute)
+                .filter(r -> r != null)
+                .map(Route::getId)
+                .distinct()
+                .toList();
+        Map<UUID, Integer> routeDurationMap = new HashMap<>();
+        if (!routeIds.isEmpty()) {
+            for (RouteStop rs : routeStopRepo.findByRouteIdInOrderByStopOrderAsc(routeIds)) {
+                routeDurationMap.merge(rs.getRoute().getId(), rs.getEstimatedOffsetMins(), Math::max);
+            }
+        }
 
         List<UUID> tripIds = trips.stream().map(Trip::getId).toList();
         Map<UUID, EnumMap<ReservationStatus, Long>> countsByTrip = new HashMap<>();
@@ -159,6 +184,7 @@ public class AdminTripController {
 
             Route route = t.getRoute();
             Vehicle vehicle = t.getVehicle();
+            int durMins = route != null ? routeDurationMap.getOrDefault(route.getId(), 30) : 30;
 
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", t.getId());
@@ -176,6 +202,7 @@ public class AdminTripController {
             item.put("routeId", route != null ? route.getId() : null);
             item.put("routeCode", route != null ? route.getCode() : null);
             item.put("routeName", route != null ? route.getName() : null);
+            item.put("routeDurationMins", durMins > 0 ? durMins : 30);
             item.put("vehicleId", vehicle != null ? vehicle.getId() : null);
             item.put("vehicleCode", vehicle != null ? vehicle.getVehicleCode() : t.getVehicleCode());
             item.put("licensePlate", vehicle != null ? vehicle.getLicensePlate() : null);
@@ -184,5 +211,10 @@ public class AdminTripController {
         }
 
         return Map.of("trips", items);
+    }
+
+    @PostMapping("/demo/prepare")
+    public Map<String, Object> prepareDemo(@AuthenticationPrincipal User admin) {
+        return adminDemoService.prepareDemoWindow(admin);
     }
 }

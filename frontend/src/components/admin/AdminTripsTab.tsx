@@ -8,6 +8,7 @@ import {
   MapPin,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -201,14 +202,45 @@ export function AdminTripsTab({
 
   function openCreateModal() {
     const defaultRoute = routes[0] ?? null;
-    const defaultVehicle = vehicles[0] ?? null;
     setNewRouteId(defaultRoute?.id ?? "");
-    setNewVehicleId(defaultVehicle?.id ?? "");
+    setNewVehicleId("");
     setNewOriginId(defaultRoute?.originId ?? activeLocations[0]?.id ?? "");
     setNewDestId(defaultRoute?.destinationId ?? activeLocations[1]?.id ?? "");
-    setNewTime(`${dateFilter}T08:00`);
-    setNewCapacity(defaultVehicle?.capacity ?? 29);
+    const today = todayIsoVN();
+    if (dateFilter === today) {
+      setNewTime(toLocalDatetimeInput(new Date(Date.now() + 20 * 60_000).toISOString()));
+    } else {
+      setNewTime(`${dateFilter}T08:00`);
+    }
+    setNewCapacity(29);
     setCreateOpen(true);
+  }
+
+  async function handlePrepareDemo() {
+    onBanner(null);
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ message?: string }>("/api/admin/demo/prepare", {
+        method: "POST",
+      });
+      const today = todayIsoVN();
+      if (dateFilter !== today) {
+        setDateFilter(today);
+      }
+      await loadTrips();
+      onRefreshStats();
+      onBanner({
+        kind: "success",
+        text: res.message || "Đã khởi tạo chuyến demo (+5 phút) cùng danh sách vé sẵn sàng quét QR.",
+      });
+    } catch (err) {
+      onBanner({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Không thể khởi tạo dữ liệu demo.",
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   function handleSelectRouteInCreate(routeId: string) {
@@ -372,14 +404,25 @@ export function AdminTripsTab({
         </div>
 
         {subTab === "schedule" && (
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Tạo chuyến mới</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handlePrepareDemo()}
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-[#0F172A] transition hover:border-[#2563EB] hover:text-[#2563EB] disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" />
+              <span>Chuẩn bị chuyến demo (+5p)</span>
+            </button>
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Tạo chuyến mới</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -634,6 +677,7 @@ export function AdminTripsTab({
             open={createOpen}
             routes={routes}
             vehicles={vehicles}
+            existingTrips={trips}
             activeLocations={activeLocations}
             routeId={newRouteId}
             onRouteChange={handleSelectRouteInCreate}
@@ -657,6 +701,7 @@ export function AdminTripsTab({
             selectedTrip={selectedTrip}
             activeLocations={activeLocations}
             vehicles={vehicles}
+            existingTrips={trips}
             editOriginId={editOriginId}
             onEditOriginChange={setEditOriginId}
             editDestId={editDestId}

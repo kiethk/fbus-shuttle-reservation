@@ -69,8 +69,6 @@ export function AdminCoordinatorsTab({
       if (next.has(vehicleId)) {
         next.delete(vehicleId);
       } else {
-        // Default 1 coordinator = 1 bus; keep toggleable so admin can assign 1 (or more if needed)
-        next.clear();
         next.add(vehicleId);
       }
       return next;
@@ -223,7 +221,7 @@ export function AdminCoordinatorsTab({
 
             <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 text-xs">
               <span className="font-semibold text-slate-600">
-                Chọn 1 xe đi cùng Điều phối viên ({vehicles.length} xe khả dụng)
+                Đã chọn <strong className="font-mono text-[#0F172A]">{draftIds.size}</strong> xe ({vehicles.length} xe khả dụng — Xe 19, 20 là dự phòng)
               </span>
               {draftIds.size > 0 && (
                 <button

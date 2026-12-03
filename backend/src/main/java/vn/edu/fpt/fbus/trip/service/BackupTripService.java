@@ -12,6 +12,7 @@ import vn.edu.fpt.fbus.reservation.entity.Reservation;
 import vn.edu.fpt.fbus.reservation.enums.ReservationStatus;
 import vn.edu.fpt.fbus.reservation.repository.ReservationRepository;
 import vn.edu.fpt.fbus.trip.entity.Trip;
+import vn.edu.fpt.fbus.trip.entity.Vehicle;
 import vn.edu.fpt.fbus.trip.enums.TripStatus;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
 import vn.edu.fpt.fbus.user.entity.User;
@@ -37,6 +38,7 @@ public class BackupTripService {
     private final SystemConfigService configService;
     private final NotificationService notificationService;
     private final AuditLogRepository auditLogRepo;
+    private final VehicleScheduleService vehicleScheduleService;
 
     public BackupTripService(
             TripRepository tripRepo,
@@ -44,13 +46,15 @@ public class BackupTripService {
             UserRepository userRepo,
             SystemConfigService configService,
             NotificationService notificationService,
-            AuditLogRepository auditLogRepo) {
+            AuditLogRepository auditLogRepo,
+            VehicleScheduleService vehicleScheduleService) {
         this.tripRepo = tripRepo;
         this.reservationRepo = reservationRepo;
         this.userRepo = userRepo;
         this.configService = configService;
         this.notificationService = notificationService;
         this.auditLogRepo = auditLogRepo;
+        this.vehicleScheduleService = vehicleScheduleService;
     }
 
     /**
@@ -105,9 +109,24 @@ public class BackupTripService {
         backup.setOrigin(mainTrip.getOrigin());
         backup.setDestination(mainTrip.getDestination());
         backup.setRoute(mainTrip.getRoute());
-        backup.setVehicleCode(mainTrip.getVehicleCode() != null ? mainTrip.getVehicleCode() + "-B" : "00-B");
+
+        int minCap = Math.min(29, mainTrip.getCapacity());
+        Vehicle spareVehicle = vehicleScheduleService
+                .findBestAvailableVehicle(mainTrip.getDepartureTime(), mainTrip.getRoute(), minCap, true)
+                .orElseGet(() -> vehicleScheduleService
+                        .findBestAvailableVehicle(mainTrip.getDepartureTime(), mainTrip.getRoute(), 16, true)
+                        .orElse(null));
+
+        if (spareVehicle != null) {
+            backup.setVehicle(spareVehicle);
+            backup.setVehicleCode(spareVehicle.getVehicleCode());
+            backup.setCapacity(spareVehicle.getCapacity());
+        } else {
+            backup.setVehicleCode(mainTrip.getVehicleCode() != null ? mainTrip.getVehicleCode() + "-B" : "00-B");
+            backup.setCapacity(mainTrip.getCapacity());
+        }
+
         backup.setDepartureTime(mainTrip.getDepartureTime());
-        backup.setCapacity(mainTrip.getCapacity());
         backup.setStatus(TripStatus.OPEN);
         backup.setBackup(true);
         backup.setParentTrip(mainTrip);

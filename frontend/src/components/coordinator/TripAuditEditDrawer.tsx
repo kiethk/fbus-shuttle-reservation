@@ -1,8 +1,13 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, ShieldAlert, X } from "lucide-react";
 import { formatTimeVN } from "@/lib/format";
+import {
+  DEFAULT_TRIP_DURATION_MINS,
+  findVehicleConflict,
+  isSpareVehicleCode,
+} from "@/lib/vehicleSchedule";
 import type {
   CoordinatorCatalogVehicle,
   CoordinatorTrip,
@@ -14,6 +19,7 @@ interface TripAuditEditDrawerProps {
   selectedTrip: CoordinatorTrip | null;
   activeLocations: LocationItem[];
   vehicles: CoordinatorCatalogVehicle[];
+  existingTrips?: CoordinatorTrip[];
   editOriginId: string;
   onEditOriginChange: (val: string) => void;
   editDestId: string;
@@ -36,6 +42,7 @@ export function TripAuditEditDrawer({
   selectedTrip,
   activeLocations,
   vehicles,
+  existingTrips,
   editOriginId,
   onEditOriginChange,
   editDestId,
@@ -56,9 +63,13 @@ export function TripAuditEditDrawer({
 
   const hasBoardedOnSelected = (selectedTrip.boardedCount ?? 0) > 0;
   const isSelectedEditable = selectedTrip.status === "OPEN";
-  const resolvedVehicle =
-    vehicles.find((v) => v.id === (editVehicleId || selectedTrip.vehicleId || "")) ?? null;
+  const resolvedVehicleId = editVehicleId || selectedTrip.vehicleId || "";
+  const resolvedVehicle = vehicles.find((v) => v.id === resolvedVehicleId) ?? null;
   const maxCapacity = resolvedVehicle?.capacity ?? 100;
+  const targetDuration = selectedTrip.routeDurationMins ?? DEFAULT_TRIP_DURATION_MINS;
+  const selectedConflict = resolvedVehicleId
+    ? findVehicleConflict(resolvedVehicleId, editTime, targetDuration, existingTrips, selectedTrip.id)
+    : null;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-xs">
@@ -67,7 +78,7 @@ export function TripAuditEditDrawer({
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-widest text-[#EA580C]">
-              Chỉnh sửa chuyến | Audit Log bắt buộc
+              Điều chỉnh lịch chuyến
             </span>
             <h2 className="truncate font-display text-base font-extrabold text-[#0F172A]">
               {formatTimeVN(selectedTrip.departureTime)} | {selectedTrip.origin.name} →{" "}
@@ -111,17 +122,44 @@ export function TripAuditEditDrawer({
                   <option value="">
                     Giữ nguyên ({selectedTrip.vehicleCode ? `Xe ${selectedTrip.vehicleCode}` : "chưa gán"})
                   </option>
-                  {vehicles.map((v) => (
-                    <option
-                      key={v.id}
-                      value={v.id}
-                      disabled={v.capacity < selectedTrip.confirmedCount}
-                    >
-                      Xe {v.vehicleCode} | {v.licensePlate} | {v.capacity} chỗ
-                      {v.capacity < selectedTrip.confirmedCount ? " (Không đủ chỗ)" : ""}
-                    </option>
-                  ))}
+                  {vehicles.map((v) => {
+                    const notEnoughSeats = v.capacity < selectedTrip.confirmedCount;
+                    const conflict = findVehicleConflict(
+                      v.id,
+                      editTime,
+                      targetDuration,
+                      existingTrips,
+                      selectedTrip.id,
+                    );
+                    const spareTag = isSpareVehicleCode(v.vehicleCode) ? " (Dự phòng)" : "";
+                    const statusTag = notEnoughSeats
+                      ? " (Không đủ chỗ)"
+                      : conflict
+                        ? ` — Bận (${conflict.routeLabel} ${conflict.startHHMM})`
+                        : existingTrips
+                          ? " — Rảnh"
+                          : "";
+                    return (
+                      <option
+                        key={v.id}
+                        value={v.id}
+                        disabled={notEnoughSeats || Boolean(conflict)}
+                      >
+                        Xe {v.vehicleCode}
+                        {spareTag} | {v.licensePlate} | {v.capacity} chỗ{statusTag}
+                      </option>
+                    );
+                  })}
                 </select>
+                {selectedConflict && (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-rose-600">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Xe bị trùng giờ với chuyến {selectedConflict.routeLabel} lúc {selectedConflict.startHHMM} (trống sau{" "}
+                      {selectedConflict.freeAfterHHMM}).
+                    </span>
+                  </p>
+                )}
               </label>
 
               <label className="block">
@@ -223,10 +261,10 @@ export function TripAuditEditDrawer({
             <button
               type="submit"
               form="trip-audit-edit-form"
-              disabled={submitting}
+              disabled={submitting || Boolean(selectedConflict)}
               className="inline-flex h-10 cursor-pointer items-center rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:opacity-50"
             >
-              {submitting ? "Đang lưu..." : "Lưu thay đổi & Ghi Audit Log"}
+              {submitting ? "Đang lưu..." : "Lưu thay đổi"}
             </button>
           </div>
         )}

@@ -67,6 +67,7 @@ public class TripService {
     private final NotificationService notificationService;
     private final SystemConfigService configService;
     private final CoordinatorAuthorizationService coordinatorAuthService;
+    private final VehicleScheduleService vehicleScheduleService;
 
     public TripService(
             TripRepository tripRepo,
@@ -80,7 +81,8 @@ public class TripService {
             AuditLogRepository auditLogRepo,
             NotificationService notificationService,
             SystemConfigService configService,
-            CoordinatorAuthorizationService coordinatorAuthService) {
+            CoordinatorAuthorizationService coordinatorAuthService,
+            VehicleScheduleService vehicleScheduleService) {
         this.tripRepo = tripRepo;
         this.locationRepo = locationRepo;
         this.routeRepo = routeRepo;
@@ -93,6 +95,7 @@ public class TripService {
         this.notificationService = notificationService;
         this.configService = configService;
         this.coordinatorAuthService = coordinatorAuthService;
+        this.vehicleScheduleService = vehicleScheduleService;
     }
 
     @Transactional(readOnly = true)
@@ -194,18 +197,23 @@ public class TripService {
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Điểm đến không tồn tại hoặc đã ẩn"));
         }
 
-        Vehicle vehicle = null;
+        Vehicle vehicle;
         if (req.vehicleId() != null) {
             coordinatorAuthService.assertCanManageVehicle(coordinator, req.vehicleId());
             vehicle = vehicleRepo.findById(req.vehicleId())
                     .filter(Vehicle::isActive)
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Xe không tồn tại hoặc đã ngừng hoạt động"));
+            vehicleScheduleService.assertNoVehicleConflict(vehicle, req.departureTime(), route, null);
+        } else {
+            int minCap = req.capacity() != null ? req.capacity() : 16;
+            vehicle = vehicleScheduleService.findBestAvailableVehicle(req.departureTime(), route, minCap, false)
+                    .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT,
+                            "Không còn xe nào trống trong khung giờ này. Vui lòng chọn giờ khác."));
+            coordinatorAuthService.assertCanManageVehicle(coordinator, vehicle.getId());
         }
 
-        int resolvedCapacity = req.capacity() != null
-                ? req.capacity()
-                : (vehicle != null ? vehicle.getCapacity() : 29);
-        if (vehicle != null && resolvedCapacity > vehicle.getCapacity()) {
+        int resolvedCapacity = req.capacity() != null ? req.capacity() : vehicle.getCapacity();
+        if (resolvedCapacity > vehicle.getCapacity()) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "Sức chứa chuyến (" + resolvedCapacity + ") không được vượt quá sức chứa vật lý của Xe "
                             + vehicle.getVehicleCode() + " (" + vehicle.getCapacity() + " chỗ)");
@@ -291,6 +299,7 @@ public class TripService {
 
         int oldCapacity = trip.getCapacity();
         Integer targetCapacity = req.capacity();
+        boolean vehicleChanged = false;
 
         if (req.vehicleId() != null
                 && (trip.getVehicle() == null || !req.vehicleId().equals(trip.getVehicle().getId()))) {
@@ -305,9 +314,19 @@ public class TripService {
             }
             trip.setVehicle(newVehicle);
             trip.setVehicleCode(newVehicle.getVehicleCode());
+            vehicleChanged = true;
             if (targetCapacity == null || targetCapacity == oldCapacity) {
                 targetCapacity = vehicleCap;
             }
+        }
+
+        if ((timeChanged || vehicleChanged) && trip.getVehicle() != null) {
+            vehicleScheduleService.assertNoVehicleConflict(
+                    trip.getVehicle(),
+                    trip.getDepartureTime(),
+                    trip.getRoute(),
+                    trip.getId()
+            );
         }
 
         if (targetCapacity != null && targetCapacity != oldCapacity) {

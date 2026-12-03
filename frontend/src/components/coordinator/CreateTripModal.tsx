@@ -1,10 +1,16 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { X } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
+import {
+  DEFAULT_TRIP_DURATION_MINS,
+  findVehicleConflict,
+  isSpareVehicleCode,
+} from "@/lib/vehicleSchedule";
 import type {
   CoordinatorCatalogRoute,
   CoordinatorCatalogVehicle,
+  CoordinatorTrip,
   LocationItem,
 } from "@/types/coordinator";
 
@@ -12,6 +18,7 @@ interface CreateTripModalProps {
   open: boolean;
   routes: CoordinatorCatalogRoute[];
   vehicles: CoordinatorCatalogVehicle[];
+  existingTrips?: CoordinatorTrip[];
   activeLocations: LocationItem[];
   routeId: string;
   onRouteChange: (val: string) => void;
@@ -34,6 +41,7 @@ export function CreateTripModal({
   open,
   routes,
   vehicles,
+  existingTrips,
   activeLocations,
   routeId,
   onRouteChange,
@@ -56,6 +64,10 @@ export function CreateTripModal({
   const selectedRoute = routes.find((r) => r.id === routeId) ?? null;
   const selectedVehicle = vehicles.find((v) => v.id === vehicleId) ?? null;
   const maxCapacity = selectedVehicle?.capacity ?? 100;
+  const targetDuration = selectedRoute?.durationMins ?? DEFAULT_TRIP_DURATION_MINS;
+  const selectedConflict = selectedVehicle
+    ? findVehicleConflict(selectedVehicle.id, time, targetDuration, existingTrips, null)
+    : null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
@@ -146,13 +158,32 @@ export function CreateTripModal({
               onChange={(e) => onVehicleChange(e.target.value)}
               className="mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
             >
-              <option value="">-- Tự gán mặc định --</option>
-              {vehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  Xe {v.vehicleCode} | {v.licensePlate} | {v.capacity} chỗ
-                </option>
-              ))}
+              <option value="">-- Tự động chọn xe đang rảnh --</option>
+              {vehicles.map((v) => {
+                const conflict = findVehicleConflict(v.id, time, targetDuration, existingTrips, null);
+                const spareTag = isSpareVehicleCode(v.vehicleCode) ? " (Dự phòng)" : "";
+                const statusTag = conflict
+                  ? ` — Bận (${conflict.routeLabel} ${conflict.startHHMM}, trống sau ${conflict.freeAfterHHMM})`
+                  : existingTrips
+                    ? " — Đang rảnh"
+                    : "";
+                return (
+                  <option key={v.id} value={v.id} disabled={Boolean(conflict)}>
+                    Xe {v.vehicleCode}
+                    {spareTag} | {v.licensePlate} | {v.capacity} chỗ{statusTag}
+                  </option>
+                );
+              })}
             </select>
+            {selectedConflict && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-rose-600">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Xe đang bận chuyến {selectedConflict.routeLabel} lúc {selectedConflict.startHHMM} (trống sau{" "}
+                  {selectedConflict.freeAfterHHMM}). Hãy đổi giờ hoặc chọn Xe dự phòng (Xe 19 / Xe 20).
+                </span>
+              </p>
+            )}
           </label>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -194,10 +225,10 @@ export function CreateTripModal({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || Boolean(selectedConflict)}
               className="inline-flex h-10 cursor-pointer items-center rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:opacity-50"
             >
-              {submitting ? "Đang tạo..." : "Mở chuyến & Ghi Audit Log"}
+              {submitting ? "Đang tạo..." : "Tạo chuyến mới"}
             </button>
           </div>
         </form>

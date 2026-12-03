@@ -16,6 +16,7 @@ export interface CoordinatorCatalogRoute {
   originName: string;
   destinationName: string;
   stopCount: number;
+  durationMins?: number;
 }
 
 export interface CoordinatorCatalogVehicle {
@@ -63,6 +64,7 @@ export interface CoordinatorTrip {
   routeId?: string | null;
   routeCode?: string | null;
   routeName?: string | null;
+  routeDurationMins?: number;
   vehicleId?: string | null;
   vehicleCode?: string | null;
   licensePlate?: string | null;
