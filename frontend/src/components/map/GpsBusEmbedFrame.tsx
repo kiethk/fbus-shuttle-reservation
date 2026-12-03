@@ -16,18 +16,23 @@ export interface GpsBusTelemetryVehicle {
   etaToNextStopSec: number | null;
 }
 
-interface GpsBusTelemetryMessage {
-  source: "gps-bus-embed";
-  type: "GPS_BUS_TELEMETRY_UPDATE";
-  timestamp: string;
-  vehicles: GpsBusTelemetryVehicle[];
-}
-
-interface GpsBusStopSelectedMessage {
-  source: "gps-bus-embed";
-  type: "GPS_BUS_STOP_SELECTED";
+export interface GpsBusStopSelection {
   locationId: string;
   name: string;
+  lat?: number;
+  lng?: number;
+}
+
+export interface GpsBusRouteSelection {
+  tripId: string;
+  routeCode: string;
+  vehicleCode: string;
+  originName: string;
+  originLat: number;
+  originLng: number;
+  destName: string;
+  destLat: number;
+  destLng: number;
 }
 
 export const DEFAULT_GPS_BUS_URL = "https://gps-bus-xi.vercel.app";
@@ -46,6 +51,8 @@ function formatArrivalMinutes(seconds: number | null): string | null {
 export interface GpsBusEmbedFrameProps {
   tripId?: string | null;
   vehicleCode?: string | null;
+  focusTripId?: string | null;
+  focusVehicleCode?: string | null;
   boardStop?: number | null;
   alightStop?: number | null;
   ticketStatus?: string | null;
@@ -58,12 +65,15 @@ export interface GpsBusEmbedFrameProps {
   showTelemetryBar?: boolean;
   showExternalLink?: boolean;
   onTelemetryUpdate?: (vehicle: GpsBusTelemetryVehicle | null) => void;
-  onSelectStopFromEmbed?: (locationId: string, name: string) => void;
+  onSelectStopFromEmbed?: (stop: GpsBusStopSelection) => void;
+  onSelectRouteFromEmbed?: (route: GpsBusRouteSelection) => void;
 }
 
 export function GpsBusEmbedFrame({
   tripId,
   vehicleCode,
+  focusTripId,
+  focusVehicleCode,
   boardStop,
   alightStop,
   ticketStatus,
@@ -77,6 +87,7 @@ export function GpsBusEmbedFrame({
   showExternalLink = false,
   onTelemetryUpdate,
   onSelectStopFromEmbed,
+  onSelectRouteFromEmbed,
 }: GpsBusEmbedFrameProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [latest, setLatest] = useState<GpsBusTelemetryVehicle | null>(null);
@@ -84,8 +95,10 @@ export function GpsBusEmbedFrame({
 
   const onTelemetryRef = useRef(onTelemetryUpdate);
   const onSelectStopRef = useRef(onSelectStopFromEmbed);
+  const onSelectRouteRef = useRef(onSelectRouteFromEmbed);
   onTelemetryRef.current = onTelemetryUpdate;
   onSelectStopRef.current = onSelectStopFromEmbed;
+  onSelectRouteRef.current = onSelectRouteFromEmbed;
 
   const baseUrl = useMemo(() => getGpsBusBaseUrl(), []);
   const targetOrigin = useMemo(() => {
@@ -109,7 +122,18 @@ export function GpsBusEmbedFrame({
     if (alightStop != null && alightStop >= 1) params.set("alightStop", String(alightStop));
     if (ticketStatus?.trim()) params.set("ticketStatus", ticketStatus.trim());
     return `${baseUrl}/embed?${params.toString()}`;
-  }, [baseUrl, source, theme, view, follow, tripId, vehicleCode, boardStop, alightStop, ticketStatus]);
+  }, [
+    baseUrl,
+    source,
+    theme,
+    view,
+    follow,
+    tripId,
+    vehicleCode,
+    boardStop,
+    alightStop,
+    ticketStatus,
+  ]);
 
   const pushRouteSyncToIframe = useCallback(() => {
     const win = iframeRef.current?.contentWindow;
@@ -124,6 +148,8 @@ export function GpsBusEmbedFrame({
           boardingStopOrder: boardStop ?? null,
           alightingStopOrder: alightStop ?? null,
           ticketStatus: ticketStatus ?? null,
+          focusTripId: focusTripId ?? null,
+          focusVehicleCode: focusVehicleCode ?? null,
           legs: (syncedOption?.legs ?? []).map((leg) => ({
             mode: leg.mode,
             routeName: leg.routeName,
@@ -143,7 +169,15 @@ export function GpsBusEmbedFrame({
     } catch {
       // Ignore cross-origin timing error before iframe is ready
     }
-  }, [syncedOption, boardStop, alightStop, ticketStatus, targetOrigin]);
+  }, [
+    syncedOption,
+    boardStop,
+    alightStop,
+    ticketStatus,
+    focusTripId,
+    focusVehicleCode,
+    targetOrigin,
+  ]);
 
   useEffect(() => {
     setLatest(null);
@@ -152,7 +186,6 @@ export function GpsBusEmbedFrame({
 
   useEffect(() => {
     pushRouteSyncToIframe();
-    // Re-send once shortly after mount in case iframe finished hydration slightly after load
     const timer = window.setTimeout(pushRouteSyncToIframe, 900);
     return () => window.clearTimeout(timer);
   }, [pushRouteSyncToIframe, iframeSrc]);
@@ -177,7 +210,30 @@ export function GpsBusEmbedFrame({
         typeof raw.locationId === "string" &&
         typeof raw.name === "string"
       ) {
-        onSelectStopRef.current?.(raw.locationId, raw.name);
+        onSelectStopRef.current?.({
+          locationId: raw.locationId,
+          name: raw.name,
+          lat: typeof raw.lat === "number" ? raw.lat : undefined,
+          lng: typeof raw.lng === "number" ? raw.lng : undefined,
+        });
+      } else if (
+        raw.type === "GPS_BUS_ROUTE_SELECTED" &&
+        typeof raw.originLat === "number" &&
+        typeof raw.originLng === "number" &&
+        typeof raw.destLat === "number" &&
+        typeof raw.destLng === "number"
+      ) {
+        onSelectRouteRef.current?.({
+          tripId: typeof raw.tripId === "string" ? raw.tripId : "",
+          routeCode: typeof raw.routeCode === "string" ? raw.routeCode : "",
+          vehicleCode: typeof raw.vehicleCode === "string" ? raw.vehicleCode : "",
+          originName: typeof raw.originName === "string" ? raw.originName : "",
+          originLat: raw.originLat,
+          originLng: raw.originLng,
+          destName: typeof raw.destName === "string" ? raw.destName : "",
+          destLat: raw.destLat,
+          destLng: raw.destLng,
+        });
       }
     };
 

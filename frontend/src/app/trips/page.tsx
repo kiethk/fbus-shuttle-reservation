@@ -38,6 +38,40 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function matchLocationFromEmbed(
+  locations: readonly LocationItem[],
+  query: { locationId?: string; name?: string; lat?: number; lng?: number },
+): LocationItem | null {
+  if (query.locationId) {
+    const byId = locations.find((l) => l.id === query.locationId);
+    if (byId) return byId;
+  }
+  const normName = query.name?.trim().toLowerCase() ?? "";
+  if (normName) {
+    const exact = locations.find((l) => l.name.trim().toLowerCase() === normName);
+    if (exact) return exact;
+    const partial = locations.find((l) => {
+      const candidate = l.name.trim().toLowerCase();
+      return candidate.includes(normName) || normName.includes(candidate);
+    });
+    if (partial) return partial;
+  }
+  if (typeof query.lat === "number" && typeof query.lng === "number") {
+    let best: LocationItem | null = null;
+    let bestDist = 0.6; // within 600m
+    for (const loc of locations) {
+      if (loc.lat == null || loc.lng == null) continue;
+      const dist = haversineKm(query.lat, query.lng, loc.lat, loc.lng);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = loc;
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
 export default function TripsPage() {
   const router = useRouter();
   const { user, pass, walletBalance, loading: sessionLoading } = useStudentSession();
@@ -743,24 +777,23 @@ export default function TripsPage() {
                 const hasFocusTarget = Boolean(previewTrip || selectedOption || primaryBooked);
                 const useFocus = live3dScope === "focus" && hasFocusTarget;
 
-                const embedTripId = !useFocus
+                // Only hard-filter the iframe URL when explicitly previewing a single trip or tracking a booked ticket;
+                // when browsing Dijkstra suggestions (Nhanh nhất / Rẻ nhất), keep all routes interactive in 3D and focus via postMessage with 0 reload flicker!
+                const hardFilterByTrip = useFocus && (Boolean(previewTrip) || (!selectedOption && Boolean(primaryBooked)));
+                const embedTripId = !hardFilterByTrip
                   ? null
                   : previewTrip
                     ? previewTrip.tripId
-                    : selectedFbusLeg
-                      ? selectedFbusLeg.tripId
-                      : primaryBooked
-                        ? primaryBooked.tripInfo.id
-                        : null;
-                const embedVehicleCode = !useFocus
+                    : primaryBooked
+                      ? primaryBooked.tripInfo.id
+                      : null;
+                const embedVehicleCode = !hardFilterByTrip
                   ? null
                   : previewTrip
                     ? previewTrip.vehicleCode
-                    : selectedFbusLeg
-                      ? selectedFbusLeg.vehicleCode
-                      : primaryBooked
-                        ? (primaryBooked.tripInfo.vehicleCode ?? null)
-                        : null;
+                    : primaryBooked
+                      ? (primaryBooked.tripInfo.vehicleCode ?? null)
+                      : null;
                 const embedBoardStop = !useFocus
                   ? null
                   : previewTrip
@@ -779,9 +812,9 @@ export default function TripsPage() {
                       : primaryBooked
                         ? (primaryBooked.alightingStopOrder ?? null)
                         : null;
-                const embedTicketStatus = !useFocus
+                const embedTicketStatus = !hardFilterByTrip
                   ? null
-                  : !previewTrip && !selectedOption && primaryBooked
+                  : !previewTrip && primaryBooked
                     ? primaryBooked.status
                     : null;
 
@@ -834,6 +867,8 @@ export default function TripsPage() {
                     <GpsBusEmbedFrame
                       tripId={embedTripId}
                       vehicleCode={embedVehicleCode}
+                      focusTripId={useFocus && !previewTrip ? (selectedFbusLeg?.tripId ?? null) : null}
+                      focusVehicleCode={useFocus && !previewTrip ? (selectedFbusLeg?.vehicleCode ?? null) : null}
                       boardStop={embedBoardStop}
                       alightStop={embedAlightStop}
                       ticketStatus={embedTicketStatus}
@@ -841,21 +876,39 @@ export default function TripsPage() {
                       source="live"
                       theme="light"
                       view="3d"
-                      follow={Boolean(useFocus && (embedTripId || embedVehicleCode) && !selectedOption)}
+                      follow={Boolean(hardFilterByTrip && (embedTripId || embedVehicleCode))}
                       heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
-                      onSelectStopFromEmbed={(locId, stopName) => {
-                        const matched =
-                          locations.find((l) => l.id === locId) ??
-                          locations.find(
-                            (l) =>
-                              l.name.trim().toLowerCase() === stopName.trim().toLowerCase(),
-                          );
-                        if (matched) {
-                          setPreviewTripId(null);
-                          setOriginId(matched.id);
-                          setMapStopTrigger((c) => c + 1);
-                          setLive3dScope("focus");
-                        }
+                      onSelectStopFromEmbed={(stop) => {
+                        const matched = matchLocationFromEmbed(locations, stop);
+                        if (!matched) return;
+                        setPreviewTripId(null);
+                        setUserPin(null);
+                        setExternalDestId("");
+                        setOriginId(matched.id);
+                        setMapStopTrigger((c) => c + 1);
+                        setLive3dScope("focus");
+                      }}
+                      onSelectRouteFromEmbed={(route) => {
+                        const originLoc = matchLocationFromEmbed(locations, {
+                          name: route.originName,
+                          lat: route.originLat,
+                          lng: route.originLng,
+                        });
+                        const destLoc = matchLocationFromEmbed(locations, {
+                          name: route.destName,
+                          lat: route.destLat,
+                          lng: route.destLng,
+                        });
+                        if (!originLoc) return;
+                        setPreviewTripId(null);
+                        setUserPin(null);
+                        setDestPin(null);
+                        setExternalDestId(
+                          destLoc && destLoc.id !== originLoc.id ? destLoc.id : "",
+                        );
+                        setOriginId(originLoc.id);
+                        setMapStopTrigger((c) => c + 1);
+                        setLive3dScope("focus");
                       }}
                     />
                   </div>
