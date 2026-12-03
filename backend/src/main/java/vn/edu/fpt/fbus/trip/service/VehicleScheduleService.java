@@ -7,6 +7,7 @@ import vn.edu.fpt.fbus.trip.entity.Route;
 import vn.edu.fpt.fbus.trip.entity.RouteStop;
 import vn.edu.fpt.fbus.trip.entity.Trip;
 import vn.edu.fpt.fbus.trip.entity.Vehicle;
+import vn.edu.fpt.fbus.trip.enums.TripStatus;
 import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
 import vn.edu.fpt.fbus.trip.repository.VehicleRepository;
@@ -125,6 +126,7 @@ public class VehicleScheduleService {
             UUID excludeTripId) {
         List<Trip> candidates = tripRepo.findActiveTripsForVehicleInWindow(
                 vehicleId,
+                List.of(TripStatus.OPEN, TripStatus.DEPARTED),
                 newStart.minus(Duration.ofHours(3)),
                 newStart.plus(Duration.ofHours(3))
         );
