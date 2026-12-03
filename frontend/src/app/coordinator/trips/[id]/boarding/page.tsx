@@ -594,10 +594,10 @@ export default function BoardingPage() {
     },
     {
       key: "boarding",
-      label: "Điểm danh Boarding",
+      label: "Điểm danh",
       icon: QrCode,
       active: true,
-      href: `/coordinator/trips/${tripId}/boarding`,
+      href: "/coordinator?view=boarding",
     },
     { key: "history", label: "Lịch sử vận hành", icon: History, href: "/coordinator?view=history" },
   ];
@@ -625,41 +625,35 @@ export default function BoardingPage() {
       ]}
       title={`${formatTimeVN(roster.trip.departureTime)} · ${roster.trip.origin} → ${roster.trip.destination}`}
       statusWidget={
-        <div className="liquid-glass-subtle rounded-xl border border-orange-200/70 bg-orange-50/40 p-3">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#F37021]">
+        <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-3">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#EA580C]">
             <QrCode className="h-3.5 w-3.5" />
-            <span>{isBoardingOpen ? "Đang mở Boarding" : "Chưa tới giờ Boarding"}</span>
+            <span>
+              {isDeparted
+                ? "Đã xuất bến"
+                : isBoardingOpen
+                  ? "Đang mở điểm danh"
+                  : "Chờ mở điểm danh"}
+            </span>
           </div>
-          <p className="mt-1 text-[11px] text-[#565E74]">
+          <p className="mt-1 font-mono text-[11px] text-slate-600">
             {formatDateTimeVN(roster.trip.departureTime)}
           </p>
         </div>
       }
-      headerActions={
-        <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:justify-start">
+    >
+      <div className="space-y-4 pb-24 lg:pb-0">
+        <div>
           <Link
-            href="/coordinator"
-            className="liquid-glass inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] hover:bg-white"
+            href={isDeparted ? "/coordinator?view=history" : "/coordinator?view=boarding"}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 transition hover:text-[#EA580C]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Quay lại</span>
+            <span>
+              {isDeparted ? "Quay lại lịch sử vận hành" : "Quay lại danh sách điểm danh"}
+            </span>
           </Link>
-
-          {!isDeparted && isBoardingOpen && (
-            <button
-              type="button"
-              onClick={() => setDepartModalOpen(true)}
-              disabled={submitting}
-              className="hidden cursor-pointer items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-50 lg:inline-flex"
-            >
-              <Flag className="h-3.5 w-3.5 text-[#EA580C]" />
-              <span>Kết thúc chuyến (Xuất bến)</span>
-            </button>
-          )}
         </div>
-      }
-    >
-      <div className="space-y-5 pb-24 lg:pb-0">
         {demoMode && (
           <div className="liquid-glass-subtle flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/60 px-4 py-2 text-xs text-amber-800">
             <span className="font-medium">

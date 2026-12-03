@@ -72,7 +72,7 @@ export default function CoordinatorPage() {
   const [viewMode, setViewMode] = useState<CoordinatorView>(() => {
     if (typeof window !== "undefined") {
       const v = new URLSearchParams(window.location.search).get("view");
-      if (v === "live-map" || v === "history") return v;
+      if (v === "boarding" || v === "live-map" || v === "history") return v;
     }
     return "manage";
   });
@@ -312,7 +312,16 @@ export default function CoordinatorPage() {
     });
   }, [scopedTrips, historyFilter]);
 
-  const displayedTrips = viewMode === "history" ? historyTrips : filteredTrips;
+  const boardingQueueTrips = useMemo(() => {
+    return filteredTrips.filter((t) => t.status === "OPEN");
+  }, [filteredTrips]);
+
+  const displayedTrips =
+    viewMode === "history"
+      ? historyTrips
+      : viewMode === "boarding"
+        ? boardingQueueTrips
+        : filteredTrips;
   const totalPages = Math.max(1, Math.ceil(displayedTrips.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedTrips = displayedTrips.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
@@ -328,7 +337,12 @@ export default function CoordinatorPage() {
     const waitlistSum = scopedTrips.reduce((acc, t) => acc + t.waitlistCount, 0);
     const departedCount = scopedTrips.filter((t) => t.status === "DEPARTED").length;
     const openCount = scopedTrips.filter((t) => t.status === "OPEN").length;
-    const boardingCount = scopedTrips.filter((t) => t.status === "OPEN" && t.boardingOpenedAt).length;
+    const nowMs = Date.now();
+    const boardingCount = scopedTrips.filter((t) => {
+      if (t.status !== "OPEN") return false;
+      const diffMins = (new Date(t.departureTime).getTime() - nowMs) / 60000;
+      return Boolean(t.boardingOpenedAt) || (diffMins >= -60 && diffMins <= 15);
+    }).length;
     const cancelledCount = scopedTrips.filter((t) => t.status === "CANCELLED").length;
     return {
       totalTrips,
@@ -601,9 +615,11 @@ export default function CoordinatorPage() {
     },
     {
       key: "boarding",
-      label: "Điểm danh Boarding",
+      label: "Điểm danh",
       icon: QrCode,
-      href: `/coordinator/trips/${firstBoardingTripId}/boarding`,
+      active: viewMode === "boarding",
+      badge: kpis.boardingCount > 0 ? kpis.boardingCount : undefined,
+      onClick: () => setViewMode("boarding"),
     },
     {
       key: "history",
@@ -623,15 +639,20 @@ export default function CoordinatorPage() {
           crumb: "Bản đồ Live Fleet",
           title: "Bản đồ đội xe trực tuyến",
         }
-      : viewMode === "history"
+      : viewMode === "boarding"
         ? {
-            crumb: "Lịch sử vận hành",
-            title: "Lịch sử vận hành chuyến xe",
+            crumb: "Điểm danh",
+            title: "Chọn chuyến để điểm danh",
           }
-        : {
-            crumb: "Quản lý chuyến",
-            title: "Điều phối chuyến xe F-BUS",
-          };
+        : viewMode === "history"
+          ? {
+              crumb: "Lịch sử vận hành",
+              title: "Lịch sử vận hành chuyến xe",
+            }
+          : {
+              crumb: "Quản lý chuyến",
+              title: "Điều phối chuyến xe F-BUS",
+            };
 
   return (
     <OpsShell
@@ -690,21 +711,34 @@ export default function CoordinatorPage() {
           <>
             {viewMode === "manage" && <CoordinatorKpiCards kpis={kpis} />}
 
-            <CoordinatorFilterBar
-              viewMode={viewMode}
-              dateFilter={dateFilter}
-              onDateChange={setDateFilter}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              directionFilter={directionFilter}
-              onDirectionChange={setDirectionFilter}
-              statusFilter={statusFilter}
-              onStatusFilterChange={setStatusFilter}
-              historyFilter={historyFilter}
-              onHistoryFilterChange={setHistoryFilter}
-              kpis={kpis}
-              assignedRouteCodes={assignedRouteCodes}
-            />
+            {viewMode !== "boarding" && (
+              <CoordinatorFilterBar
+                viewMode={viewMode}
+                dateFilter={dateFilter}
+                onDateChange={setDateFilter}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                directionFilter={directionFilter}
+                onDirectionChange={setDirectionFilter}
+                statusFilter={statusFilter}
+                onStatusFilterChange={setStatusFilter}
+                historyFilter={historyFilter}
+                onHistoryFilterChange={setHistoryFilter}
+                kpis={kpis}
+                assignedRouteCodes={assignedRouteCodes}
+              />
+            )}
+
+            {viewMode === "boarding" && (
+              <div className="fbus-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs text-slate-600">
+                <span>
+                  Chuyến đang trong khung điểm danh (<strong className="text-[#EA580C]">T-15p → T+60p</strong>) được ưu tiên lên đầu. Chọn một chuyến để mở máy quét QR.
+                </span>
+                <span className="font-mono font-bold text-[#0F172A]">
+                  {boardingQueueTrips.length} chuyến đang mở hôm nay
+                </span>
+              </div>
+            )}
 
             <div className="space-y-3">
               {loading ? (

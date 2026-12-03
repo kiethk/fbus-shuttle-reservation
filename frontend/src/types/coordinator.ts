@@ -31,7 +31,7 @@ export interface CoordinatorCatalogResponse {
   assignedRouteIds: string[];
 }
 
-export type CoordinatorView = "manage" | "live-map" | "history";
+export type CoordinatorView = "manage" | "boarding" | "live-map" | "history";
 export type StatusFilter = "ALL" | "OPEN" | "BOARDING" | "DEPARTED" | "CANCELLED";
 export type HistoryStatusFilter = "ALL" | "DEPARTED" | "CANCELLED";
 export type CoordinatorDirectionFilter = "ALL" | "TO_CAMPUS" | "FROM_CAMPUS";
