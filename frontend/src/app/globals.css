@@ -213,3 +213,19 @@ dialog::backdrop {
 .fbus-multigo-map .leaflet-tile-pane {
   filter: saturate(0.22) brightness(1.06) contrast(0.92);
 }
+
+/* Prevent iOS Safari date/time inputs from overflowing 2-column mobile grids */
+input[type="date"],
+input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value {
+  text-align: left;
+  min-width: 0;
+}

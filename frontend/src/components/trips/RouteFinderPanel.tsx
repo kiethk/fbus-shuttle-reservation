@@ -266,15 +266,15 @@ export function RouteFinderPanel({
         </div>
 
         <div className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap">
-          <div className="sm:w-44">
+          <div className="min-w-0 sm:w-44">
             <label
               htmlFor="unified-trip-date"
               className="mb-1.5 block whitespace-nowrap px-0.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase"
             >
               Ngày đi
             </label>
-            <div className="relative">
-              <Calendar className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <div className="relative min-w-0 overflow-hidden">
+              <Calendar className="pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 id="unified-trip-date"
                 type="date"
@@ -282,15 +282,15 @@ export function RouteFinderPanel({
                 min={todayIsoVN()}
                 value={date}
                 onChange={(e) => onDateChange(e.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-2 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
+                className="block h-10 w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-300 bg-white pr-2 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
               />
             </div>
           </div>
 
-          <div className="sm:w-40">
+          <div className="min-w-0 sm:w-40">
             <label
               htmlFor="unified-trip-time"
-              className="mb-1.5 flex items-center justify-between whitespace-nowrap px-0.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase"
+              className="mb-1.5 flex items-center justify-between gap-1 whitespace-nowrap px-0.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase"
             >
               <span>Giờ đi (từ)</span>
               {departureTime && (
@@ -303,14 +303,14 @@ export function RouteFinderPanel({
                 </button>
               )}
             </label>
-            <div className="relative">
-              <Clock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <div className="relative min-w-0 overflow-hidden">
+              <Clock className="pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 id="unified-trip-time"
                 type="time"
                 value={departureTime}
                 onChange={(e) => setDepartureTime(e.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-2 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
+                className="block h-10 w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-300 bg-white pr-2 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
               />
             </div>
           </div>
