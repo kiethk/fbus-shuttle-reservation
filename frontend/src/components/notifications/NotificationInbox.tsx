@@ -56,7 +56,17 @@ function getContextLink(
   return null;
 }
 
-export function NotificationInbox() {
+export interface NotificationContextAction {
+  label: string;
+  href?: string;
+  onClick?: () => void;
+}
+
+export function NotificationInbox({
+  contextResolver,
+}: {
+  contextResolver?: (item: NotificationItem) => NotificationContextAction | null;
+} = {}) {
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -268,7 +278,9 @@ export function NotificationInbox() {
         <ul className="divide-y divide-slate-100">
           {visibleItems.map((item) => {
             const read = isRead(item);
-            const ctxLink = getContextLink(item);
+            const ctxLink: NotificationContextAction | null = contextResolver
+              ? contextResolver(item)
+              : getContextLink(item);
             return (
               <li
                 key={item.id}
@@ -280,7 +292,7 @@ export function NotificationInbox() {
                   <button
                     type="button"
                     onClick={() => void handleMarkRead(item)}
-                    className="min-w-0 flex-1 text-left"
+                    className="min-w-0 flex-1 cursor-pointer text-left"
                   >
                     <div className="flex items-center gap-2">
                       {!read && (
@@ -303,16 +315,32 @@ export function NotificationInbox() {
                     )}
                   </button>
 
-                  {ctxLink && (
-                    <Link
-                      href={ctxLink.href}
-                      onClick={() => void handleMarkRead(item)}
-                      className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 font-[family-name:var(--font-ui)] text-xs font-bold text-[#F37021] transition hover:border-[#F37021] hover:bg-orange-50"
-                    >
-                      <span>{ctxLink.label}</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  )}
+                  {ctxLink &&
+                    (ctxLink.href ? (
+                      <Link
+                        href={ctxLink.href}
+                        onClick={() => {
+                          void handleMarkRead(item);
+                          ctxLink.onClick?.();
+                        }}
+                        className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 font-[family-name:var(--font-ui)] text-xs font-bold text-[#F37021] transition hover:border-[#F37021] hover:bg-orange-50"
+                      >
+                        <span>{ctxLink.label}</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void handleMarkRead(item);
+                          ctxLink.onClick?.();
+                        }}
+                        className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 font-[family-name:var(--font-ui)] text-xs font-bold text-[#F37021] transition hover:border-[#F37021] hover:bg-orange-50"
+                      >
+                        <span>{ctxLink.label}</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    ))}
                 </div>
               </li>
             );

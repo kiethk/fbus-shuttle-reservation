@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Bus, Check, Loader2, UserCheck, UserPlus, Users, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Bus, Check, Loader2, Lock, Search, Unlock, UserPlus, Users, X } from "lucide-react";
 import { apiFetch, type AuthUser } from "@/lib/api";
 
 export interface AdminCoordinatorItem extends AuthUser {
@@ -24,6 +24,13 @@ interface AdminCoordinatorsTabProps {
   onToggleStatus: (coord: AuthUser) => void;
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "ĐP";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export function AdminCoordinatorsTab({
   coordinators,
   submitting,
@@ -31,9 +38,11 @@ export function AdminCoordinatorsTab({
   onToggleStatus,
 }: AdminCoordinatorsTabProps) {
   const [vehicles, setVehicles] = useState<AssignableVehicle[]>([]);
-  const [assignedMap, setAssignedMap] = useState<Record<string, { ids: string[]; labels: string[] }>>(
-    {},
-  );
+  const [assignedMap, setAssignedMap] = useState<
+    Record<string, { ids: string[]; labels: string[] }>
+  >({});
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "LOCKED">("ALL");
   const [editingCoord, setEditingCoord] = useState<AdminCoordinatorItem | null>(null);
   const [draftIds, setDraftIds] = useState<Set<string>>(new Set());
   const [savingVehicles, setSavingVehicles] = useState(false);
@@ -55,6 +64,24 @@ export function AdminCoordinatorsTab({
       .then((list) => setVehicles(Array.isArray(list) ? list : []))
       .catch(() => setVehicles([]));
   }, []);
+
+  const activeCount = useMemo(() => coordinators.filter((c) => c.active).length, [coordinators]);
+  const lockedCount = coordinators.length - activeCount;
+
+  const filteredCoordinators = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return coordinators.filter((c) => {
+      if (statusFilter === "ACTIVE" && !c.active) return false;
+      if (statusFilter === "LOCKED" && c.active) return false;
+      if (!q) return true;
+      const labels = (assignedMap[c.id]?.labels ?? c.assignedVehicleLabels ?? []).join(" ");
+      return (
+        c.fullName.toLowerCase().includes(q) ||
+        c.email.toLowerCase().includes(q) ||
+        labels.toLowerCase().includes(q)
+      );
+    });
+  }, [coordinators, search, statusFilter, assignedMap]);
 
   function openAssignModal(coord: AdminCoordinatorItem) {
     const currentIds = assignedMap[coord.id]?.ids ?? coord.assignedVehicleIds ?? [];
@@ -103,98 +130,206 @@ export function AdminCoordinatorsTab({
   }
 
   return (
-    <section className="fbus-card rounded-2xl p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-50 text-[#EA580C]">
-            <Users className="h-4 w-4" />
+    <section className="fbus-card overflow-hidden rounded-2xl">
+      {/* Compact Header + Inline Search/Filter Toolbar */}
+      <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-[#EA580C]">
+            <Users className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div>
-            <h2 className="font-display text-base font-bold text-[#0F172A]">
-              Danh sách Điều phối viên ({coordinators.length})
-            </h2>
-            <p className="text-xs text-slate-500">
-              Mỗi Điều phối viên phụ trách một xe buýt cố định để điểm danh trực tiếp trên xe.
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="font-display text-sm font-bold text-[#0F172A]">
+                Danh sách Điều phối viên
+              </h2>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600">
+                {coordinators.length}
+              </span>
+            </div>
+            <p className="truncate text-xs text-slate-500">
+              Phân công 1 xe cố định cho mỗi ĐPV
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onOpenCreate}
-          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14]"
-        >
-          <UserPlus className="h-3.5 w-3.5" />
-          <span>Thêm ĐPV</span>
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1 sm:w-56 sm:flex-none">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm tên, email, xe..."
+              className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pr-7 pl-8 text-xs font-medium text-[#0F172A] outline-none transition placeholder:text-slate-400 focus:border-[#F37021] focus:bg-white"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Xóa tìm kiếm"
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Lọc trạng thái Điều phối viên"
+            className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold"
+          >
+            {(
+              [
+                { id: "ALL", label: `Tất cả (${coordinators.length})` },
+                { id: "ACTIVE", label: `Hoạt động (${activeCount})` },
+                ...(lockedCount > 0 ? [{ id: "LOCKED" as const, label: `Khóa (${lockedCount})` }] : []),
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === tab.id}
+                onClick={() => setStatusFilter(tab.id)}
+                className={`h-full cursor-pointer whitespace-nowrap rounded-lg px-2.5 transition ${
+                  statusFilter === tab.id
+                    ? "bg-white font-bold text-[#0F172A] shadow-2xs"
+                    : "text-slate-500 hover:text-[#0F172A]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenCreate}
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-[#EA580C] px-3.5 text-xs font-bold text-white transition hover:bg-[#DC5F14]"
+          >
+            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Thêm ĐPV</span>
+          </button>
+        </div>
       </div>
 
-      <div className="space-y-2.5">
-        {coordinators.map((c) => {
-          const labels = assignedMap[c.id]?.labels ?? c.assignedVehicleLabels ?? [];
-          return (
-            <div
-              key={c.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 transition hover:border-slate-300"
-            >
-              <div className="flex min-w-0 items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-[#EA580C]">
-                  <UserCheck className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-bold text-[#0F172A]">{c.fullName}</p>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        c.active
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-rose-50 text-rose-700"
-                      }`}
-                    >
-                      {c.active ? "Hoạt động" : "Đã khóa"}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500">{c.email}</p>
-                  <p className="mt-1 text-xs text-slate-600">
-                    <span className="font-semibold text-slate-400">Xe phụ trách: </span>
-                    {labels.length > 0 ? (
-                      <span className="font-mono font-semibold text-[#0F172A]">
-                        {labels.join(" | ")}
+      {/* Compact Table List (no nested card borders) */}
+      {filteredCoordinators.length === 0 ? (
+        <p className="px-5 py-10 text-center text-xs text-slate-500">
+          {coordinators.length === 0
+            ? "Chưa có tài khoản Điều phối viên nào."
+            : "Không tìm thấy Điều phối viên phù hợp bộ lọc."}
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="px-5 py-2.5">Điều phối viên</th>
+                <th className="px-4 py-2.5">Xe phụ trách</th>
+                <th className="px-4 py-2.5">Trạng thái</th>
+                <th className="px-5 py-2.5 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredCoordinators.map((c) => {
+                const labels = assignedMap[c.id]?.labels ?? c.assignedVehicleLabels ?? [];
+                return (
+                  <tr key={c.id} className="transition hover:bg-slate-50/70">
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-50 text-[11px] font-bold text-[#EA580C]">
+                          {getInitials(c.fullName)}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[#0F172A]">{c.fullName}</p>
+                          <p className="truncate text-[11px] text-slate-500">{c.email}</p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3">
+                      {labels.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {labels.map((label) => (
+                            <span
+                              key={label}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0F172A]"
+                            >
+                              <Bus className="h-3 w-3 text-[#EA580C]" aria-hidden="true" />
+                              {label}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">Chưa gán xe</span>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          c.active
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-rose-50 text-rose-700"
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            c.active ? "bg-emerald-500" : "bg-rose-500"
+                          }`}
+                        />
+                        {c.active ? "Hoạt động" : "Đã khóa"}
                       </span>
-                    ) : (
-                      <span className="text-slate-400">Chưa gán xe</span>
-                    )}
-                  </p>
-                </div>
-              </div>
+                    </td>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={submitting || vehicles.length === 0}
-                  onClick={() => openAssignModal(c)}
-                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-[#0F172A] transition hover:border-[#2563EB] hover:text-[#2563EB] disabled:opacity-50"
-                >
-                  <Bus className="h-3.5 w-3.5" />
-                  <span>Phân công xe</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => onToggleStatus(c)}
-                  className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-                >
-                  {c.active ? "Khóa tài khoản" : "Mở khóa"}
-                </button>
-              </div>
-            </div>
-          );
-        })}
-        {coordinators.length === 0 && (
-          <p className="py-6 text-center text-xs text-slate-500">
-            Chưa có tài khoản Điều phối viên nào.
-          </p>
-        )}
-      </div>
+                    <td className="px-5 py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={submitting || vehicles.length === 0}
+                          onClick={() => openAssignModal(c)}
+                          className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0F172A] transition hover:border-[#2563EB] hover:text-[#2563EB] disabled:opacity-50"
+                        >
+                          <Bus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Phân công xe</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => onToggleStatus(c)}
+                          title={c.active ? "Khóa tài khoản" : "Mở khóa tài khoản"}
+                          className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                            c.active
+                              ? "border-slate-200 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                              : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                          }`}
+                        >
+                          {c.active ? (
+                            <>
+                              <Lock className="h-3 w-3" aria-hidden="true" />
+                              <span>Khóa</span>
+                            </>
+                          ) : (
+                            <>
+                              <Unlock className="h-3 w-3" aria-hidden="true" />
+                              <span>Mở khóa</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Assign Vehicle Modal */}
       {editingCoord && (
@@ -221,7 +356,8 @@ export function AdminCoordinatorsTab({
 
             <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 text-xs">
               <span className="font-semibold text-slate-600">
-                Đã chọn <strong className="font-mono text-[#0F172A]">{draftIds.size}</strong> xe ({vehicles.length} xe khả dụng — Xe 19, 20 là dự phòng)
+                Đã chọn <strong className="font-mono text-[#0F172A]">{draftIds.size}</strong> xe (
+                {vehicles.length} xe khả dụng — Xe 19, 20 là dự phòng)
               </span>
               {draftIds.size > 0 && (
                 <button
