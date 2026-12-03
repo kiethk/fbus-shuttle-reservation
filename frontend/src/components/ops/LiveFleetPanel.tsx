@@ -191,10 +191,14 @@ export function LiveFleetPanel({
       if (v.vehicleCode && v.lat != null && v.lng != null) {
         const existing = fallbackByVehicle.get(v.vehicleCode);
         const isIncomingActive =
-          v.status === "RUNNING" || v.status === "PAUSED" || (v.speedKmh ?? 0) > 0;
+          v.status === "RUNNING" ||
+          v.status === "DWELLING" ||
+          v.status === "PAUSED" ||
+          (v.speedKmh ?? 0) > 0;
         const isExistingActive =
           existing != null &&
           (existing.status === "RUNNING" ||
+            existing.status === "DWELLING" ||
             existing.status === "PAUSED" ||
             (existing.speedKmh ?? 0) > 0);
         if (
@@ -251,6 +255,12 @@ export function LiveFleetPanel({
       const updatedIso =
         gpsMs > 0 ? new Date(gpsMs).toISOString() : trip.telemetryUpdatedAt;
 
+      const isGpsActivelyLive =
+        gps.status === "RUNNING" ||
+        gps.status === "DWELLING" ||
+        gps.status === "COMPLETED" ||
+        (speed != null && speed > 0);
+
       return {
         ...trip,
         lat: gps.lat ?? trip.lat,
@@ -259,7 +269,7 @@ export function LiveFleetPanel({
         fuelLevelPct: fuel,
         currentStopOrder: gps.currentStopOrder ?? trip.currentStopOrder,
         headingDeg: gps.headingDeg ?? trip.headingDeg,
-        hasLiveTelemetry: true,
+        hasLiveTelemetry: isGpsActivelyLive || trip.hasLiveTelemetry,
         trafficJam: isTrafficJam,
         lowFuel: isLowFuel,
         telemetryUpdatedAt: updatedIso,
@@ -323,7 +333,11 @@ export function LiveFleetPanel({
         fuelLevelPct: fuel,
         currentStopOrder: gv.currentStopOrder ?? 1,
         headingDeg: gv.headingDeg ?? 0,
-        hasLiveTelemetry: true,
+        hasLiveTelemetry:
+          gv.status === "RUNNING" ||
+          gv.status === "DWELLING" ||
+          gv.status === "COMPLETED" ||
+          speed > 0,
         trafficJam: Boolean(
           gv.manualTrafficJam || gv.inRushHourHotspotId || (speed > 0 && speed < 12),
         ),
