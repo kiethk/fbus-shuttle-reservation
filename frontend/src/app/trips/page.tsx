@@ -7,14 +7,17 @@ import { StudentShell } from "@/components/layout/StudentShell";
 import { DynamicFbusMap } from "@/components/map/DynamicFbusMap";
 import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
 import { BookTripModal, type BookTripSegment } from "@/components/trips/BookTripModal";
-import { RouteFinderPanel, type PinTarget } from "@/components/trips/RouteFinderPanel";
+import {
+  RouteFinderPanel,
+  type DirectionFilter,
+  type PinTarget,
+} from "@/components/trips/RouteFinderPanel";
 import { TripCard } from "@/components/trips/TripCard";
-import type { TimePeriod } from "@/components/trips/TripFilterBar";
 import { StudentPageSkeleton, TripCardSkeleton } from "@/components/ui/Skeleton";
 import { useStudentSession } from "@/hooks/useStudentSession";
 import { ApiError, apiFetch, sessionCache } from "@/lib/api";
 import { saveCheckoutSession } from "@/lib/checkoutStorage";
-import { todayIsoVN, VN_TIMEZONE } from "@/lib/format";
+import { formatTimeVN, todayIsoVN } from "@/lib/format";
 import type {
   CheckoutResponse,
   LiveFleetTripItem,
@@ -23,15 +26,6 @@ import type {
   RoutingOptionItem,
   TripItem,
 } from "@/types/student";
-
-function getHourVN(iso: string): number {
-  const hourStr = new Intl.DateTimeFormat("en-US", {
-    timeZone: VN_TIMEZONE,
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(iso));
-  return Number.parseInt(hourStr, 10) || 0;
-}
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const toRad = (d: number) => (d * Math.PI) / 180;
@@ -49,7 +43,9 @@ export default function TripsPage() {
 
   const [date, setDate] = useState(todayIsoVN);
   const [originId, setOriginId] = useState("");
-  const [period, setPeriod] = useState<TimePeriod>("ALL");
+  const [directionFilter, setDirectionFilter] = useState<DirectionFilter>("ALL");
+  const [minTimeFilter, setMinTimeFilter] = useState("");
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [locations, setLocations] = useState<LocationItem[]>(
     () => (sessionCache.locations as LocationItem[] | null) ?? [],
   );
@@ -277,9 +273,18 @@ export default function TripsPage() {
   }
 
   const filteredTrips = trips.filter((t) => {
-    if (period === "ALL") return true;
-    const h = getHourVN(t.departureTime);
-    return period === "MORNING" ? h < 12 : h >= 12;
+    const destIsCampus =
+      t.destination.kind === "CAMPUS" ||
+      t.destination.name.toLowerCase().includes("fptu");
+    const originIsCampus =
+      t.origin.kind === "CAMPUS" ||
+      t.origin.name.toLowerCase().includes("fptu");
+
+    if (directionFilter === "TO_CAMPUS" && !destIsCampus) return false;
+    if (directionFilter === "FROM_CAMPUS" && !originIsCampus) return false;
+    if (onlyAvailable && t.availableSeats <= 0) return false;
+    if (minTimeFilter && formatTimeVN(t.departureTime) < minTimeFilter) return false;
+    return true;
   });
 
   const liveByTripId = new Map<string, LiveFleetTripItem>();
@@ -443,48 +448,79 @@ export default function TripsPage() {
                 });
                 setSelectedTrip(fallbackTrip);
               }}
-              onSearchTrips={async (targetDate) => {
+              onSearchTrips={async ({ date: targetDate, departureTime: targetTime, direction }) => {
+                setDirectionFilter(direction);
+                setMinTimeFilter(targetTime);
                 await fetchTrips(targetDate, "", false);
               }}
             />
 
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-              <div>
-                <h2 className="font-display text-lg font-extrabold tracking-tight text-[#0F172A] sm:text-xl">
-                  Lịch chạy xe buýt F-BUS
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {filteredTrips.length} chuyến đang mở đăng ký · Giữ ghế tức thì &amp; hàng chờ FIFO
-                </p>
-              </div>
+            <div className="space-y-2.5">
+              <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-end">
+                <div>
+                  <h2 className="font-display text-lg font-extrabold tracking-tight text-[#0F172A] sm:text-xl">
+                    Lịch chạy xe buýt F-BUS
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {filteredTrips.length} chuyến phù hợp
+                    {minTimeFilter ? ` | Từ ${minTimeFilter} trở đi` : ""}
+                  </p>
+                </div>
 
-              <div
-                role="tablist"
-                aria-label="Lọc theo khung giờ"
-                className="inline-flex shrink-0 self-start rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold"
-              >
-                {(
-                  [
-                    { id: "ALL", label: "Tất cả" },
-                    { id: "MORNING", label: "Buổi sáng" },
-                    { id: "AFTERNOON", label: "Buổi chiều" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={period === opt.id}
-                    onClick={() => setPeriod(opt.id)}
-                    className={`min-h-9 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 transition ${
-                      period === opt.id
-                        ? "bg-[#0F172A] text-white"
-                        : "text-slate-600 hover:bg-slate-50 hover:text-[#0F172A]"
-                    }`}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="tablist"
+                    aria-label="Lọc theo chiều đi"
+                    className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold"
                   >
-                    {opt.label}
-                  </button>
-                ))}
+                    {(
+                      [
+                        { id: "ALL", label: "Tất cả" },
+                        { id: "TO_CAMPUS", label: "Vào FPTU" },
+                        { id: "FROM_CAMPUS", label: "Từ FPTU về" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={directionFilter === opt.id}
+                        onClick={() => setDirectionFilter(opt.id)}
+                        className={`min-h-8 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
+                          directionFilter === opt.id
+                            ? "bg-[#0F172A] text-white"
+                            : "text-slate-600 hover:bg-slate-50 hover:text-[#0F172A]"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={onlyAvailable}
+                      onChange={(e) => setOnlyAvailable(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#EA580C]"
+                    />
+                    <span>Còn ghế</span>
+                  </label>
+
+                  {(directionFilter !== "ALL" || minTimeFilter || onlyAvailable) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDirectionFilter("ALL");
+                        setMinTimeFilter("");
+                        setOnlyAvailable(false);
+                      }}
+                      className="cursor-pointer whitespace-nowrap px-2 text-xs font-semibold text-[#2563EB] hover:underline"
+                    >
+                      Bỏ lọc
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 

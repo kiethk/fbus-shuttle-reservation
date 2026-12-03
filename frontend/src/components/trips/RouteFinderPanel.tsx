@@ -26,6 +26,7 @@ import type {
 } from "@/types/student";
 
 export type PinTarget = "origin" | "destination" | null;
+export type DirectionFilter = "ALL" | "TO_CAMPUS" | "FROM_CAMPUS";
 
 interface RouteFinderPanelProps {
   locations: LocationItem[];
@@ -43,7 +44,11 @@ interface RouteFinderPanelProps {
   onSwapPins: () => void;
   onSelectOption: (option: RoutingOptionItem | null) => void;
   onRequestBookLeg: (leg: RoutingLegItem) => void;
-  onSearchTrips: (targetDate: string, targetOrigin: string) => Promise<void>;
+  onSearchTrips: (params: {
+    date: string;
+    departureTime: string;
+    direction: DirectionFilter;
+  }) => Promise<void>;
 }
 
 export function RouteFinderPanel({
@@ -142,23 +147,32 @@ export function RouteFinderPanel({
     [],
   );
 
-  // Auto-suggest whenever origin, destination, date, time, or map pin updates; clear map route when origin is cleared
+  // Clear stale map route only when origin is cleared completely; actual search runs on submit button click
   useEffect(() => {
     if (!userPin && !originId) {
       setResult(null);
       onSelectOptionRef.current(null);
-      return;
     }
-    if (!destPin && !effectiveToId) return;
-    if (!userPin && !destPin && originId === effectiveToId) return;
-    void runSuggest(date, departureTime, originId, destPin ? "" : effectiveToId, userPin, destPin);
-  }, [userPin, destPin, date, departureTime, originId, effectiveToId, runSuggest]);
+  }, [userPin, originId]);
 
   async function handleUnifiedSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const campusId = campusLoc?.id ?? "";
+    const resolvedDestId = destPin ? "" : effectiveToId;
+    let inferredDirection: DirectionFilter = "ALL";
+    if (campusId && resolvedDestId === campusId) {
+      inferredDirection = "TO_CAMPUS";
+    } else if (campusId && originId === campusId && !userPin) {
+      inferredDirection = "FROM_CAMPUS";
+    }
+
     await Promise.all([
-      onSearchTrips(date, ""),
-      runSuggest(date, departureTime, originId, destPin ? "" : effectiveToId, userPin, destPin),
+      onSearchTrips({
+        date,
+        departureTime,
+        direction: inferredDirection,
+      }),
+      runSuggest(date, departureTime, originId, resolvedDestId, userPin, destPin),
     ]);
   }
 
@@ -190,9 +204,6 @@ export function RouteFinderPanel({
             isPinning={pinTarget === "origin"}
             onSelect={(id) => {
               onOriginChange(id);
-              if (id && (destPin || (effectiveToId && id !== effectiveToId))) {
-                void runSuggest(date, departureTime, id, destPin ? "" : effectiveToId, null, destPin);
-              }
             }}
             onUseCurrentGps={() => onUseCurrentGps("origin")}
             onStartPinMode={() => onStartPinMode("origin")}
@@ -218,9 +229,6 @@ export function RouteFinderPanel({
             isPinning={pinTarget === "destination"}
             onSelect={(id) => {
               setToLocationId(id);
-              if ((userPin || originId) && id) {
-                void runSuggest(date, departureTime, userPin ? "" : originId, id, userPin, null);
-              }
             }}
             onUseCurrentGps={() => onUseCurrentGps("destination")}
             onStartPinMode={() => onStartPinMode("destination")}
