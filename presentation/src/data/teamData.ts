@@ -14,7 +14,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     fullName: "Huỳnh Khắc Kiệt",
     role: "BA · PM · Core Backend",
     accentHex: "#F37021",
-    keywords: ["FOR UPDATE & FIFO", "PayOS Webhook", "CI/CD · Infra"],
+    keywords: ["FOR UPDATE theo chặng", "Đa phương thức · PayOS", "Fleet 2D/3D · CI/CD"],
   },
   {
     id: "phuc",
@@ -22,7 +22,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     fullName: "Huỳnh Hữu Phúc",
     role: "Backend Lead · Spring Boot",
     accentHex: "#0284C7",
-    keywords: ["Auth OTP & JWT", "QR Boarding API", "Cron & SMTP"],
+    keywords: ["Auth OTP · 1 ĐPV/Xe", "Boarding từng trạm k", "Cron & SMTP"],
   },
   {
     id: "tung",
@@ -30,7 +30,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     fullName: "Dương Minh Tùng",
     role: "Backend · Data & QA",
     accentHex: "#16A34A",
-    keywords: ["Flyway Seed Data", "Search & Admin API", "QA Integrity"],
+    keywords: ["20 Tuyến · 14 Ga Metro", "Search & Admin API", "QA & Prepare Demo"],
   },
   {
     id: "thanh",
@@ -38,7 +38,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     fullName: "Nguyễn Khắc Thành",
     role: "Frontend · Student Experience",
     accentHex: "#D97706",
-    keywords: ["Booking & QR Pass", "PayOS Checkout UI", "Strike Appeal UI"],
+    keywords: ["Tìm đường & Map 2D", "Đặt chặng & Ví QR", "Vé của tôi & Appeal"],
   },
   {
     id: "ky",
@@ -46,6 +46,6 @@ export const TEAM_MEMBERS: TeamMember[] = [
     fullName: "Nguyễn Hà Cao Kỳ",
     role: "Frontend · Coordinator & Admin",
     accentHex: "#7C3AED",
-    keywords: ["Trip Management", "Camera QR Scanner", "Admin Portal"],
+    keywords: ["5 Tab /admin · Trip CRUD", "Quét QR & Thu tiền", "Live Fleet 2D/3D"],
   },
 ];

@@ -1,10 +1,13 @@
 export type AccentTone = "orange" | "cyan" | "emerald" | "violet";
 
-export interface TelemetryStat {
+export type FeatureCardIconKey = "compass" | "ticket-check" | "map-pin" | "qr-code";
+
+export interface FeatureValueCard {
   id: string;
-  value: string;
-  label: string;
+  title: string;
+  subtitle: string;
   accent: AccentTone;
+  iconKey: FeatureCardIconKey;
 }
 
 export type RoleIconKey = "graduation-cap" | "radio-tower" | "shield-check";
@@ -20,19 +23,43 @@ export interface RoleActor {
 }
 
 export const HERO_CONTENT = {
-  eyebrow: "FPT UNIVERSITY · FINAL DEFENSE · DT-01",
+  eyebrow: "FPT UNIVERSITY · FINAL PROJECT DEFENSE",
   brandPrefix: "F-BUS",
   brandSuffix: "Shuttle Reservation",
-  tagline: "Đặt chỗ 0 Overbooking · Hàng chờ FIFO · Điểm danh QR thời gian thực",
+  tagline: "20 tuyến đa trạm · 14 ga Metro · Giữ chỗ theo chặng & Đội xe 2D/3D",
   primaryCta: "Xem kiến trúc",
   secondaryCta: "Live Demo",
 } as const;
 
-export const TELEMETRY_STATS: TelemetryStat[] = [
-  { id: "overbooking", value: "0", label: "Overbooking (FOR UPDATE)", accent: "orange" },
-  { id: "states", value: "7", label: "Trạng thái Vé & QR", accent: "cyan" },
-  { id: "roles", value: "3", label: "Vai trò phân quyền RBAC", accent: "violet" },
-  { id: "team", value: "5", label: "Thành viên · 4 ngày Sprint", accent: "emerald" },
+export const FEATURE_VALUE_CARDS: FeatureValueCard[] = [
+  {
+    id: "routing",
+    title: "Tìm đường",
+    subtitle: "Nhanh nhất · Rẻ nhất · Metro",
+    accent: "orange",
+    iconKey: "compass",
+  },
+  {
+    id: "booking",
+    title: "Giữ chỗ chuẩn",
+    subtitle: "Theo chặng · Tự đôn hàng chờ",
+    accent: "cyan",
+    iconKey: "ticket-check",
+  },
+  {
+    id: "tracking",
+    title: "Theo dõi xe",
+    subtitle: "Bản đồ 2D/3D · Vị trí & giờ tới",
+    accent: "violet",
+    iconKey: "map-pin",
+  },
+  {
+    id: "boarding",
+    title: "Lên xe mượt",
+    subtitle: "Quét QR · Ví · Tiền mặt tại bến",
+    accent: "emerald",
+    iconKey: "qr-code",
+  },
 ];
 
 export const ROLE_ACTORS: RoleActor[] = [
@@ -42,8 +69,8 @@ export const ROLE_ACTORS: RoleActor[] = [
     title: "Sinh viên",
     accent: "orange",
     iconKey: "graduation-cap",
-    keywords: ["OTP 1 MSSV ↔ 1 Email", "Thẻ / Vé lẻ PayOS & Ví", "Đặt chỗ · Hủy · QR"],
-    boundary: "Khóa online 7 ngày khi đủ 3 Strike",
+    keywords: ["Tìm đường & Metro", "Đặt chặng · Ví & Thẻ", "Theo dõi xe · Vé QR"],
+    boundary: "Khóa 7 ngày khi đủ 3 lần vi phạm",
   },
   {
     id: "coordinator",
@@ -51,8 +78,8 @@ export const ROLE_ACTORS: RoleActor[] = [
     title: "Điều phối viên",
     accent: "cyan",
     iconKey: "radio-tower",
-    keywords: ["Mở / Sửa / Hủy chuyến", "Quét QR · Vớt Walk-in", "Chốt xuất bến DEPARTED"],
-    boundary: "Không hủy lẻ vé SV · Không gỡ Strike",
+    keywords: ["Phụ trách 1 xe (1 ĐPV/Xe)", "Chốt trạm & Rời bến", "Quét QR · Thu tiền tại xe"],
+    boundary: "Chỉ thao tác trên xe được phân công",
   },
   {
     id: "admin",
@@ -60,24 +87,25 @@ export const ROLE_ACTORS: RoleActor[] = [
     title: "Quản trị viên",
     accent: "violet",
     iconKey: "shield-check",
-    keywords: ["Địa điểm & Tài khoản ĐPV", "Đối soát PayOS · Audit Log", "Duyệt đơn mở khóa Strike"],
+    keywords: ["20 Tuyến · 20 Xe · Phân ĐPV", "Đội xe 2D/3D · Audit Log", "Duyệt mở khóa · Chuẩn bị Demo"],
     boundary: "Không can thiệp điểm danh tại bến",
   },
 ];
 
 export const IN_SCOPE_CHIPS: string[] = [
-  "Auth OTP & JWT RBAC",
-  "Thẻ Tuần/Tháng · Vé lẻ · Ví PayOS",
-  "Đặt chỗ FOR UPDATE & FIFO",
-  "Cut-off T-60p / T-30p / T-15p",
-  "3-Strike & Khiếu nại",
-  "QR Boarding & DEPARTED",
-  "Audit Log & Concurrency Test",
+  "20 Tuyến đa trạm + 14 Ga Metro",
+  "Gợi ý lộ trình Nhanh / Rẻ nhất",
+  "Đặt chỗ & Hàng chờ theo chặng",
+  "Thẻ Tuần/Tháng & Ví QR",
+  "Đội xe 20 chiếc (1 ĐPV = 1 Xe)",
+  "Bản đồ 2D/3D & Vị trí xe",
+  "Điểm danh QR 2 bước tại trạm",
+  "Admin 5 tab & Audit Log",
 ];
 
 export const OUT_OF_SCOPE_CHIPS: string[] = [
-  "GPS realtime / Map SDK",
-  "Đón nhiều chặng biến thiên",
+  "Giữ chỗ ảo chưa thanh toán",
   "Hoàn tiền ra ngân hàng ngoài",
   "Chọn số ghế vật lý (1A, 1B)",
+  "Chuyển nhượng vé giữa SV",
 ];

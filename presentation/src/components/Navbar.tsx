@@ -1,4 +1,4 @@
-import { ArrowUpRight, BusFront, Keyboard } from "lucide-react";
+import { ArrowUpRight, Keyboard } from "lucide-react";
 import type { ChapterId, ChapterMeta } from "../types/presentation";
 
 export interface NavbarProps {
@@ -17,24 +17,18 @@ export function Navbar({
   return (
     <header className="glass-nav sticky top-0 z-40 w-full">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        {/* Brand */}
+        {/* Official F-BUS Brand Logo */}
         <button
           type="button"
           onClick={() => onSelectChapter("context")}
-          className="group flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl px-1 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F37021]"
+          className="group flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl px-1 py-1 text-left transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F37021]"
           aria-label="Về đầu trang F-BUS"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#F37021] to-[#EA580C] text-white shadow-sm shadow-[#F37021]/25 transition-transform duration-200 group-hover:scale-105">
-            <BusFront className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <span className="flex items-center gap-2">
-            <span className="font-display text-base font-extrabold tracking-tight text-slate-900">
-              F-BUS
-            </span>
-            <span className="whitespace-nowrap rounded-md border border-orange-200 bg-orange-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#C2410C]">
-              DT-01
-            </span>
-          </span>
+          <img
+            src={`${import.meta.env.BASE_URL}brand/fbus-logo.png`}
+            alt="F-BUS – FPTU Student Shuttle"
+            className="h-8 w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+          />
         </button>
 
         {/* 5 Chapter Pills */}

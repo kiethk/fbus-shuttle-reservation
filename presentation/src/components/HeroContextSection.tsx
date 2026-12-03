@@ -4,18 +4,23 @@ import {
   ArrowUpRight,
   Ban,
   CheckCircle2,
+  Compass,
   GraduationCap,
+  MapPin,
+  QrCode,
   RadioTower,
   ShieldAlert,
   ShieldCheck,
+  TicketCheck,
 } from "lucide-react";
 import {
+  FEATURE_VALUE_CARDS,
   HERO_CONTENT,
   IN_SCOPE_CHIPS,
   OUT_OF_SCOPE_CHIPS,
   ROLE_ACTORS,
-  TELEMETRY_STATS,
   type AccentTone,
+  type FeatureCardIconKey,
   type RoleIconKey,
 } from "../data/contextData";
 
@@ -26,33 +31,46 @@ export interface HeroContextSectionProps {
 
 const ACCENT_STYLE: Record<
   AccentTone,
-  { value: string; badge: string; iconBg: string; border: string }
+  { badge: string; iconBg: string; border: string; titleColor: string }
 > = {
   orange: {
-    value: "text-[#F37021]",
     badge: "border-orange-200 bg-orange-50 text-[#C2410C]",
     iconBg: "bg-orange-50 text-[#F37021] ring-orange-200/80",
     border: "hover:border-orange-300",
+    titleColor: "text-slate-900",
   },
   cyan: {
-    value: "text-[#0284C7]",
     badge: "border-sky-200 bg-sky-50 text-sky-800",
     iconBg: "bg-sky-50 text-[#0284C7] ring-sky-200/80",
     border: "hover:border-sky-300",
+    titleColor: "text-slate-900",
   },
   violet: {
-    value: "text-[#7C3AED]",
     badge: "border-violet-200 bg-violet-50 text-violet-800",
     iconBg: "bg-violet-50 text-[#7C3AED] ring-violet-200/80",
     border: "hover:border-violet-300",
+    titleColor: "text-slate-900",
   },
   emerald: {
-    value: "text-[#16A34A]",
     badge: "border-emerald-200 bg-emerald-50 text-emerald-800",
     iconBg: "bg-emerald-50 text-[#16A34A] ring-emerald-200/80",
     border: "hover:border-emerald-300",
+    titleColor: "text-slate-900",
   },
 };
+
+function FeatureIcon({ iconKey }: { iconKey: FeatureCardIconKey }) {
+  switch (iconKey) {
+    case "compass":
+      return <Compass className="h-5 w-5" aria-hidden="true" />;
+    case "ticket-check":
+      return <TicketCheck className="h-5 w-5" aria-hidden="true" />;
+    case "map-pin":
+      return <MapPin className="h-5 w-5" aria-hidden="true" />;
+    case "qr-code":
+      return <QrCode className="h-5 w-5" aria-hidden="true" />;
+  }
+}
 
 function RoleIcon({ iconKey }: { iconKey: RoleIconKey }) {
   switch (iconKey) {
@@ -94,7 +112,7 @@ export function HeroContextSection({
             <span>{HERO_CONTENT.brandSuffix}</span>
           </h1>
 
-          <p className="mt-5 max-w-2xl text-base font-medium leading-relaxed text-slate-500 sm:text-xl">
+          <p className="mt-5 max-w-3xl text-base font-medium leading-relaxed text-slate-500 sm:text-xl">
             {HERO_CONTENT.tagline}
           </p>
 
@@ -119,26 +137,33 @@ export function HeroContextSection({
           </div>
         </motion.div>
 
-        {/* 4 Crisp Big-Number Stat Tiles */}
+        {/* 4 User-Value Pillar Cards */}
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, delay: 0.1 }}
-          className="mx-auto mt-12 grid max-w-5xl grid-cols-2 gap-3.5 sm:grid-cols-4"
+          className="mx-auto mt-12 grid max-w-5xl grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
         >
-          {TELEMETRY_STATS.map((stat) => {
-            const tone = ACCENT_STYLE[stat.accent];
+          {FEATURE_VALUE_CARDS.map((card) => {
+            const tone = ACCENT_STYLE[card.accent];
             return (
               <div
-                key={stat.id}
-                className="crisp-card flex flex-col items-center rounded-2xl px-4 py-5 text-center"
+                key={card.id}
+                className={`crisp-card flex flex-col items-start gap-3 rounded-2xl p-5 ${tone.border}`}
               >
-                <span className={`font-display text-3xl font-extrabold sm:text-4xl ${tone.value}`}>
-                  {stat.value}
+                <span
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl ring-1 ${tone.iconBg}`}
+                >
+                  <FeatureIcon iconKey={card.iconKey} />
                 </span>
-                <span className="mt-1.5 text-xs font-semibold text-slate-600">
-                  {stat.label}
-                </span>
+                <div>
+                  <h2 className={`text-base font-extrabold ${tone.titleColor}`}>
+                    {card.title}
+                  </h2>
+                  <p className="mt-1 text-xs font-medium text-slate-500">
+                    {card.subtitle}
+                  </p>
+                </div>
               </div>
             );
           })}
@@ -158,11 +183,11 @@ export function HeroContextSection({
                 01 · ROLES &amp; SCOPE
               </span>
               <h2 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">
-                3 Vai Trò &amp; Phạm Vi MVP
+                3 Vai Trò &amp; Phạm Vi Hệ Thống
               </h2>
             </div>
             <span className="whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-mono text-xs font-semibold text-slate-600">
-              1 Điểm đón → 1 Điểm đến
+              20 Tuyến đa trạm · 14 Ga Metro · 20 Xe
             </span>
           </div>
 
@@ -220,7 +245,7 @@ export function HeroContextSection({
             <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/45 p-4 lg:col-span-8">
               <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>In-Scope MVP</span>
+                <span>In-Scope (Đã triển khai)</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {IN_SCOPE_CHIPS.map((chip) => (

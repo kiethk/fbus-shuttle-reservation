@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { ArrowUp, BusFront } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { TEAM_MEMBERS, type TeamMember } from "../data/teamData";
 
 export interface TeamSectionProps {
@@ -95,12 +95,15 @@ export function TeamSection({ onBackToTop }: TeamSectionProps) {
 
         {/* Minimal Light Footer */}
         <footer className="mt-14 flex flex-col items-center justify-between gap-4 border-t border-slate-200/80 pt-8 sm:flex-row">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F37021] text-white">
-              <BusFront className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="font-display text-sm font-bold text-slate-900">
-              F-BUS Shuttle Reservation [DT-01] · FPT University
+          <div className="flex items-center gap-3">
+            <img
+              src={`${import.meta.env.BASE_URL}brand/fbus-logo.png`}
+              alt="F-BUS – FPTU Student Shuttle"
+              className="h-7 w-auto object-contain"
+            />
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <span className="font-display text-sm font-bold text-slate-700">
+              FPT University · Student Shuttle System
             </span>
           </div>
 

@@ -7,6 +7,7 @@ import {
   Globe,
   GraduationCap,
   Mail,
+  MapPin,
   Monitor,
   Server,
   ShieldCheck,
@@ -196,6 +197,8 @@ function renderSysNodeIcon(nodeId: string, color: string) {
       return <Mail {...iconProps} />;
     case "ext-payos":
       return <CreditCard {...iconProps} />;
+    case "ext-gps":
+      return <MapPin {...iconProps} />;
     default:
       return <Cloud {...iconProps} />;
   }
@@ -462,9 +465,9 @@ function SystemArchitectureSvg({
       {/* Container 1: External Systems */}
       <g>
         <rect
-          x={538}
+          x={492}
           y={22}
-          width={578}
+          width={636}
           height={158}
           rx={18}
           fill={palette.outerBoxFill}
@@ -473,7 +476,7 @@ function SystemArchitectureSvg({
           strokeDasharray="7 6"
         />
         <text
-          x={556}
+          x={510}
           y={46}
           fill={palette.boxLabel}
           fontSize={12}
@@ -533,9 +536,9 @@ function SystemArchitectureSvg({
       {/* Container 3: Render (Cloud Backend & Database) */}
       <g>
         <rect
-          x={538}
+          x={492}
           y={260}
-          width={578}
+          width={636}
           height={358}
           rx={18}
           fill={palette.outerBoxFill}
@@ -545,9 +548,9 @@ function SystemArchitectureSvg({
         />
         {/* Backend inner group */}
         <rect
-          x={558}
+          x={512}
           y={280}
-          width={538}
+          width={596}
           height={134}
           rx={14}
           fill={palette.innerBoxFill}
@@ -556,7 +559,7 @@ function SystemArchitectureSvg({
           strokeDasharray="4 4"
         />
         <text
-          x={574}
+          x={528}
           y={404}
           fill={palette.textMuted}
           fontSize={11}
@@ -567,9 +570,9 @@ function SystemArchitectureSvg({
         </text>
         {/* Database inner group */}
         <rect
-          x={558}
+          x={512}
           y={460}
-          width={538}
+          width={596}
           height={128}
           rx={14}
           fill={palette.innerBoxFill}
@@ -578,7 +581,7 @@ function SystemArchitectureSvg({
           strokeDasharray="4 4"
         />
         <text
-          x={574}
+          x={528}
           y={578}
           fill={palette.textMuted}
           fontSize={11}
@@ -588,7 +591,7 @@ function SystemArchitectureSvg({
           Database
         </text>
         <text
-          x={558}
+          x={512}
           y={606}
           fill={palette.boxLabel}
           fontSize={12.5}
@@ -963,7 +966,7 @@ function ContextDiagramSvg({
           fontWeight={600}
           fontFamily="var(--font-mono)"
         >
-          [DT-01 · FPTU]
+          FPTU STUDENT SHUTTLE
         </text>
       </g>
 

@@ -78,20 +78,20 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     mssv: null,
     scenarioHint:
       "Vào /admin duyệt đơn mở khóa Strike, đối soát PayOS, quản lý điểm đón & xem Audit Log.",
-    accentHex: "#A78BFA",
+    accentHex: "#7C3AED",
     iconKey: "shield",
   },
   {
     id: "coordinator",
     roleLabel: "Điều phối viên",
     category: "coordinator",
-    statusTag: "Quản lý chuyến & QR Boarding",
+    statusTag: "Phụ trách xe & QR",
     email: "demo.coordinator01@fpt.edu.vn",
     password: "Demo@123",
     mssv: null,
     scenarioHint:
-      "Tạo/sửa chuyến, mở Boarding, quét QR sinh viên, vớt Waitlist/Walk-in & chốt DEPARTED.",
-    accentHex: "#38BDF8",
+      "Điều hành chuyến theo xe, quét QR từng trạm, vớt 3 luồng & chốt xuất bến.",
+    accentHex: "#0284C7",
     iconKey: "qr",
   },
   {
@@ -103,8 +103,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     password: "Demo@123",
     mssv: "DM000001",
     scenarioHint:
-      "Đặt chỗ Atomic nhận mã QR FBUS-XXXX & thử hủy vé để kích hoạt đôn hàng chờ FIFO #1.",
-    accentHex: "#22C55E",
+      "Tìm đường Bus/Metro, đặt chặng nhận QR & thử hủy vé để đôn hàng chờ.",
+    accentHex: "#16A34A",
     iconKey: "check",
   },
   {
@@ -116,7 +116,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     password: "Demo@123",
     mssv: "DM000011",
     scenarioHint:
-      "Demo chặn đặt chỗ miễn phí khi hết hạn thẻ, mua Thẻ Tuần/Tháng PayOS QR hoặc Vé lẻ 7k.",
+      "Mua Thẻ Tuần/Tháng hoặc Nạp Ví F-BUS qua chuyển khoản QR.",
     accentHex: "#F37021",
     iconKey: "clock",
   },
@@ -124,13 +124,13 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     id: "student-strikes",
     roleLabel: "Sinh viên",
     category: "student",
-    statusTag: "2 Strike",
+    statusTag: "2 lần vi phạm",
     email: "demo.student29@fpt.edu.vn",
     password: "Demo@123",
     mssv: "DM000029",
     scenarioHint:
-      "Hủy trễ sau mốc T-30p hoặc No-show để kích hoạt Strike thứ 3 & tự động khóa 7 ngày.",
-    accentHex: "#F59E0B",
+      "Hủy trễ hoặc vắng mặt để kiểm tra khóa đặt chỗ 7 ngày.",
+    accentHex: "#D97706",
     iconKey: "alert",
   },
   {
@@ -142,8 +142,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     password: "Demo@123",
     mssv: "DM000030",
     scenarioHint:
-      "Hiển thị banner khóa 7 ngày & gửi đơn khiếu nại mở khóa (Appeal) để Admin phê duyệt.",
-    accentHex: "#F43F5E",
+      "Gửi đơn xin mở khóa để Admin phê duyệt.",
+    accentHex: "#E11D48",
     iconKey: "lock",
   },
 ];
