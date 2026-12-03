@@ -48,7 +48,8 @@ export function TicketCard({
   onPayPending: (ticket: MyTicketItem) => void;
   onTrackBus?: (ticket: MyTicketItem) => void;
 }) {
-  const isPendingPayment = tab === "active" && ticket.status === "PENDING_PAYMENT";
+  const isPendingPayment =
+    tab === "active" && ticket.status === "PENDING_PAYMENT";
   const isPrimary =
     tab === "active" &&
     (ticket.status === "CONFIRMED" || ticket.status === "BOARDED");
@@ -176,7 +177,10 @@ export function TicketCard({
                 className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-4 font-[family-name:var(--font-ui)] text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:cursor-not-allowed disabled:opacity-60 sm:w-full sm:flex-none"
               >
                 {isPaying ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <CreditCard className="h-4 w-4" aria-hidden="true" />
                 )}
@@ -215,7 +219,7 @@ export function TicketCard({
                 className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 font-[family-name:var(--font-ui)] text-xs font-bold text-[#0F172A] transition hover:border-[#F37021] hover:text-[#F37021] sm:w-full sm:flex-none"
               >
                 <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Theo dõi xe 3D</span>
+                <span>Theo dõi</span>
               </button>
             )}
 
