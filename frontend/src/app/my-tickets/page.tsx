@@ -17,6 +17,7 @@ import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanne
 import { BoardingPassModal } from "@/components/tickets/BoardingPassModal";
 import { CancelTicketModal } from "@/components/tickets/CancelTicketModal";
 import { TicketCard } from "@/components/tickets/TicketCard";
+import { TrackBusModal } from "@/components/tickets/TrackBusModal";
 import { StudentPageSkeleton, TicketCardSkeleton } from "@/components/ui/Skeleton";
 import { useStudentSession } from "@/hooks/useStudentSession";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -35,6 +36,7 @@ export default function MyTicketsPage() {
   const [pageError, setPageError] = useState("");
 
   const [qrTicket, setQrTicket] = useState<MyTicketItem | null>(null);
+  const [trackTicket, setTrackTicket] = useState<MyTicketItem | null>(null);
   const [cancelTarget, setCancelTarget] = useState<MyTicketItem | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -274,6 +276,7 @@ export default function MyTicketsPage() {
                 onOpenQr={setQrTicket}
                 onOpenCancel={setCancelTarget}
                 onPayPending={handlePayPending}
+                onTrackBus={setTrackTicket}
               />
             ))}
           </div>
@@ -284,6 +287,11 @@ export default function MyTicketsPage() {
         ticket={qrTicket}
         user={user}
         onClose={() => setQrTicket(null)}
+      />
+
+      <TrackBusModal
+        ticket={trackTicket}
+        onClose={() => setTrackTicket(null)}
       />
 
       <CancelTicketModal

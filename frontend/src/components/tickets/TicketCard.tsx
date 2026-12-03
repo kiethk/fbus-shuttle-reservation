@@ -5,6 +5,7 @@ import {
   Clock,
   CreditCard,
   Loader2,
+  Navigation,
   QrCode,
 } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -37,6 +38,7 @@ export function TicketCard({
   onOpenQr,
   onOpenCancel,
   onPayPending,
+  onTrackBus,
 }: {
   ticket: MyTicketItem;
   tab: "active" | "history";
@@ -44,6 +46,7 @@ export function TicketCard({
   onOpenQr: (ticket: MyTicketItem) => void;
   onOpenCancel: (ticket: MyTicketItem) => void;
   onPayPending: (ticket: MyTicketItem) => void;
+  onTrackBus?: (ticket: MyTicketItem) => void;
 }) {
   const isPendingPayment = tab === "active" && ticket.status === "PENDING_PAYMENT";
   const isPrimary =
@@ -202,6 +205,17 @@ export function TicketCard({
               >
                 <QrCode className="h-4 w-4" aria-hidden="true" />
                 <span>Xem mã QR</span>
+              </button>
+            )}
+
+            {isPrimary && onTrackBus && (
+              <button
+                type="button"
+                onClick={() => onTrackBus(ticket)}
+                className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 font-[family-name:var(--font-ui)] text-xs font-bold text-[#0F172A] transition hover:border-[#F37021] hover:text-[#F37021] sm:w-full sm:flex-none"
+              >
+                <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Theo dõi xe 3D</span>
               </button>
             )}
 

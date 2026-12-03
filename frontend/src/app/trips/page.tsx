@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Bus, List, Map as MapIcon, Radio, RefreshCw } from "lucide-react";
+import { AlertCircle, Box, Bus, List, Map as MapIcon, Radio, RefreshCw } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { DynamicFbusMap } from "@/components/map/DynamicFbusMap";
+import { GpsBusEmbedFrame } from "@/components/map/GpsBusEmbedFrame";
 import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
 import { BookTripModal, type BookTripSegment } from "@/components/trips/BookTripModal";
 import {
@@ -65,6 +66,13 @@ export default function TripsPage() {
   const [destPin, setDestPin] = useState<{ lat: number; lng: number } | null>(null);
   const [pinTarget, setPinTarget] = useState<PinTarget>(null);
   const [mobileView, setMobileView] = useState<"list" | "map">("list");
+  const [mapPanelMode, setMapPanelMode] = useState<"route" | "live3d">("route");
+
+  useEffect(() => {
+    if (pinTarget) {
+      setMapPanelMode("route");
+    }
+  }, [pinTarget]);
 
   const handleSelectOption = useCallback((opt: RoutingOptionItem | null) => {
     setPreviewTripId(null);
@@ -645,68 +653,125 @@ export default function TripsPage() {
             } xl:sticky xl:top-6 xl:self-start space-y-3`}
           >
             <div className="fbus-card rounded-2xl p-3.5 sm:p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
                   <h3 className="font-display text-sm font-extrabold text-[#0F172A]">
                     Bản đồ tuyến &amp; vị trí xe F-BUS trực tuyến
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    {pinTarget === "destination"
-                      ? "Đang chọn ghim ĐIỂM ĐẾN — bấm vào vị trí bất kỳ trên bản đồ"
-                      : pinTarget === "origin"
-                        ? "Đang chọn ghim ĐIỂM XUẤT PHÁT — bấm vào vị trí bất kỳ trên bản đồ"
-                        : "Bấm vào chấm trạm trên tuyến để đổi trạm lên · Bấm thẻ chuyến để xem cả tuyến"}
+                    {mapPanelMode === "live3d"
+                      ? previewTrip
+                        ? `Đang theo dõi 3D Xe ${previewTrip.vehicleCode} · Bấm "Tìm đường" để chọn trạm hoặc đặt ghim`
+                        : "Xem vị trí toàn đoàn xe chạy 3D theo thời gian thực"
+                      : pinTarget === "destination"
+                        ? "Đang chọn ghim ĐIỂM ĐẾN — bấm vào vị trí bất kỳ trên bản đồ"
+                        : pinTarget === "origin"
+                          ? "Đang chọn ghim ĐIỂM XUẤT PHÁT — bấm vào vị trí bất kỳ trên bản đồ"
+                          : "Bấm vào chấm trạm trên tuyến để đổi trạm lên · Bấm thẻ chuyến để xem cả tuyến"}
                   </p>
                 </div>
-                {liveTrips.some((t) => t.hasLiveTelemetry) && (
-                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                    <Radio className="h-3 w-3 shrink-0 animate-pulse" />
-                    {liveTrips.filter((t) => t.hasLiveTelemetry).length} xe đang chạy
-                  </span>
-                )}
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {liveTrips.some((t) => t.hasLiveTelemetry) && (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                      <Radio className="h-3 w-3 shrink-0 animate-pulse" aria-hidden="true" />
+                      {liveTrips.filter((t) => t.hasLiveTelemetry).length} xe chạy
+                    </span>
+                  )}
+
+                  <div
+                    role="tablist"
+                    aria-label="Chế độ hiển thị bản đồ"
+                    className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mapPanelMode === "route"}
+                      onClick={() => setMapPanelMode("route")}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 transition ${
+                        mapPanelMode === "route"
+                          ? "bg-[#0F172A] text-white shadow-xs"
+                          : "text-slate-600 hover:text-[#0F172A]"
+                      }`}
+                    >
+                      <MapIcon className="h-3 w-3" aria-hidden="true" />
+                      <span>Tìm đường</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mapPanelMode === "live3d"}
+                      onClick={() => {
+                        setPinTarget(null);
+                        setMapPanelMode("live3d");
+                      }}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 transition ${
+                        mapPanelMode === "live3d"
+                          ? "bg-[#F37021] text-white shadow-xs"
+                          : "text-slate-600 hover:text-[#0F172A]"
+                      }`}
+                    >
+                      <Box className="h-3 w-3" aria-hidden="true" />
+                      <span>Xe 3D</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-              <DynamicFbusMap
-                locations={locations}
-                liveTrips={liveTrips}
-                selectedOption={selectedOption}
-                previewTrip={previewTrip}
-                userPin={userPin}
-                destPin={destPin}
-                pinSelectMode={Boolean(pinTarget)}
-                onMapClickPin={(lat, lng) => {
-                  setPreviewTripId(null);
-                  if (pinTarget === "destination") {
-                    setDestPin({ lat, lng });
-                  } else {
+
+              {mapPanelMode === "live3d" ? (
+                <GpsBusEmbedFrame
+                  tripId={previewTrip?.tripId ?? null}
+                  vehicleCode={previewTrip?.vehicleCode ?? null}
+                  theme="light"
+                  view="3d"
+                  follow={Boolean(previewTrip)}
+                  heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
+                />
+              ) : (
+                <DynamicFbusMap
+                  locations={locations}
+                  liveTrips={liveTrips}
+                  selectedOption={selectedOption}
+                  previewTrip={previewTrip}
+                  userPin={userPin}
+                  destPin={destPin}
+                  pinSelectMode={Boolean(pinTarget)}
+                  onMapClickPin={(lat, lng) => {
+                    setPreviewTripId(null);
+                    if (pinTarget === "destination") {
+                      setDestPin({ lat, lng });
+                    } else {
+                      setOriginId("");
+                      setUserPin({ lat, lng });
+                    }
+                    setPinTarget(null);
+                    setMobileView("list");
+                  }}
+                  onDragOriginPin={(lat, lng) => {
+                    setPreviewTripId(null);
                     setOriginId("");
                     setUserPin({ lat, lng });
-                  }
-                  setPinTarget(null);
-                  setMobileView("list");
-                }}
-                onDragOriginPin={(lat, lng) => {
-                  setPreviewTripId(null);
-                  setOriginId("");
-                  setUserPin({ lat, lng });
-                }}
-                onDragDestPin={(lat, lng) => {
-                  setPreviewTripId(null);
-                  setDestPin({ lat, lng });
-                }}
-                onSelectStopFromMap={(locId) => {
-                  const previewLastStop = previewTrip?.stops?.[previewTrip.stops.length - 1];
-                  if (previewLastStop && previewLastStop.locationId !== locId) {
-                    setExternalDestId(previewLastStop.locationId);
-                  } else {
-                    setExternalDestId("");
-                  }
-                  setPreviewTripId(null);
-                  setOriginId(locId);
-                  setMapStopTrigger((c) => c + 1);
-                  setMobileView("list");
-                }}
-                heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
-              />
+                  }}
+                  onDragDestPin={(lat, lng) => {
+                    setPreviewTripId(null);
+                    setDestPin({ lat, lng });
+                  }}
+                  onSelectStopFromMap={(locId) => {
+                    const previewLastStop = previewTrip?.stops?.[previewTrip.stops.length - 1];
+                    if (previewLastStop && previewLastStop.locationId !== locId) {
+                      setExternalDestId(previewLastStop.locationId);
+                    } else {
+                      setExternalDestId("");
+                    }
+                    setPreviewTripId(null);
+                    setOriginId(locId);
+                    setMapStopTrigger((c) => c + 1);
+                    setMobileView("list");
+                  }}
+                  heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
+                />
+              )}
             </div>
           </aside>
         </div>
