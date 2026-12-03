@@ -483,7 +483,7 @@ export const SWIMLANE_FLOWS: SwimlaneFlowDefinition[] = [
         lines: ["Xác thực đúng trip_id & 7-state", "Sai chuyến / Đã hủy → Báo đỏ ngay"],
         walkthroughTitle: "Quét QR camera kiểm tra trip_id & 7-State Machine",
         walkthroughSummary:
-          "ĐPV quét mã QR (html5-qrcode) hoặc nhập MSSV/Mã vé. State Machine 7 trạng thái xác thực đúng trip_id và trạng thái hợp lệ (BR-09): vé CONFIRMED → BOARDED; vé sai chuyến hoặc đã hủy lập tức báo đỏ.",
+          "ĐPV quét mã QR hoặc nhập MSSV/Mã vé. State Machine 7 trạng thái xác thực đúng trip_id và trạng thái hợp lệ (BR-09): vé CONFIRMED → BOARDED; vé sai chuyến hoặc đã hủy lập tức báo đỏ.",
         ruleBadge: "BR-09 · Anti Wrong-Trip · 7 States",
         incomingEdgeLabel: "Quét QR SV",
       },
