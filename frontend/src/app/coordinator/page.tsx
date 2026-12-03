@@ -742,7 +742,7 @@ export default function CoordinatorPage() {
             {viewMode === "boarding" && (
               <div className="fbus-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs text-slate-600">
                 <span>
-                  Chuyến đang trong khung điểm danh (<strong className="text-[#EA580C]">T-15p → T+60p</strong>) được ưu tiên lên đầu. Chọn một chuyến để mở máy quét QR.
+                  Chuyến sắp khởi hành (<strong className="text-[#EA580C]">trong 15 phút trước giờ chạy</strong>) được xếp lên đầu. Chọn một chuyến để mở máy quét QR.
                 </span>
                 <span className="font-mono font-bold text-[#0F172A]">
                   {boardingQueueTrips.length} chuyến đang mở hôm nay
