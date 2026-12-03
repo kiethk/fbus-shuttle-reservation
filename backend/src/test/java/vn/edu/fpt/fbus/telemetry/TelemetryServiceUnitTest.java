@@ -1,6 +1,7 @@
 package vn.edu.fpt.fbus.telemetry;
 
 import org.junit.jupiter.api.Test;
+import vn.edu.fpt.fbus.reservation.service.BoardingService;
 import vn.edu.fpt.fbus.telemetry.dto.LiveFleetTripItem;
 import vn.edu.fpt.fbus.telemetry.dto.TelemetryPingRequest;
 import vn.edu.fpt.fbus.telemetry.entity.TripTelemetry;
@@ -8,10 +9,12 @@ import vn.edu.fpt.fbus.telemetry.repository.TripTelemetryRepository;
 import vn.edu.fpt.fbus.telemetry.service.TelemetryService;
 import vn.edu.fpt.fbus.trip.entity.Location;
 import vn.edu.fpt.fbus.trip.entity.Route;
+import vn.edu.fpt.fbus.trip.entity.RouteStop;
 import vn.edu.fpt.fbus.trip.entity.Trip;
 import vn.edu.fpt.fbus.trip.entity.Vehicle;
 import vn.edu.fpt.fbus.trip.enums.LocationKind;
 import vn.edu.fpt.fbus.trip.enums.RouteServiceType;
+import vn.edu.fpt.fbus.trip.enums.TripStatus;
 import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
 import vn.edu.fpt.fbus.trip.repository.VehicleRepository;
@@ -192,5 +195,49 @@ class TelemetryServiceUnitTest {
         assertEquals(2, vehicles.size());
         assertEquals("19", vehicles.get(0).vehicleCode());
         assertEquals("20", vehicles.get(1).vehicleCode());
+    }
+
+    @Test
+    void recordPingCompletedAtFinalStopTriggersAutoCompletionOnlyAfterStart() {
+        TripRepository tripRepo = mock(TripRepository.class);
+        RouteStopRepository routeStopRepo = mock(RouteStopRepository.class);
+        VehicleRepository vehicleRepo = mock(VehicleRepository.class);
+        TripTelemetryRepository telemetryRepo = mock(TripTelemetryRepository.class);
+        BoardingService boardingService = mock(BoardingService.class);
+
+        UUID tripId = UUID.randomUUID();
+        Trip startedTrip = buildSampleTrip(tripId, "17");
+        when(startedTrip.getStatus()).thenReturn(TripStatus.OPEN);
+        when(tripRepo.findById(tripId)).thenReturn(Optional.of(startedTrip));
+
+        RouteStop stop1 = new RouteStop();
+        stop1.setStopOrder(1);
+        RouteStop stop2 = new RouteStop();
+        stop2.setStopOrder(2);
+        when(routeStopRepo.findByRouteIdOrderByStopOrderAsc(any())).thenReturn(List.of(stop1, stop2));
+
+        TelemetryService service = new TelemetryService(
+                tripRepo, routeStopRepo, vehicleRepo, telemetryRepo, "dev-key", boardingService
+        );
+
+        service.recordPing(new TelemetryPingRequest(
+                tripId, "17", 10.841021, 106.80982, 0.0, 84.0, 2, 122.0,
+                "COMPLETED", "DEPOT_IDLE", 4.0875, 4.0875, 0.0
+        ));
+        verify(boardingService).completeTripFromTelemetry(eq(tripId), any(Instant.class));
+
+        // Future unstarted trip must NOT auto-complete on stale/demo COMPLETED ping
+        UUID futureTripId = UUID.randomUUID();
+        Trip futureTrip = buildSampleTrip(futureTripId, "19");
+        when(futureTrip.getStatus()).thenReturn(TripStatus.OPEN);
+        when(futureTrip.getDepartureTime()).thenReturn(Instant.now().plusSeconds(1800));
+        when(futureTrip.getBoardingOpenedAt()).thenReturn(null);
+        when(tripRepo.findById(futureTripId)).thenReturn(Optional.of(futureTrip));
+
+        service.recordPing(new TelemetryPingRequest(
+                futureTripId, "19", 10.841021, 106.80982, 0.0, 84.0, 2, 122.0,
+                "COMPLETED", "DEPOT_IDLE", 4.0, 4.0, 0.0
+        ));
+        verify(boardingService, never()).completeTripFromTelemetry(eq(futureTripId), any(Instant.class));
     }
 }

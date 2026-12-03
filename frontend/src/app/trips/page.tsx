@@ -662,6 +662,7 @@ export default function TripsPage() {
                       trip={trip}
                       payingTripId={payingTripId}
                       disabled={Boolean(selectedTrip)}
+                      selectedOriginId={originId}
                       matchBadge={matchBadge}
                       isPreviewed={
                         previewTripId
@@ -685,7 +686,24 @@ export default function TripsPage() {
                           : undefined
                       }
                       onBook={(t) => {
-                        setSelectedSegment(null);
+                        const stops = t.stops ?? [];
+                        const lastStop = stops[stops.length - 1];
+                        const matchedStop =
+                          originId && stops.length > 1
+                            ? stops.slice(0, -1).find((s) => s.locationId === originId)
+                            : undefined;
+                        if (matchedStop && lastStop && matchedStop.stopOrder < lastStop.stopOrder) {
+                          setSelectedSegment({
+                            fromName: matchedStop.name,
+                            toName: lastStop.name,
+                            boardingStopOrder: matchedStop.stopOrder,
+                            alightingStopOrder: lastStop.stopOrder,
+                            departureTime: matchedStop.departureTime,
+                            vehicleCode: null,
+                          });
+                        } else {
+                          setSelectedSegment(null);
+                        }
                         setSelectedTrip(t);
                       }}
                       onPayPending={handlePayPending}

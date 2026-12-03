@@ -20,6 +20,7 @@ export function TripCard({
   trip,
   payingTripId,
   disabled,
+  selectedOriginId,
   matchBadge,
   isPreviewed = false,
   onPreviewOnMap,
@@ -29,12 +30,22 @@ export function TripCard({
   trip: TripItem;
   payingTripId: string | null;
   disabled: boolean;
+  selectedOriginId?: string;
   matchBadge?: string | null;
   isPreviewed?: boolean;
   onPreviewOnMap?: () => void;
   onBook: (trip: TripItem) => void;
   onPayPending: (trip: TripItem) => void;
 }) {
+  const stops = trip.stops ?? [];
+  const matchedStop =
+    selectedOriginId && stops.length > 1
+      ? stops.slice(0, -1).find((s) => s.locationId === selectedOriginId)
+      : undefined;
+  const displayDepartureTime = matchedStop?.departureTime ?? trip.departureTime;
+  const displayOriginName = matchedStop?.name ?? trip.origin.name;
+  const hasIntermediateBoarding = Boolean(matchedStop && matchedStop.stopOrder > 1);
+
   const occupancyPct = Math.min(
     100,
     Math.round((trip.confirmedCount / Math.max(1, trip.capacity)) * 100),
@@ -67,9 +78,24 @@ export function TripCard({
       {/* Row 1: Departure Time + Badges + Seat Availability */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-2xl font-extrabold tracking-tight text-[#0F172A]">
-            {formatTimeVN(trip.departureTime)}
-          </span>
+          <div>
+            <span className="font-mono text-2xl font-extrabold tracking-tight text-[#0F172A]">
+              {formatTimeVN(displayDepartureTime)}
+            </span>
+            {hasIntermediateBoarding && (
+              <span className="ml-2 text-[11px] font-medium text-slate-500">
+                (Trạm đầu {formatTimeVN(trip.departureTime)})
+              </span>
+            )}
+          </div>
+
+          {trip.tripPhase === "BOARDING" && <StatusBadge status="BOARDING" />}
+          {trip.tripPhase === "IN_TRANSIT" && (
+            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+              Xe đang qua trạm {trip.currentBoardingStopOrder ?? 2}
+            </span>
+          )}
 
           {matchBadge && (
             <span className="inline-flex items-center whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#2563EB]">
@@ -113,12 +139,46 @@ export function TripCard({
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1.5">
           <h3 className="font-display text-[15px] font-bold leading-snug text-[#0F172A]">
-            {trip.origin.name}{" "}
+            {displayOriginName}{" "}
             <span className="text-[#EA580C]" aria-hidden="true">
               →
             </span>{" "}
             {trip.destination.name}
           </h3>
+
+          {stops.length > 2 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+              {stops.map((stop, idx) => {
+                const isSelectedStop = matchedStop?.locationId === stop.locationId;
+                const isCurrentOrPast =
+                  (trip.currentBoardingStopOrder ?? 1) > stop.stopOrder &&
+                  idx < stops.length - 1;
+                return (
+                  <span key={`${stop.stopOrder}-${stop.locationId}`} className="inline-flex items-center gap-1">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 ${
+                        isSelectedStop
+                          ? "bg-orange-50 font-bold text-[#EA580C] ring-1 ring-orange-200"
+                          : isCurrentOrPast
+                            ? "bg-slate-100 text-slate-400 line-through"
+                            : "bg-slate-100/80 text-slate-600"
+                      }`}
+                    >
+                      <span className="font-mono font-semibold">
+                        {formatTimeVN(stop.departureTime)}
+                      </span>
+                      <span>{stop.name}</span>
+                    </span>
+                    {idx < stops.length - 1 && (
+                      <span className="text-slate-300" aria-hidden="true">
+                        →
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
             {trip.origin.addressNote && (

@@ -31,6 +31,19 @@ function buildTripMeta(ticket: MyTicketItem): string {
   return parts.join(" | ");
 }
 
+function getTripPhaseText(ticket: MyTicketItem): string | null {
+  const phase = ticket.tripInfo.tripPhase;
+  if (!phase) return null;
+  if (phase === "BOARDING") return "Đang điểm danh";
+  if (phase === "IN_TRANSIT") {
+    const stopOrder = ticket.tripInfo.currentBoardingStopOrder;
+    return stopOrder && stopOrder > 1 ? `Xe đang qua trạm ${stopOrder}` : "Xe đang chạy";
+  }
+  if (phase === "COMPLETED") return "Chuyến đã hoàn thành";
+  if (phase === "CANCELLED") return "Chuyến đã hủy";
+  return null;
+}
+
 export function TicketCard({
   ticket,
   tab,
@@ -53,10 +66,17 @@ export function TicketCard({
   const isPrimary =
     tab === "active" &&
     (ticket.status === "CONFIRMED" || ticket.status === "BOARDED");
+  const isBoardedActive = tab === "active" && ticket.status === "BOARDED";
   const isWaitlisted = tab === "active" && ticket.status === "WAITLISTED";
   const showCancel =
     tab === "active" && ticket.canCancel && ticket.status !== "BOARDED";
   const isPaying = payingId === ticket.id;
+  const tripPhaseText = getTripPhaseText(ticket);
+  const hasLaterStopTime = Boolean(
+    ticket.tripInfo.routeDepartureTime &&
+      formatTimeVN(ticket.tripInfo.routeDepartureTime) !==
+        formatTimeVN(ticket.tripInfo.departureTime),
+  );
 
   const countdown = useCountdown(
     isPendingPayment ? ticket.paymentExpiresAt : null,
@@ -126,6 +146,16 @@ export function TicketCard({
               <span className="font-medium text-slate-600">{metaLine}</span>
             </>
           )}
+          {tripPhaseText && (
+            <>
+              <span aria-hidden="true" className="text-slate-300">
+                |
+              </span>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                {tripPhaseText}
+              </span>
+            </>
+          )}
         </div>
 
         {isPendingPayment && ticket.paymentExpiresAt && (
@@ -154,9 +184,16 @@ export function TicketCard({
             <span className="w-14 shrink-0 font-display text-lg font-extrabold tracking-tight text-[#0F172A]">
               {formatTimeVN(ticket.tripInfo.departureTime)}
             </span>
-            <span className="truncate text-sm font-bold text-[#0F172A]">
-              {ticket.tripInfo.origin}
-            </span>
+            <div className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-bold text-[#0F172A]">
+                {ticket.tripInfo.origin}
+              </span>
+              {hasLaterStopTime && ticket.tripInfo.routeDepartureTime && (
+                <span className="block text-[11px] text-slate-500">
+                  Xuất phát từ trạm đầu lúc {formatTimeVN(ticket.tripInfo.routeDepartureTime)}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Vertical rail */}
@@ -206,15 +243,48 @@ export function TicketCard({
                       : "Thanh toán 7.000₫"}
                 </span>
               </button>
+            ) : isBoardedActive ? (
+              <>
+                {onTrackBus && (
+                  <button
+                    type="button"
+                    onClick={() => onTrackBus(ticket)}
+                    className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#0F172A] px-4 font-[family-name:var(--font-ui)] text-xs font-extrabold text-white transition hover:bg-slate-800 sm:w-full sm:flex-none"
+                  >
+                    <Navigation className="h-3.5 w-3.5 text-[#EA580C]" aria-hidden="true" />
+                    <span>Theo dõi</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenQr(ticket)}
+                  className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 font-[family-name:var(--font-ui)] text-xs font-bold text-slate-600 transition hover:border-slate-300 hover:text-[#0F172A] sm:w-full sm:flex-none"
+                >
+                  <QrCode className="h-4 w-4" aria-hidden="true" />
+                  <span>Xem mã QR</span>
+                </button>
+              </>
             ) : isPrimary ? (
-              <button
-                type="button"
-                onClick={() => onOpenQr(ticket)}
-                className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-4 font-[family-name:var(--font-ui)] text-xs font-extrabold text-white transition hover:bg-[#DC5F14] sm:w-full sm:flex-none"
-              >
-                <QrCode className="h-4 w-4" aria-hidden="true" />
-                <span>Mở thẻ QR lên xe</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenQr(ticket)}
+                  className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-4 font-[family-name:var(--font-ui)] text-xs font-extrabold text-white transition hover:bg-[#DC5F14] sm:w-full sm:flex-none"
+                >
+                  <QrCode className="h-4 w-4" aria-hidden="true" />
+                  <span>Mở thẻ QR lên xe</span>
+                </button>
+                {onTrackBus && (
+                  <button
+                    type="button"
+                    onClick={() => onTrackBus(ticket)}
+                    className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 font-[family-name:var(--font-ui)] text-xs font-bold text-[#0F172A] transition hover:border-[#F37021] hover:text-[#F37021] sm:w-full sm:flex-none"
+                  >
+                    <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Theo dõi</span>
+                  </button>
+                )}
+              </>
             ) : (
               <button
                 type="button"
@@ -223,17 +293,6 @@ export function TicketCard({
               >
                 <QrCode className="h-4 w-4" aria-hidden="true" />
                 <span>Xem mã QR</span>
-              </button>
-            )}
-
-            {isPrimary && onTrackBus && (
-              <button
-                type="button"
-                onClick={() => onTrackBus(ticket)}
-                className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 font-[family-name:var(--font-ui)] text-xs font-bold text-[#0F172A] transition hover:border-[#F37021] hover:text-[#F37021] sm:w-full sm:flex-none"
-              >
-                <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Theo dõi</span>
               </button>
             )}
 

@@ -5,6 +5,9 @@ export type BadgeStatus =
   | "WAITLISTED"
   | "PENDING_PAYMENT"
   | "BOARDED"
+  | "COMPLETED"
+  | "BOARDING"
+  | "IN_TRANSIT"
   | "CANCELLED"
   | "NO_SHOW"
   | "EXPIRED"
@@ -152,6 +155,14 @@ export interface TripMyReservation {
   paymentExpiresAt?: string | null;
 }
 
+export interface TripStopScheduleItem {
+  stopOrder: number;
+  locationId: string;
+  name: string;
+  estimatedOffsetMins: number;
+  departureTime: string;
+}
+
 export interface TripItem {
   id: string;
   origin: LocationItem;
@@ -163,6 +174,9 @@ export interface TripItem {
   waitlistCount: number;
   status: BadgeStatus;
   myReservation: TripMyReservation | null;
+  tripPhase?: BadgeStatus | string;
+  currentBoardingStopOrder?: number;
+  stops?: TripStopScheduleItem[];
   backup?: boolean;
   parentTripId?: string | null;
 }
@@ -175,6 +189,9 @@ export interface TripBrief {
   addressNote?: string | null;
   vehicleCode?: string | null;
   licensePlate?: string | null;
+  tripPhase?: BadgeStatus | string | null;
+  currentBoardingStopOrder?: number | null;
+  routeDepartureTime?: string | null;
 }
 
 export interface MyTicketItem {

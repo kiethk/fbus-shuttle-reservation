@@ -16,7 +16,33 @@ public record TripSearchResponse(List<TripSearchItem> trips) {
             int availableSeats,
             long waitlistCount,
             String status,
-            MyReservation myReservation
+            MyReservation myReservation,
+            String tripPhase,
+            int currentBoardingStopOrder,
+            List<StopSchedule> stops
+    ) {
+        public TripSearchItem(
+                UUID id,
+                OriginLocation origin,
+                DestinationLocation destination,
+                OffsetDateTime departureTime,
+                int capacity,
+                long confirmedCount,
+                int availableSeats,
+                long waitlistCount,
+                String status,
+                MyReservation myReservation) {
+            this(id, origin, destination, departureTime, capacity, confirmedCount, availableSeats, waitlistCount,
+                    status, myReservation, "OPEN", 1, List.of());
+        }
+    }
+
+    public record StopSchedule(
+            int stopOrder,
+            UUID locationId,
+            String name,
+            int estimatedOffsetMins,
+            OffsetDateTime departureTime
     ) {
     }
 

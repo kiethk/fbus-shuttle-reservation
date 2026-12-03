@@ -28,13 +28,13 @@ export function DepartConfirmModal({
       <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
         <h2 className="font-display text-lg font-extrabold text-[#0F172A]">
           {isCutoff
-            ? "Chốt vắng mặt (Đến giờ khởi hành)"
-            : "Xác nhận Xe đã rời bến"}
+            ? "Chốt vắng mặt"
+            : "Hoàn thành chuyến & Chốt điểm danh cuối tuyến"}
         </h2>
         <p className="mt-2 text-xs leading-relaxed text-slate-600">
           {isCutoff
             ? "Thao tác này sẽ xử lý các vé chưa lên xe của chuyến "
-            : "Chốt rời bến sẽ khóa hoàn toàn điểm danh chuyến "}
+            : "Hoàn thành chuyến sẽ đóng hoàn toàn việc điểm danh của chuyến "}
           <strong className="text-[#0F172A]">
             {formatTimeVN(roster.trip.departureTime)} · {roster.trip.origin} →{" "}
             {roster.trip.destination}
@@ -45,7 +45,7 @@ export function DepartConfirmModal({
           {pendingCount > 0 && (
             <li>
               <strong>{pendingCount}</strong> vé chưa lên xe sẽ chuyển sang{" "}
-              <strong className="text-rose-600">Vắng mặt (+1 lần vi phạm)</strong> để nhả ghế trống.
+              <strong className="text-rose-600">Vắng mặt (+1 lần vi phạm)</strong>.
             </li>
           )}
           {roster.waitlist.length > 0 && (
@@ -57,10 +57,12 @@ export function DepartConfirmModal({
           {isCutoff ? (
             <li>
               <strong>Xe vẫn đang ở bến:</strong> Sau khi chốt, bạn có thể đón thêm khách vào
-              các ghế vừa nhả (khách đã chốt vắng mặt nếu tới trễ sẽ lên xe như khách vãng lai).
+              các ghế vừa nhả.
             </li>
           ) : (
-            <li>Khóa hoàn toàn việc quét QR, đón khách và chuyển chuyến sang trạng thái rời bến.</li>
+            <li>
+              Các vé đã lên xe sẽ chuyển sang trạng thái <strong>Đã hoàn thành</strong> ở lịch sử sinh viên.
+            </li>
           )}
         </ul>
         <div className="mt-5 flex justify-end gap-2">
@@ -85,8 +87,8 @@ export function DepartConfirmModal({
             {submitting
               ? "Đang xử lý..."
               : isCutoff
-                ? "Chốt vắng mặt & Mở vớt ghế"
-                : "Xác nhận rời bến"}
+                ? "Chốt vắng mặt"
+                : "Hoàn thành chuyến"}
           </button>
         </div>
       </div>

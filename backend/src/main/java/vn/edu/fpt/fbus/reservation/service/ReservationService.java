@@ -124,6 +124,9 @@ public class ReservationService {
         if (boardingOrder < 1 || alightingOrder > lastStopOrder || boardingOrder >= alightingOrder) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chặng đón/trả không hợp lệ");
         }
+        if (boardingOrder < trip.getCurrentBoardingStopOrder()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã rời trạm đón này");
+        }
 
         Location boardingLoc = resolveStopLocation(trip, stops, boardingOrder, true);
         Location alightingLoc = resolveStopLocation(trip, stops, alightingOrder, false);
@@ -245,7 +248,10 @@ public class ReservationService {
                 boardingLoc.getName(),
                 alightingLoc.getName(),
                 vCode,
-                vPlate
+                vPlate,
+                Trip.resolvePhase(trip, now),
+                trip.getCurrentBoardingStopOrder(),
+                trip.getDepartureTime()
         );
         return new ReservationResponse(
                 reservation.getId(),
@@ -276,6 +282,9 @@ public class ReservationService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
         if (trip.getStatus() != TripStatus.OPEN) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến đã đóng hoặc bị hủy");
+        }
+        if (reservation.getBoardingStopOrder() < trip.getCurrentBoardingStopOrder()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã rời trạm đón, không thể hủy vé");
         }
         User user = userRepo.findByIdForUpdate(authUser.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản"));
@@ -403,13 +412,22 @@ public class ReservationService {
             }
         }
 
+        Instant statusNow = Instant.now();
         int cutoffCancelMins = configService.getInt("cutoff_cancel_mins", 30);
         return list.stream().map(r -> {
             Trip trip = r.getTrip();
+            boolean tripClosed = trip.getStatus() != TripStatus.OPEN;
+            boolean alightedOnActiveTrip = r.getStatus() == ReservationStatus.BOARDED
+                    && trip.getCurrentBoardingStopOrder() >= r.getAlightingStopOrder();
+            boolean finishedRide = tripClosed || alightedOnActiveTrip;
+            String displayStatus = (finishedRide && r.getStatus() == ReservationStatus.BOARDED)
+                    ? "COMPLETED"
+                    : r.getStatus().name();
             boolean canCancel = (r.getStatus() == ReservationStatus.CONFIRMED
                     || r.getStatus() == ReservationStatus.WAITLISTED
                     || r.getStatus() == ReservationStatus.PENDING_PAYMENT)
-                    && trip.getStatus() == TripStatus.OPEN;
+                    && trip.getStatus() == TripStatus.OPEN
+                    && r.getBoardingStopOrder() >= trip.getCurrentBoardingStopOrder();
             Instant effectiveBoardingTime = resolveEffectiveBoardingTime(trip, r);
             Instant cancelDeadline = effectiveBoardingTime.minus(Duration.ofMinutes(cutoffCancelMins));
             String originName = r.getBoardingLocation() != null
@@ -428,7 +446,10 @@ public class ReservationService {
                     originName,
                     destName,
                     vCode,
-                    vPlate
+                    vPlate,
+                    Trip.resolvePhase(trip, statusNow),
+                    trip.getCurrentBoardingStopOrder(),
+                    trip.getDepartureTime()
             );
             Integer waitlistPos = r.getStatus() == ReservationStatus.WAITLISTED
                     ? positionMap.get(r.getId())
@@ -436,7 +457,7 @@ public class ReservationService {
             return new MyReservationItem(
                     r.getId(),
                     r.getTicketCode(),
-                    r.getStatus().name(),
+                    displayStatus,
                     waitlistPos,
                     tripBrief,
                     r.getTicketCode(),

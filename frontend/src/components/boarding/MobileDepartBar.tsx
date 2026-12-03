@@ -2,25 +2,21 @@
 
 interface MobileDepartBarProps {
   visible: boolean;
-  cutoffDone: boolean;
   boardedPct: number;
   boardedCount: number;
   capacity: number;
   availableSeats: number;
   submitting: boolean;
-  onOpenCutoffModal: () => void;
   onOpenDepartModal: () => void;
 }
 
 export function MobileDepartBar({
   visible,
-  cutoffDone,
   boardedPct,
   boardedCount,
   capacity,
   availableSeats,
   submitting,
-  onOpenCutoffModal,
   onOpenDepartModal,
 }: MobileDepartBarProps) {
   if (!visible) return null;
@@ -35,23 +31,13 @@ export function MobileDepartBar({
           <p className="text-[11px] text-slate-500">Còn trống {availableSeats} ghế</p>
         </div>
         <div className="flex flex-1 justify-end gap-2">
-          {!cutoffDone && (
-            <button
-              type="button"
-              onClick={onOpenCutoffModal}
-              disabled={submitting}
-              className="min-h-[44px] rounded-xl bg-[#EA580C] px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#DC5F14] disabled:opacity-50"
-            >
-              Chốt vắng mặt
-            </button>
-          )}
           <button
             type="button"
             onClick={onOpenDepartModal}
             disabled={submitting}
             className="min-h-[44px] rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs font-bold text-white shadow-md hover:bg-slate-800 disabled:opacity-50"
           >
-            Rời bến
+            Hoàn thành chuyến
           </button>
         </div>
       </div>

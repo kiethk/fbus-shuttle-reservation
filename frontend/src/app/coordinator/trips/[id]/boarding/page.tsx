@@ -797,26 +797,12 @@ export default function BoardingPage() {
 
               <button
                 type="button"
-                onClick={() => setDepartModalMode("cutoff")}
-                disabled={submitting || cutoffDone}
-                className={`hidden items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition disabled:opacity-60 lg:inline-flex ${
-                  cutoffDone
-                    ? "border border-amber-200 bg-amber-50 text-amber-800"
-                    : "bg-[#EA580C] text-white shadow-sm hover:bg-[#DC5F14]"
-                }`}
-              >
-                <Flag className="h-3.5 w-3.5" />
-                <span>{cutoffDone ? "Đã chốt vắng mặt" : "Chốt vắng mặt"}</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setDepartModalMode("depart")}
                 disabled={submitting}
                 className="hidden items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white shadow-md transition hover:bg-slate-800 disabled:opacity-50 lg:inline-flex"
               >
                 <Flag className="h-3.5 w-3.5 text-[#EA580C]" />
-                <span>Xác nhận rời bến</span>
+                <span>Hoàn thành chuyến</span>
               </button>
             </div>
           )}
@@ -1000,13 +986,11 @@ export default function BoardingPage() {
 
       <MobileDepartBar
         visible={!isDeparted}
-        cutoffDone={cutoffDone}
         boardedPct={boardedPct}
         boardedCount={stopBoardedCount}
         capacity={roster.trip.capacity}
         availableSeats={stopAvailableSeats}
         submitting={submitting}
-        onOpenCutoffModal={() => setDepartModalMode("cutoff")}
         onOpenDepartModal={() => setDepartModalMode("depart")}
       />
 

@@ -742,6 +742,9 @@ public class BoardingService {
         if (departedStop < 1 || departedStop > lastBoardingStop) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Thứ tự trạm không hợp lệ (1.." + lastBoardingStop + ")");
         }
+        if (departedStop < trip.getCurrentBoardingStopOrder()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã rời trạm " + departedStop + " trước đó");
+        }
 
         int noShowCount = 0;
         int expiredCount = 0;
@@ -818,6 +821,11 @@ public class BoardingService {
         }
         assertWithinBoardingWindow(trip, now);
 
+        List<RouteStop> stops = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                : List.of();
+        int totalStops = stops.isEmpty() ? 2 : stops.getLast().getStopOrder();
+        trip.setCurrentBoardingStopOrder(totalStops);
         trip.setStatus(TripStatus.DEPARTED);
         tripRepo.save(trip);
 
@@ -839,6 +847,28 @@ public class BoardingService {
                 "noShowCount", noShowCount,
                 "expiredCount", expiredCount
         );
+    }
+
+    @Transactional
+    public boolean completeTripFromTelemetry(UUID tripId, Instant now) {
+        Trip trip = tripRepo.findByIdForUpdate(tripId).orElse(null);
+        if (trip == null || trip.getStatus() != TripStatus.OPEN) {
+            return false;
+        }
+        boolean started = trip.getBoardingOpenedAt() != null
+                || (trip.getDepartureTime() != null && !now.isBefore(trip.getDepartureTime()));
+        if (!started) {
+            return false;
+        }
+        List<RouteStop> stops = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                : List.of();
+        int totalStops = stops.isEmpty() ? 2 : stops.getLast().getStopOrder();
+        trip.setCurrentBoardingStopOrder(totalStops);
+        trip.setStatus(TripStatus.DEPARTED);
+        tripRepo.save(trip);
+        finalizeUnboardedReservations(trip, now);
+        return true;
     }
 
     private int[] finalizeUnboardedReservations(Trip trip, Instant now) {

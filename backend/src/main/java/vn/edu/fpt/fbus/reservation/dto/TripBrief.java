@@ -9,5 +9,19 @@ public record TripBrief(
         String origin,
         String destination,
         String vehicleCode,
-        String licensePlate
-) {}
+        String licensePlate,
+        String tripPhase,
+        Integer currentBoardingStopOrder,
+        Instant routeDepartureTime
+) {
+    public TripBrief(
+            UUID id,
+            Instant departureTime,
+            String origin,
+            String destination,
+            String vehicleCode,
+            String licensePlate
+    ) {
+        this(id, departureTime, origin, destination, vehicleCode, licensePlate, null, null, null);
+    }
+}

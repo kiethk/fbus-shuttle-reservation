@@ -1,10 +1,13 @@
 package vn.edu.fpt.fbus.telemetry.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.fpt.fbus.common.ApiException;
+import vn.edu.fpt.fbus.reservation.service.BoardingService;
 import vn.edu.fpt.fbus.telemetry.dto.ActiveTripStopItem;
 import vn.edu.fpt.fbus.telemetry.dto.ActiveTripTelemetryItem;
 import vn.edu.fpt.fbus.telemetry.dto.ActiveTripsResponse;
@@ -51,18 +54,31 @@ public class TelemetryService {
     private final VehicleRepository vehicleRepo;
     private final TripTelemetryRepository telemetryRepo;
     private final String expectedTelemetryKey;
+    private final BoardingService boardingService;
 
     public TelemetryService(
             TripRepository tripRepo,
             RouteStopRepository routeStopRepo,
             VehicleRepository vehicleRepo,
             TripTelemetryRepository telemetryRepo,
-            @Value("${app.telemetry.key:fbus-telemetry-dev-key}") String expectedTelemetryKey) {
+            String expectedTelemetryKey) {
+        this(tripRepo, routeStopRepo, vehicleRepo, telemetryRepo, expectedTelemetryKey, null);
+    }
+
+    @Autowired
+    public TelemetryService(
+            TripRepository tripRepo,
+            RouteStopRepository routeStopRepo,
+            VehicleRepository vehicleRepo,
+            TripTelemetryRepository telemetryRepo,
+            @Value("${app.telemetry.key:fbus-telemetry-dev-key}") String expectedTelemetryKey,
+            @Lazy BoardingService boardingService) {
         this.tripRepo = tripRepo;
         this.routeStopRepo = routeStopRepo;
         this.vehicleRepo = vehicleRepo;
         this.telemetryRepo = telemetryRepo;
         this.expectedTelemetryKey = expectedTelemetryKey;
+        this.boardingService = boardingService;
     }
 
     public void validateKey(String providedKey) {
@@ -171,6 +187,25 @@ public class TelemetryService {
             if (Math.abs(vehicle.getFuelLevelPct() - req.fuelLevelPct()) >= 1.0) {
                 vehicle.setFuelLevelPct(Math.max(0.0, Math.min(100.0, req.fuelLevelPct())));
                 vehicleRepo.save(vehicle);
+            }
+        }
+
+        if ("COMPLETED".equals(normalizedStatus)
+                && boardingService != null
+                && trip.getStatus() == TripStatus.OPEN) {
+            boolean started = trip.getBoardingOpenedAt() != null
+                    || (trip.getDepartureTime() != null && !now.isBefore(trip.getDepartureTime()));
+            if (started) {
+                int lastStopOrder = 2;
+                if (trip.getRoute() != null) {
+                    List<RouteStop> stops = routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId());
+                    if (!stops.isEmpty()) {
+                        lastStopOrder = stops.getLast().getStopOrder();
+                    }
+                }
+                if (req.currentStopOrder() == null || req.currentStopOrder() >= lastStopOrder) {
+                    boardingService.completeTripFromTelemetry(trip.getId(), now);
+                }
             }
         }
 

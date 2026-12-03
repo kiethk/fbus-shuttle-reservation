@@ -108,4 +108,24 @@ public class Trip {
     public void setCurrentBoardingStopOrder(int currentBoardingStopOrder) { this.currentBoardingStopOrder = currentBoardingStopOrder; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+
+    public static String resolvePhase(Trip trip, Instant now) {
+        if (trip == null || trip.getStatus() == null) {
+            return "OPEN";
+        }
+        if (trip.getStatus() == TripStatus.CANCELLED) {
+            return "CANCELLED";
+        }
+        if (trip.getStatus() == TripStatus.DEPARTED) {
+            return "COMPLETED";
+        }
+        if (trip.getCurrentBoardingStopOrder() > 1) {
+            return "IN_TRANSIT";
+        }
+        if (trip.getBoardingOpenedAt() != null
+                || (trip.getDepartureTime() != null && !now.isBefore(trip.getDepartureTime().minusSeconds(15L * 60)))) {
+            return "BOARDING";
+        }
+        return "OPEN";
+    }
 }

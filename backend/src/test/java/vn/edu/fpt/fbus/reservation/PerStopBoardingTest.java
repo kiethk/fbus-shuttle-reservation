@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import vn.edu.fpt.fbus.common.ApiException;
 import vn.edu.fpt.fbus.pass.entity.MonthlyPass;
 import vn.edu.fpt.fbus.pass.repository.MonthlyPassRepository;
 import vn.edu.fpt.fbus.reservation.dto.DepartStopResponse;
@@ -100,7 +101,12 @@ class PerStopBoardingTest {
         assertEquals(ReservationStatus.CONFIRMED, r2After.getStatus());
         assertEquals(0, userRepo.findById(stop1Student.getId()).orElseThrow().getStrikeCount());
 
-        // stop1Student catches the bus at stop 2 -> boards cleanly
+        // stop1Student catches the bus at stop 2 -> boards cleanly (also block booking/cancelling past stop 1)
+        User lateStudent = createPassStudent("PSLATE");
+        UUID finalTripId = trip.getId();
+        assertThrows(ApiException.class, () -> reservationService.book(lateStudent, finalTripId, 1, 4));
+        assertThrows(ApiException.class, () -> reservationService.cancel(stop1Student, r1.id()));
+
         boardingService.scan(trip.getId(), stop1Student.getStudentId());
         assertEquals(ReservationStatus.BOARDED, reservationRepo.findById(r1.id()).orElseThrow().getStatus());
 
@@ -111,6 +117,13 @@ class PerStopBoardingTest {
         assertEquals(ReservationStatus.NO_SHOW, reservationRepo.findById(r2.id()).orElseThrow().getStatus());
         assertEquals(1, userRepo.findById(stop2Student.getId()).orElseThrow().getStrikeCount());
         assertEquals(0, userRepo.findById(stop1Student.getId()).orElseThrow().getStrikeCount());
+
+        // Completed boarded ticket must report COMPLETED in history
+        var historyItems = reservationService.getMyReservations(stop1Student, "history");
+        assertTrue(historyItems.stream().anyMatch(item ->
+                item.id().equals(r1.id())
+                        && "COMPLETED".equals(item.status())
+                        && "COMPLETED".equals(item.tripInfo().tripPhase())));
     }
 
     private User createPassStudent(String prefix) {

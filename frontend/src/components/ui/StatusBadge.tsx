@@ -11,6 +11,18 @@ const STATUS_CONFIG: Record<BadgeStatus, { label: string; className: string }> =
     label: "Đã lên xe",
     className: "border-emerald-200 bg-emerald-50 text-emerald-700",
   },
+  COMPLETED: {
+    label: "Đã hoàn thành",
+    className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  },
+  BOARDING: {
+    label: "Đang điểm danh",
+    className: "border-amber-300 bg-amber-50 text-amber-800",
+  },
+  IN_TRANSIT: {
+    label: "Xe đang chạy",
+    className: "border-sky-200 bg-sky-50 text-sky-700",
+  },
   OPEN: {
     label: "Mở đăng ký",
     className: "border-emerald-200 bg-emerald-50 text-emerald-700",
