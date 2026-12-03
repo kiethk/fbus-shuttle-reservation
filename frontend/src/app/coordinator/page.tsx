@@ -269,13 +269,38 @@ export default function CoordinatorPage() {
   }, [trips, directionFilter, searchQuery]);
 
   const filteredTrips = useMemo(() => {
-    return scopedTrips.filter((t) => {
-      if (statusFilter === "BOARDING") return t.status === "OPEN" && Boolean(t.boardingOpenedAt);
-      if (statusFilter === "OPEN") return t.status === "OPEN";
-      if (statusFilter === "DEPARTED") return t.status === "DEPARTED";
-      if (statusFilter === "CANCELLED") return t.status === "CANCELLED";
-      return true;
-    });
+    const nowMs = Date.now();
+    const getPriority = (t: CoordinatorTrip): number => {
+      if (t.status === "OPEN") {
+        const diffMins = (new Date(t.departureTime).getTime() - nowMs) / 60000;
+        if (t.boardingOpenedAt || (diffMins >= -60 && diffMins <= 15)) return 0; // Active boarding first
+        if (diffMins > 15) return 1; // Upcoming trips next
+        return 2; // Overdue OPEN waiting auto-depart
+      }
+      if (t.status === "DEPARTED") return 3;
+      return 4; // CANCELLED last
+    };
+
+    return scopedTrips
+      .filter((t) => {
+        if (statusFilter === "BOARDING") {
+          const diffMins = (new Date(t.departureTime).getTime() - nowMs) / 60000;
+          return t.status === "OPEN" && (Boolean(t.boardingOpenedAt) || (diffMins >= -60 && diffMins <= 15));
+        }
+        if (statusFilter === "OPEN") return t.status === "OPEN";
+        if (statusFilter === "DEPARTED") return t.status === "DEPARTED";
+        if (statusFilter === "CANCELLED") return t.status === "CANCELLED";
+        return true;
+      })
+      .sort((a, b) => {
+        const pa = getPriority(a);
+        const pb = getPriority(b);
+        if (pa !== pb) return pa - pb;
+        const ta = new Date(a.departureTime).getTime();
+        const tb = new Date(b.departureTime).getTime();
+        // Departed/cancelled: most recent first; active/upcoming: earliest first
+        return pa >= 3 ? tb - ta : ta - tb;
+      });
   }, [scopedTrips, statusFilter]);
 
   const historyTrips = useMemo(() => {

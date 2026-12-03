@@ -99,9 +99,11 @@ export function CoordinatorTripCard({
               />
             </div>
             <span className="text-xs font-bold text-[#0F172A]">
-              {isBoarding
-                ? `Đã lên ${boarded}/${trip.confirmedCount} khách`
-                : `Đã đặt ${trip.confirmedCount}/${trip.capacity} ghế`}
+              {trip.status === "DEPARTED"
+                ? `Đã lên ${boarded}/${trip.capacity} khách`
+                : isBoarding
+                  ? `Đã lên ${boarded}/${trip.confirmedCount} khách`
+                  : `Đã đặt ${trip.confirmedCount}/${trip.capacity} ghế`}
             </span>
             {trip.waitlistCount > 0 && (
               <span className="text-xs font-bold text-amber-700">
