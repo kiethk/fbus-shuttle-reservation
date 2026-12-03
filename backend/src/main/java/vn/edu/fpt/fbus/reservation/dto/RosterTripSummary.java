@@ -17,4 +17,16 @@ public record RosterTripSummary(
         String licensePlate,
         int currentBoardingStopOrder,
         List<RosterStopItem> stops
-) {}
+) {
+    public RosterTripSummary(
+            UUID id,
+            Instant departureTime,
+            String origin,
+            String destination,
+            int capacity,
+            String status,
+            Instant boardingOpenedAt,
+            boolean backup) {
+        this(id, departureTime, origin, destination, capacity, status, boardingOpenedAt, backup, null, null, 1, List.of());
+    }
+}

@@ -8,5 +8,10 @@ public record WalkInRequest(
         @Pattern(regexp = "^[A-Za-z]{2}\\d{6}$", message = "MSSV phải gồm 2 chữ + 6 số (vd: CE180001)")
         String studentId,
         Integer boardingStopOrder,
-        Integer alightingStopOrder
-) {}
+        Integer alightingStopOrder,
+        Boolean confirmCashPaid
+) {
+    public WalkInRequest(String studentId, Integer boardingStopOrder, Integer alightingStopOrder) {
+        this(studentId, boardingStopOrder, alightingStopOrder, false);
+    }
+}

@@ -57,6 +57,17 @@ const STATUS_CONFIG: Record<BadgeStatus, { label: string; className: string }> =
   },
 };
 
+export function getStatusLabel(
+  status: BadgeStatus,
+  waitlistPosition?: number | null,
+): string {
+  const cfg = STATUS_CONFIG[status];
+  const base = cfg?.label ?? status;
+  return status === "WAITLISTED" && waitlistPosition != null
+    ? `${base} #${waitlistPosition}`
+    : base;
+}
+
 export function StatusBadge({
   status,
   waitlistPosition,
@@ -70,10 +81,7 @@ export function StatusBadge({
     label: status,
     className: "border-slate-200 bg-slate-100 text-slate-600",
   };
-  const label =
-    status === "WAITLISTED" && waitlistPosition != null
-      ? `${cfg.label} #${waitlistPosition}`
-      : cfg.label;
+  const label = getStatusLabel(status, waitlistPosition);
 
   return (
     <span

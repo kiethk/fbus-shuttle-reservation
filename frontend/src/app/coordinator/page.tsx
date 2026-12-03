@@ -509,7 +509,6 @@ export default function CoordinatorPage() {
       setSubmitting(false);
     }
   }
-
   async function handleConfirmCancel(e: React.FormEvent) {
     e.preventDefault();
     if (!cancelTrip) return;
@@ -591,7 +590,6 @@ export default function CoordinatorPage() {
     setSelectedTripId(tripId);
     setEditDrawerOpen(true);
   }
-
   if (!user) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6 text-sm text-slate-500">
@@ -769,8 +767,6 @@ export default function CoordinatorPage() {
                     <CoordinatorTripCard
                       key={trip.id}
                       trip={trip}
-                      submitting={submitting}
-                      onCreateBackup={handleCreateBackupTrip}
                       onRequestCancel={(t) => {
                         setCancelTrip(t);
                         setCancelReason("");

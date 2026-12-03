@@ -10,14 +10,9 @@ import vn.edu.fpt.fbus.reservation.dto.DepartStopResponse;
 import vn.edu.fpt.fbus.reservation.dto.NoShowRequest;
 import vn.edu.fpt.fbus.reservation.dto.RosterResponse;
 import vn.edu.fpt.fbus.reservation.dto.RosterTripSummary;
-import vn.edu.fpt.fbus.reservation.dto.WalkInPayRequest;
 import vn.edu.fpt.fbus.reservation.dto.WalkInRequest;
 import vn.edu.fpt.fbus.reservation.service.BoardingService;
-import vn.edu.fpt.fbus.trip.dto.TripResponse;
-import vn.edu.fpt.fbus.trip.entity.Trip;
-import vn.edu.fpt.fbus.trip.service.BackupTripService;
 import vn.edu.fpt.fbus.trip.service.CoordinatorAuthorizationService;
-import vn.edu.fpt.fbus.trip.service.TripService;
 import vn.edu.fpt.fbus.user.entity.User;
 
 import java.util.Map;
@@ -28,18 +23,12 @@ import java.util.UUID;
 public class CoordinatorBoardingController {
 
     private final BoardingService boardingService;
-    private final BackupTripService backupTripService;
-    private final TripService tripService;
     private final CoordinatorAuthorizationService coordinatorAuthService;
 
     public CoordinatorBoardingController(
             BoardingService boardingService,
-            BackupTripService backupTripService,
-            TripService tripService,
             CoordinatorAuthorizationService coordinatorAuthService) {
         this.boardingService = boardingService;
-        this.backupTripService = backupTripService;
-        this.tripService = tripService;
         this.coordinatorAuthService = coordinatorAuthService;
     }
 
@@ -92,16 +81,19 @@ public class CoordinatorBoardingController {
             @PathVariable UUID id,
             @Valid @RequestBody WalkInRequest req) {
         coordinatorAuthService.assertCanManageTripId(coordinator, id);
-        return boardingService.walkIn(id, req.studentId(), req.boardingStopOrder(), req.alightingStopOrder());
+        boolean confirmCash = Boolean.TRUE.equals(req.confirmCashPaid());
+        return boardingService.walkIn(
+                id, req.studentId(), req.boardingStopOrder(), req.alightingStopOrder(), confirmCash);
     }
 
-    @PostMapping("/boarding/walk-in-pay")
-    public Map<String, Object> walkInPay(
+    @PostMapping("/boarding/cutoff")
+    public DepartStopResponse cutoff(
             @AuthenticationPrincipal User coordinator,
             @PathVariable UUID id,
-            @Valid @RequestBody WalkInPayRequest req) {
+            @Valid @RequestBody(required = false) DepartStopRequest req) {
         coordinatorAuthService.assertCanManageTripId(coordinator, id);
-        return boardingService.walkInPay(id, req);
+        Integer stopOrder = req != null ? req.stopOrder() : null;
+        return boardingService.cutoffStop(coordinator, id, stopOrder);
     }
 
     @PostMapping("/depart-stop")
@@ -120,14 +112,5 @@ public class CoordinatorBoardingController {
             @PathVariable UUID id) {
         coordinatorAuthService.assertCanManageTripId(coordinator, id);
         return boardingService.depart(coordinator, id);
-    }
-
-    @PostMapping("/backup")
-    public Map<String, TripResponse> createBackup(
-            @AuthenticationPrincipal User coordinator,
-            @PathVariable UUID id) {
-        coordinatorAuthService.assertCanManageTripId(coordinator, id);
-        Trip backup = backupTripService.createManualBackupTrip(coordinator, id);
-        return Map.of("trip", tripService.toTripResponse(backup));
     }
 }

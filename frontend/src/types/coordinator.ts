@@ -54,6 +54,7 @@ export interface CoordinatorTrip {
     kind?: "PICKUP_POINT" | "CAMPUS" | "METRO_STATION";
   };
   departureTime: string;
+  estimatedArrivalTime?: string | null;
   capacity: number;
   confirmedCount: number;
   boardedCount?: number;
@@ -101,6 +102,7 @@ export interface RosterPassenger {
   boardedAt?: string | null;
   noShowAt?: string | null;
   boardingStopOrder?: number;
+  alightingStopOrder?: number;
   boardingStopName?: string | null;
   alightingStopName?: string | null;
 }
@@ -112,6 +114,16 @@ export interface WaitlistPassenger {
   ticketCode: string;
   status: "WAITLISTED";
   position: number;
+  boardingStopOrder?: number;
+  alightingStopOrder?: number;
+  boardingStopName?: string | null;
+  alightingStopName?: string | null;
+}
+
+export interface RosterStopItem {
+  stopOrder: number;
+  locationName: string;
+  scheduledTime: string;
 }
 
 export interface RosterResponse {
@@ -141,7 +153,7 @@ export interface RosterResponse {
 }
 
 export type PassengerFilter = "ALL" | "CONFIRMED" | "BOARDED" | "NO_SHOW";
-export type MobileTab = "CONFIRMED" | "WAITLIST" | "WALKIN";
+export type MobileTab = "CONFIRMED" | "WAITLIST";
 
 export interface ScanResultBanner {
   kind: "success" | "error";

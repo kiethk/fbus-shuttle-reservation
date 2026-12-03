@@ -9,8 +9,9 @@ public record BoardingScanResponse(
         String studentId,
         String fullName,
         String status,
-        Integer walletBalance,
-        Integer amountDue
+        String paymentMode,
+        int amountDue,
+        String paymentMessage
 ) {
     public BoardingScanResponse(
             UUID reservationId,
@@ -19,6 +20,6 @@ public record BoardingScanResponse(
             String studentId,
             String fullName,
             String status) {
-        this(reservationId, action, ticketCode, studentId, fullName, status, null, null);
+        this(reservationId, action, ticketCode, studentId, fullName, status, null, 0, null);
     }
 }

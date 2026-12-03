@@ -4,7 +4,7 @@ import { formatTimeVN } from "@/lib/format";
 import type { RosterResponse } from "@/types/coordinator";
 
 interface DepartConfirmModalProps {
-  open: boolean;
+  mode: "cutoff" | "depart" | null;
   roster: RosterResponse;
   pendingCount: number;
   submitting: boolean;
@@ -13,38 +13,55 @@ interface DepartConfirmModalProps {
 }
 
 export function DepartConfirmModal({
-  open,
+  mode,
   roster,
   pendingCount,
   submitting,
   onClose,
   onConfirm,
 }: DepartConfirmModalProps) {
-  if (!open) return null;
+  if (!mode) return null;
+  const isCutoff = mode === "cutoff";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
       <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
         <h2 className="font-display text-lg font-extrabold text-[#0F172A]">
-          Chốt kết thúc chuyến &amp; Xuất bến
+          {isCutoff
+            ? "Chốt vắng mặt (Đến giờ khởi hành)"
+            : "Xác nhận Xe đã rời bến"}
         </h2>
         <p className="mt-2 text-xs leading-relaxed text-slate-600">
-          Chốt kết thúc chuyến khi xe hoàn tất hành trình{" "}
+          {isCutoff
+            ? "Thao tác này sẽ xử lý các vé chưa lên xe của chuyến "
+            : "Chốt rời bến sẽ khóa hoàn toàn điểm danh chuyến "}
           <strong className="text-[#0F172A]">
-            {formatTimeVN(roster.trip.departureTime)} | {roster.trip.origin} →{" "}
+            {formatTimeVN(roster.trip.departureTime)} · {roster.trip.origin} →{" "}
             {roster.trip.destination}
           </strong>
           :
         </p>
         <ul className="mt-2.5 list-disc space-y-1 pl-5 text-xs text-[#0F172A]">
-          <li>
-            <strong>{pendingCount}</strong> vé chưa lên xe sẽ chuyển sang{" "}
-            <strong className="text-rose-600">Vắng mặt (+1 lần vi phạm)</strong>.
-          </li>
-          <li>
-            <strong>{roster.waitlist.length}</strong> khách hàng chờ còn lại chuyển{" "}
-            <strong>Hết hạn</strong> (không tính vi phạm).
-          </li>
+          {pendingCount > 0 && (
+            <li>
+              <strong>{pendingCount}</strong> vé chưa lên xe sẽ chuyển sang{" "}
+              <strong className="text-rose-600">Vắng mặt (+1 lần vi phạm)</strong> để nhả ghế trống.
+            </li>
+          )}
+          {roster.waitlist.length > 0 && (
+            <li>
+              <strong>{roster.waitlist.length}</strong> vé hàng chờ còn lại chuyển{" "}
+              <strong>Hết hạn</strong> (không tính vi phạm).
+            </li>
+          )}
+          {isCutoff ? (
+            <li>
+              <strong>Xe vẫn đang ở bến:</strong> Sau khi chốt, bạn có thể đón thêm khách vào
+              các ghế vừa nhả (khách đã chốt vắng mặt nếu tới trễ sẽ lên xe như khách vãng lai).
+            </li>
+          ) : (
+            <li>Khóa hoàn toàn việc quét QR, đón khách và chuyển chuyến sang trạng thái rời bến.</li>
+          )}
         </ul>
         <div className="mt-5 flex justify-end gap-2">
           <button
@@ -59,9 +76,17 @@ export function DepartConfirmModal({
             type="button"
             disabled={submitting}
             onClick={onConfirm}
-            className="rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+            className={`rounded-xl px-4 py-2 text-xs font-bold text-white disabled:opacity-50 ${
+              isCutoff
+                ? "liquid-glass-orange liquid-shine"
+                : "bg-[#0F172A] hover:bg-slate-800"
+            }`}
           >
-            {submitting ? "Đang chốt sổ..." : "Xác nhận xuất bến"}
+            {submitting
+              ? "Đang xử lý..."
+              : isCutoff
+                ? "Chốt vắng mặt & Mở vớt ghế"
+                : "Xác nhận rời bến"}
           </button>
         </div>
       </div>

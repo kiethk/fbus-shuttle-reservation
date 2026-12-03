@@ -8,7 +8,7 @@ import {
   Navigation,
   QrCode,
 } from "lucide-react";
-import { StatusBadge } from "@/components/ui/StatusBadge";
+import { getStatusLabel } from "@/components/ui/StatusBadge";
 import { useCountdown } from "@/hooks/useCountdown";
 import { formatDateVN, formatTimeVN, formatVnd } from "@/lib/format";
 import type { MyTicketItem } from "@/types/student";
@@ -97,12 +97,20 @@ export function TicketCard({
       {/* Top metadata row: 1 status badge + plain pipe-separated code & date */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
         <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500">
-          <StatusBadge
-            status={ticket.status}
-            waitlistPosition={ticket.waitlistPosition}
-          />
-          <span className="font-mono font-bold text-[#0F172A]">
-            {ticket.ticketCode}
+          <span>
+            Trạng thái:{" "}
+            <strong className="font-semibold text-[#0F172A]">
+              {getStatusLabel(ticket.status, ticket.waitlistPosition)}
+            </strong>
+          </span>
+          <span aria-hidden="true" className="text-slate-300">
+            |
+          </span>
+          <span>
+            Mã vé:{" "}
+            <strong className="font-mono font-bold text-[#0F172A]">
+              {ticket.ticketCode}
+            </strong>
           </span>
           <span aria-hidden="true" className="text-slate-300">
             |
@@ -110,6 +118,14 @@ export function TicketCard({
           <span className="font-mono font-medium text-slate-600">
             {formatDateVN(ticket.tripInfo.departureTime)}
           </span>
+          {metaLine && (
+            <>
+              <span aria-hidden="true" className="text-slate-300">
+                |
+              </span>
+              <span className="font-medium text-slate-600">{metaLine}</span>
+            </>
+          )}
         </div>
 
         {isPendingPayment && ticket.paymentExpiresAt && (
@@ -143,10 +159,8 @@ export function TicketCard({
             </span>
           </div>
 
-          {/* Vertical rail + vehicle/fare metadata */}
-          <div className={`ml-[4px] border-l-2 py-2.5 pl-[22px] ${railColor}`}>
-            <p className="text-xs font-medium text-slate-500">{metaLine}</p>
-          </div>
+          {/* Vertical rail */}
+          <div className={`ml-[4px] h-4 border-l-2 ${railColor}`} aria-hidden="true" />
 
           {/* Destination stop */}
           <div className="flex items-center gap-3">

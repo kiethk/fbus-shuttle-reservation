@@ -70,6 +70,17 @@ export function LiveFleetPanel({
   const [mapMode, setMapMode] = useState<"live3d" | "map2d">("live3d");
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
+  const [todayOnly, setTodayOnly] = useState(true);
+
+  const visibleTrips = useMemo(() => {
+    const todayPrefix = todayIsoVN();
+    const list = todayOnly
+      ? liveTrips.filter((t) => t.departureTime.startsWith(todayPrefix))
+      : liveTrips;
+    return [...list].sort(
+      (a, b) => new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime(),
+    );
+  }, [liveTrips, todayOnly]);
 
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);

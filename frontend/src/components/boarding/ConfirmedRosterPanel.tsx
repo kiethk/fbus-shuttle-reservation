@@ -1,12 +1,15 @@
 "use client";
 
-import { QrCode, Search, Users } from "lucide-react";
+import { Search, UserCheck, Users } from "lucide-react";
 import { formatTimeVN } from "@/lib/format";
-import type { PassengerFilter, RosterPassenger } from "@/types/coordinator";
+import type { MobileTab, PassengerFilter, RosterPassenger, WaitlistPassenger } from "@/types/coordinator";
 
 interface ConfirmedRosterPanelProps {
-  totalShown: number;
-  filteredPassengers: RosterPassenger[];
+  mobileTab: MobileTab;
+  totalConfirmed: number;
+  filteredConfirmed: RosterPassenger[];
+  waitlist: WaitlistPassenger[];
+  availableSeats: number;
   isBoardingOpen: boolean;
   isDeparted: boolean;
   submitting: boolean;
@@ -14,12 +17,15 @@ interface ConfirmedRosterPanelProps {
   onSearchChange: (val: string) => void;
   passengerFilter: PassengerFilter;
   onFilterChange: (val: PassengerFilter) => void;
-  onReopenPayment: (studentId: string) => void;
+  onScanIdentifier: (identifier: string) => void;
 }
 
 export function ConfirmedRosterPanel({
-  totalShown,
-  filteredPassengers,
+  mobileTab,
+  totalConfirmed,
+  filteredConfirmed,
+  waitlist,
+  availableSeats,
   isBoardingOpen,
   isDeparted,
   submitting,
@@ -27,17 +33,21 @@ export function ConfirmedRosterPanel({
   onSearchChange,
   passengerFilter,
   onFilterChange,
-  onReopenPayment,
+  onScanIdentifier,
 }: ConfirmedRosterPanelProps) {
   return (
-    <section className="fbus-card rounded-2xl p-4 sm:p-5">
+    <section
+      className={`fbus-card rounded-2xl p-4 sm:p-5 ${
+        mobileTab === "CONFIRMED" ? "block" : "hidden lg:block"
+      }`}
+    >
       <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <Users className="h-4 w-4 text-[#EA580C]" aria-hidden="true" />
           <h2 className="font-display text-sm font-extrabold text-[#0F172A]">
             {isDeparted
-              ? `Bảng đối soát hành khách (${totalShown})`
-              : `Đã lên xe (${totalShown})`}
+              ? `Bảng đối soát hành khách (${totalConfirmed})`
+              : `Hành khách Có chỗ (${totalConfirmed})`}
           </h2>
         </div>
 
@@ -53,48 +63,40 @@ export function ConfirmedRosterPanel({
         </div>
       </div>
 
-      {/* Filter pills only needed in DEPARTED reconciliation view */}
-      {isDeparted && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {(
-            [
-              { id: "ALL", label: "Tất cả" },
-              { id: "BOARDED", label: "Đã lên xe" },
-              { id: "NO_SHOW", label: "Vắng mặt" },
-            ] as const
-          ).map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              onClick={() => onFilterChange(chip.id)}
-              className={`h-8 cursor-pointer rounded-lg px-3 text-xs font-bold transition ${
-                passengerFilter === chip.id
-                  ? "bg-[#0F172A] text-white"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {chip.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {(
+          [
+            { id: "ALL", label: "Tất cả" },
+            { id: "BOARDED", label: "Đã lên xe" },
+            { id: "CONFIRMED", label: "Chờ lên xe" },
+            { id: "NO_SHOW", label: "Vắng mặt" },
+          ] as const
+        ).map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            onClick={() => onFilterChange(chip.id)}
+            className={`h-8 cursor-pointer rounded-lg px-3 text-xs font-bold transition ${
+              passengerFilter === chip.id
+                ? "bg-[#0F172A] text-white"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
 
       <div className="mt-3 space-y-2.5">
-        {filteredPassengers.length === 0 ? (
+        {filteredConfirmed.length === 0 ? (
           <p className="py-8 text-center text-xs text-slate-500">
-            {isDeparted
-              ? "Không có hành khách nào khớp bộ lọc."
-              : "Chưa có sinh viên nào lên xe. Quét QR hoặc nhập MSSV / mã vé bên trái để xác nhận lên xe."}
+            Không có hành khách nào khớp bộ lọc.
           </p>
         ) : (
-          filteredPassengers.map((p) => (
+          filteredConfirmed.map((p) => (
             <div
               key={p.id}
-              className={`flex flex-col gap-3 rounded-xl border p-3.5 sm:flex-row sm:items-center sm:justify-between ${
-                p.status === "PENDING_PAYMENT"
-                  ? "border-orange-200 bg-orange-50/40"
-                  : "border-slate-200 bg-white"
-              }`}
+              className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -111,16 +113,15 @@ export function ConfirmedRosterPanel({
                     </span>
                   )}
                 </div>
-
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   {p.status === "BOARDED" && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                       ✓ Đã lên xe {p.boardedAt ? `| ${formatTimeVN(p.boardedAt)}` : ""}
                     </span>
                   )}
-                  {p.status === "PENDING_PAYMENT" && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-[#EA580C]">
-                      Chờ chuyển khoản 7.000₫
+                  {p.status === "CONFIRMED" && (
+                    <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                      Chờ lên xe
                     </span>
                   )}
                   {p.status === "NO_SHOW" && (
@@ -128,29 +129,54 @@ export function ConfirmedRosterPanel({
                       Vắng mặt (+1 vi phạm)
                     </span>
                   )}
-                  {p.boardingStopName && (
-                    <span className="text-[11px] font-medium text-slate-500">
-                      Đón: <strong className="text-slate-700">{p.boardingStopName}</strong>
+                  {(p.boardingStopName || p.boardingStopOrder) && (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                      {p.boardingStopName || `Trạm ${p.boardingStopOrder}`} →{" "}
+                      {p.alightingStopName || `Trạm ${p.alightingStopOrder}`}
                     </span>
                   )}
                 </div>
               </div>
 
-              {!isDeparted && p.status === "PENDING_PAYMENT" && (
-                <button
-                  type="button"
-                  disabled={submitting || !isBoardingOpen}
-                  onClick={() => onReopenPayment(p.studentId)}
-                  className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#EA580C] px-3.5 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Mở lại QR / Thu tiền</span>
-                </button>
+              {!isDeparted && p.status === "CONFIRMED" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={submitting || !isBoardingOpen}
+                    onClick={() => onScanIdentifier(p.ticketCode)}
+                    className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+                  >
+                    <UserCheck className="h-3.5 w-3.5" />
+                    <span>Lên xe</span>
+                  </button>
+                </div>
               )}
             </div>
           ))
         )}
       </div>
+
+      {/* Mobile Waitlist #1 Teaser */}
+      {!isDeparted && waitlist.length > 0 && availableSeats > 0 && (
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-orange-200/70 bg-orange-50/70 p-3 lg:hidden">
+          <div className="min-w-0 text-xs">
+            <p className="font-bold text-[#EA580C]">
+              Hàng chờ #1: {waitlist[0].fullName} ({waitlist[0].studentId})
+            </p>
+            <p className="text-[11px] text-slate-600">
+              Còn {availableSeats} ghế trống · Sẵn sàng vớt FIFO
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={submitting || !isBoardingOpen}
+            onClick={() => onScanIdentifier(waitlist[0].ticketCode)}
+            className="min-h-[44px] shrink-0 rounded-xl bg-[#EA580C] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50"
+          >
+            Vớt ngay
+          </button>
+        </div>
+      )}
     </section>
   );
 }

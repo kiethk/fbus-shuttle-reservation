@@ -66,16 +66,24 @@ export function WaitlistPanel({
                     </span>
                     <span className="text-sm font-bold text-[#0F172A]">{w.fullName}</span>
                   </div>
-                  <span className="font-mono text-[11px] text-slate-500">
-                    {w.ticketCode} | Thứ tự #{w.position}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] text-slate-500">
+                      {w.ticketCode} | Thứ tự #{w.position}
+                    </span>
+                    {(w.boardingStopName || w.boardingStopOrder) && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                        {w.boardingStopName || `Trạm ${w.boardingStopOrder}`} →{" "}
+                        {w.alightingStopName || `Trạm ${w.alightingStopOrder}`}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
               {!isDeparted && (
                 <button
                   type="button"
-                  disabled={submitting || !isBoardingOpen || availableSeats <= 0}
+                  disabled={submitting || availableSeats <= 0}
                   onClick={() => onScanIdentifier(w.ticketCode)}
                   className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                 >

@@ -267,9 +267,6 @@ export function NotificationBell({
             <div className="px-4 py-8 text-center">
               <Bell className="mx-auto h-6 w-6 text-slate-300" aria-hidden="true" />
               <p className="mt-2 text-sm font-semibold text-slate-600">Chưa có thông báo mới</p>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Thông báo đôn chỗ, nhắc giờ T-60p / T-30p và hoàn tiền ví sẽ hiện tại đây.
-              </p>
             </div>
           ) : (
             items.map((item) => {

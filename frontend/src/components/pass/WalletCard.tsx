@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowRight, RefreshCw, Wallet } from "lucide-react";
 import { formatVnd } from "@/lib/format";
 
 export function WalletCard({
@@ -13,21 +13,19 @@ export function WalletCard({
   loading?: boolean;
   onRefresh?: () => void;
 }) {
-  const canCoverSingleTrip = (balance ?? 0) >= 7000;
-
   return (
-    <section className="fbus-card flex h-full flex-col justify-between rounded-3xl p-6">
+    <section className="fbus-card flex h-full flex-col justify-between rounded-xl p-6">
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-50 text-[#F37021]">
+            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-orange-50 text-[#F37021]">
               <Wallet className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
               <h3 className="font-display text-base font-bold text-[#0F172A]">
                 Ví F-BUS nội bộ
               </h3>
-              <p className="text-xs text-slate-500">Hoàn vé lượt &amp; trừ tự động</p>
+              <p className="text-xs text-slate-500">Thanh toán vé lượt &amp; nhận hoàn tiền</p>
             </div>
           </div>
 
@@ -37,7 +35,7 @@ export function WalletCard({
               onClick={onRefresh}
               disabled={loading}
               aria-label="Cập nhật số dư ví"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:text-[#0F172A] disabled:opacity-50"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:text-[#0F172A] disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -47,25 +45,17 @@ export function WalletCard({
           )}
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4">
+        <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-4 py-3.5">
           <p className="font-[family-name:var(--font-ui)] text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
             Số dư khả dụng
           </p>
           {balance === null ? (
-            <div className="fbus-skeleton mt-2 h-9 w-36 rounded-lg" />
+            <div className="fbus-skeleton mt-1.5 h-8 w-28 rounded-md" />
           ) : (
-            <p className="mt-1 font-mono text-3xl font-extrabold tracking-tight text-[#0F172A]">
+            <p className="mt-0.5 font-mono text-2xl font-extrabold tracking-tight text-[#0F172A]">
               {formatVnd(balance)}
             </p>
           )}
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-600">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
-            <span>
-              {canCoverSingleTrip
-                ? "Đủ số dư để tự động thanh toán vé lượt 7.000₫ khi đặt chỗ."
-                : "Tiền hoàn khi hủy vé lượt trước T-30 phút sẽ cộng trực tiếp vào ví này."}
-            </span>
-          </p>
         </div>
       </div>
 

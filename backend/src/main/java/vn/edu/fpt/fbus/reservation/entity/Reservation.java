@@ -25,9 +25,12 @@ public class Reservation {
     @JoinColumn(name = "trip_id", nullable = false)
     private Trip trip;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
     private User user;
+
+    @Column(name = "guest_student_id", length = 20)
+    private String guestStudentId;
 
     @Column(name = "ticket_code", nullable = false, unique = true, length = 20)
     private String ticketCode;
@@ -85,6 +88,8 @@ public class Reservation {
     public void setTrip(Trip trip) { this.trip = trip; }
     public User getUser() { return user; }
     public void setUser(User user) { this.user = user; }
+    public String getGuestStudentId() { return guestStudentId; }
+    public void setGuestStudentId(String guestStudentId) { this.guestStudentId = guestStudentId; }
     public String getTicketCode() { return ticketCode; }
     public void setTicketCode(String ticketCode) { this.ticketCode = ticketCode; }
     public ReservationStatus getStatus() { return status; }

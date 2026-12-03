@@ -10,7 +10,6 @@ interface PlanConfig {
   badge?: string;
   price: number;
   durationLabel: string;
-  description: string;
   recommended?: boolean;
   features: string[];
 }
@@ -21,12 +20,11 @@ const PLANS: PlanConfig[] = [
     name: "Thẻ Tuần F-BUS",
     price: 15000,
     durationLabel: "/ 7 ngày",
-    description: "Linh hoạt cho tuần thi, tuần thực tập hoặc lịch học ít buổi.",
     features: [
-      "Không giới hạn số lượt đặt xe trong 7 ngày hiệu lực",
-      "Ưu tiên đặt chỗ sớm trước khung 48 giờ của vé lượt",
-      "Tự động cộng dồn +7 ngày nếu thẻ hiện tại đang còn hạn",
-      "Kích hoạt tức thì ngay sau khi chuyển khoản QR",
+      "Không giới hạn số lượt đặt xe trong 7 ngày",
+      "Đặt vé trước không cần chờ khung 48 giờ",
+      "Cộng thêm +7 ngày nếu mua gia hạn khi thẻ còn hạn",
+      "Kích hoạt ngay sau khi chuyển khoản QR",
     ],
   },
   {
@@ -35,13 +33,12 @@ const PLANS: PlanConfig[] = [
     badge: "Tiết kiệm nhất",
     price: 50000,
     durationLabel: "/ 30 ngày",
-    description: "Tối ưu cho sinh viên đi học thường xuyên tuyến KTX ↔ FPTU Campus.",
     recommended: true,
     features: [
-      "Không giới hạn số lượt đặt xe trong 30 ngày hiệu lực",
-      "Ưu tiên đặt chỗ sớm và tự động đôn hàng chờ FIFO không cần trả thêm",
-      "Tự động cộng dồn +30 ngày khi gia hạn trước khi hết hạn",
-      "Tiết kiệm hơn so với mua vé lượt 7.000₫ hoặc gia hạn theo tuần",
+      "Không giới hạn số lượt đặt xe trong 30 ngày",
+      "Đặt vé trước không cần chờ khung 48 giờ",
+      "Cộng thêm +30 ngày nếu mua gia hạn khi thẻ còn hạn",
+      "Tiết kiệm hơn mua vé lẻ 7.000₫ hoặc mua theo tuần",
     ],
   },
 ];
@@ -58,14 +55,9 @@ export function PricingPlanCards({
   return (
     <section className="space-y-4">
       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-        <div>
-          <h2 className="font-display text-xl font-extrabold tracking-tight text-[#0F172A] sm:text-2xl">
-            {hasActivePass ? "Gia hạn gói thẻ F-BUS" : "Chọn gói thẻ phù hợp"}
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Thanh toán an toàn bằng chuyển khoản QR · Không thu phí giao dịch
-          </p>
-        </div>
+        <h2 className="font-display text-xl font-extrabold tracking-tight text-[#0F172A] sm:text-2xl">
+          {hasActivePass ? "Gia hạn gói thẻ F-BUS" : "Chọn gói thẻ phù hợp"}
+        </h2>
         <p className="font-mono text-xs text-slate-500">
           Hoặc đi lẻ từng chuyến với giá <strong className="text-[#0F172A]">7.000₫/lượt</strong>
         </p>
@@ -79,7 +71,7 @@ export function PricingPlanCards({
           return (
             <article
               key={plan.id}
-              className={`relative flex flex-col justify-between rounded-3xl bg-white p-6 sm:p-7 ${
+              className={`relative flex flex-col justify-between rounded-xl bg-white p-6 sm:p-7 ${
                 plan.recommended
                   ? "border-2 border-[#F37021] shadow-[0_12px_32px_-16px_rgba(243,112,33,0.3)]"
                   : "border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
@@ -87,14 +79,9 @@ export function PricingPlanCards({
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-display text-lg font-extrabold text-[#0F172A]">
-                      {plan.name}
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                      {plan.description}
-                    </p>
-                  </div>
+                  <h3 className="font-display text-lg font-extrabold text-[#0F172A]">
+                    {plan.name}
+                  </h3>
                   {plan.badge && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-orange-50 px-3 py-1 font-[family-name:var(--font-ui)] text-[11px] font-bold text-[#F37021] ring-1 ring-[#F37021]/20">
                       <Sparkles className="h-3 w-3" aria-hidden="true" />

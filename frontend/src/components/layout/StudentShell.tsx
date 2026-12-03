@@ -219,16 +219,6 @@ export function StudentShell({
 
           {/* Primary Nav */}
           <div className="p-3">
-            <p
-              aria-hidden={collapsed}
-              className={`overflow-hidden font-[family-name:var(--font-ui)] text-[10px] font-bold tracking-widest text-slate-400 uppercase whitespace-nowrap transition-all duration-300 ${
-                collapsed
-                  ? "max-h-0 px-2 py-0 opacity-0"
-                  : "max-h-8 px-2 pt-2 pb-2 opacity-100"
-              }`}
-            >
-              Điều hướng
-            </p>
             <nav aria-label="Điều hướng chính">
               <ul className="space-y-1">
                 {STUDENT_NAV.map((item) => {
@@ -262,12 +252,6 @@ export function StudentShell({
                           }`}
                         >
                           <span className="truncate">{item.label}</span>
-                          {active && (
-                            <span
-                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F37021]"
-                              aria-hidden="true"
-                            />
-                          )}
                         </span>
                       </Link>
                     </li>
@@ -275,113 +259,12 @@ export function StudentShell({
                 })}
               </ul>
             </nav>
-
-            {/* Student Status Block */}
-            <div
-              aria-hidden={collapsed}
-              className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ${
-                collapsed
-                  ? "pointer-events-none mt-0 grid-rows-[0fr] opacity-0"
-                  : "mt-6 grid-rows-[1fr] opacity-100"
-              }`}
-            >
-              <div className="overflow-hidden">
-                <div className="w-[232px] space-y-2">
-                  <p className="px-2 font-[family-name:var(--font-ui)] text-[10px] font-bold tracking-widest text-slate-400 uppercase">
-                    Tài khoản &amp; Trạng thái
-                  </p>
-                  <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/60">
-                    <Link
-                      href="/pass"
-                      tabIndex={collapsed ? -1 : 0}
-                      className="flex min-h-11 items-center justify-between gap-2 px-3.5 py-2 text-xs transition-colors hover:bg-white"
-                    >
-                      <span className="flex items-center gap-2 font-semibold text-slate-700">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            passInfo?.hasPass ? "bg-emerald-500" : "bg-amber-400"
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span>Thẻ F-BUS</span>
-                      </span>
-                      <span
-                        className={`font-[family-name:var(--font-ui)] font-semibold ${
-                          passInfo
-                            ? passInfo.hasPass
-                              ? "text-emerald-700"
-                              : "text-[#F37021]"
-                            : "text-slate-400"
-                        }`}
-                      >
-                        {passInfo
-                          ? passInfo.hasPass
-                            ? `Còn ${passInfo.daysLeft} ngày`
-                            : "Mua ngay"
-                          : "..."}
-                      </span>
-                    </Link>
-
-                    <Link
-                      href="/pass"
-                      tabIndex={collapsed ? -1 : 0}
-                      className="flex min-h-11 items-center justify-between gap-2 px-3.5 py-2 text-xs transition-colors hover:bg-white"
-                    >
-                      <span className="flex items-center gap-2 font-semibold text-slate-700">
-                        <Wallet className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-                        <span>Ví F-BUS</span>
-                      </span>
-                      <span className="font-mono font-bold text-[#0F172A]">
-                        {walletBalance !== null ? formatVnd(walletBalance) : "..."}
-                      </span>
-                    </Link>
-
-                    <Link
-                      href="/notifications#appeals"
-                      tabIndex={collapsed ? -1 : 0}
-                      className="flex min-h-11 items-center justify-between gap-2 px-3.5 py-2 text-xs transition-colors hover:bg-white"
-                    >
-                      <span className="flex items-center gap-2 font-semibold text-slate-700">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            locked
-                              ? "bg-rose-500"
-                              : effectiveStrikes > 0
-                                ? "bg-amber-400"
-                                : "bg-slate-300"
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span>Strike</span>
-                      </span>
-                      <span
-                        className={`font-mono font-bold ${
-                          locked
-                            ? "text-rose-600"
-                            : effectiveStrikes > 0
-                              ? "text-amber-700"
-                              : "text-slate-700"
-                        }`}
-                      >
-                        {locked ? `${effectiveStrikes}/3 · Khóa` : `${effectiveStrikes}/3`}
-                      </span>
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
 
-        {/* Bottom: Notification Bell + Profile */}
-        <div className="space-y-2 border-t border-slate-100 p-3">
-          <NotificationBell
-            variant="sidebar"
-            collapsed={collapsed}
-            inboxHref="/notifications"
-          />
-
-          <div className="border-t border-slate-100 pt-2">
+        {/* Bottom: Profile */}
+        <div className="border-t border-slate-100 p-3">
+          <div>
             <div className="flex items-center rounded-xl px-2 py-1.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F172A] font-display text-xs font-bold text-white">
                 {getInitials(currentUser.fullName)}
@@ -460,12 +343,6 @@ export function StudentShell({
         <header className="sticky top-0 z-20 hidden h-16 items-center border-b border-slate-200 bg-white/95 px-6 backdrop-blur-xs md:flex lg:px-8">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
             <div className="min-w-0">
-              <p className="font-[family-name:var(--font-ui)] text-xs font-medium text-slate-500">
-                F-BUS Student <span className="mx-1 text-slate-300">/</span>{" "}
-                <span className="font-semibold text-[#F37021]">
-                  {breadcrumb || title}
-                </span>
-              </p>
               <h1 className="truncate font-display text-lg font-bold text-[#0F172A]">
                 {title}
               </h1>

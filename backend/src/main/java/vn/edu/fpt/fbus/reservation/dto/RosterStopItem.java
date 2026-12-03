@@ -1,10 +1,9 @@
 package vn.edu.fpt.fbus.reservation.dto;
 
-import java.util.UUID;
+import java.time.Instant;
 
 public record RosterStopItem(
         int stopOrder,
-        UUID locationId,
-        String name,
-        int estimatedOffsetMins
+        String locationName,
+        Instant scheduledTime
 ) {}

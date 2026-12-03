@@ -124,11 +124,21 @@ public class TripService {
             }
         }
 
+        Map<UUID, Integer> routeDurationCache = new HashMap<>();
         return trips.stream().map(t -> {
             long confirmedCount = vn.edu.fpt.fbus.reservation.service.SegmentOccupancyHelper.maxOccupiedOverall(
                     reservationRepo.findByTripIdAndStatusIn(t.getId(), OCCUPIED_STATUSES));
             long waitlistCount = reservationRepo.countByTripIdAndStatusIn(t.getId(), List.of(ReservationStatus.WAITLISTED));
             long availableSeats = Math.max(0, t.getCapacity() - confirmedCount);
+
+            int durationMins = 30;
+            if (t.getRoute() != null) {
+                durationMins = routeDurationCache.computeIfAbsent(t.getRoute().getId(), rid -> {
+                    List<RouteStop> stops = routeStopRepo.findByRouteIdOrderByStopOrderAsc(rid);
+                    return stops.isEmpty() ? 30 : Math.max(15, stops.getLast().getEstimatedOffsetMins());
+                });
+            }
+            Instant estimatedArrivalTime = t.getDepartureTime().plus(Duration.ofMinutes(durationMins));
 
             Reservation myRes = myByTrip.get(t.getId());
             TripMyReservationSummary mySummary = null;
@@ -156,7 +166,8 @@ public class TripService {
                     t.getStatus().name(),
                     mySummary,
                     t.isBackup(),
-                    t.getParentTrip() != null ? t.getParentTrip().getId() : null
+                    t.getParentTrip() != null ? t.getParentTrip().getId() : null,
+                    estimatedArrivalTime
             );
         }).toList();
     }

@@ -177,15 +177,27 @@ public class TelemetryService {
             double avgSpeed = vehicle != null ? vehicle.getAvgSpeedKmh() : 38.0;
             int fuelCostPerKm = vehicle != null ? vehicle.getFuelCostPerKm() : 3500;
 
-            Double lat = tt != null ? tt.getLat() : trip.getOrigin().getLat();
-            Double lng = tt != null ? tt.getLng() : trip.getOrigin().getLng();
+            Integer currentStopOrder = tt != null && tt.getCurrentStopOrder() != null
+                    ? tt.getCurrentStopOrder()
+                    : trip.getCurrentBoardingStopOrder();
+            ActiveTripStopItem currentStopItem = stops.stream()
+                    .filter(s -> s.stopOrder() == currentStopOrder)
+                    .findFirst()
+                    .orElse(null);
+            Double lat = tt != null
+                    ? tt.getLat()
+                    : (currentStopItem != null && currentStopItem.lat() != null
+                            ? currentStopItem.lat()
+                            : trip.getOrigin().getLat());
+            Double lng = tt != null
+                    ? tt.getLng()
+                    : (currentStopItem != null && currentStopItem.lng() != null
+                            ? currentStopItem.lng()
+                            : trip.getOrigin().getLng());
             Double speedKmh = tt != null ? tt.getSpeedKmh() : null;
             Double fuelLevelPct = tt != null && tt.getFuelLevelPct() != null
                     ? tt.getFuelLevelPct()
                     : (vehicle != null ? vehicle.getFuelLevelPct() : 95.0);
-            Integer currentStopOrder = tt != null && tt.getCurrentStopOrder() != null
-                    ? tt.getCurrentStopOrder()
-                    : trip.getCurrentBoardingStopOrder();
             Double headingDeg = tt != null ? tt.getHeadingDeg() : 0.0;
 
             boolean hasLive = tt != null;

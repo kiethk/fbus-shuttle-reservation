@@ -3,7 +3,6 @@
 import Link from "next/link";
 import {
   ClipboardList,
-  Plus,
   QrCode,
   Trash2,
 } from "lucide-react";
@@ -12,15 +11,11 @@ import type { CoordinatorTrip } from "@/types/coordinator";
 
 interface CoordinatorTripCardProps {
   trip: CoordinatorTrip;
-  submitting: boolean;
-  onCreateBackup: (trip: CoordinatorTrip) => void;
   onRequestCancel: (trip: CoordinatorTrip) => void;
 }
 
 export function CoordinatorTripCard({
   trip,
-  submitting,
-  onCreateBackup,
   onRequestCancel,
 }: CoordinatorTripCardProps) {
   const depMs = new Date(trip.departureTime).getTime();
@@ -62,6 +57,12 @@ export function CoordinatorTripCard({
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="font-mono text-xl font-extrabold tracking-tight text-[#0F172A]">
               {formatTimeVN(trip.departureTime)}
+              {trip.estimatedArrivalTime ? (
+                <span className="text-base font-semibold text-[#565E74]">
+                  {" "}
+                  → {formatTimeVN(trip.estimatedArrivalTime)}
+                </span>
+              ) : null}
             </span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusConfig.cls}`}
@@ -137,18 +138,6 @@ export function CoordinatorTripCard({
                 <span>Điểm danh QR</span>
               </Link>
             ))}
-
-          {trip.status === "OPEN" && trip.availableSeats === 0 && trip.waitlistCount > 0 && (
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => onCreateBackup(trip)}
-              className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-orange-200 bg-orange-50 px-3.5 text-xs font-bold text-[#EA580C] transition hover:bg-orange-100 disabled:opacity-50"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Tăng cường</span>
-            </button>
-          )}
 
           {trip.status === "DEPARTED" && (
             <Link

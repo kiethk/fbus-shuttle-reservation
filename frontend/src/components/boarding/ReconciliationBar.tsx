@@ -6,7 +6,9 @@ interface ReconciliationBarProps {
   roster: RosterResponse;
   isBoardingOpen: boolean;
   isDeparted: boolean;
+  boardedCount: number;
   pendingCount: number;
+  availableSeats: number;
   boardedPct: number;
   pendingPct: number;
 }
@@ -15,7 +17,9 @@ export function ReconciliationBar({
   roster,
   isBoardingOpen,
   isDeparted,
+  boardedCount,
   pendingCount,
+  availableSeats,
   boardedPct,
   pendingPct,
 }: ReconciliationBarProps) {
@@ -59,7 +63,7 @@ export function ReconciliationBar({
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Đã lên</p>
           <p className="mt-0.5 font-display text-xl font-extrabold text-emerald-600 sm:text-2xl">
-            {roster.stats.boardedCount}
+            {boardedCount}
           </p>
         </div>
         <div className="border-l border-slate-200">
@@ -71,8 +75,11 @@ export function ReconciliationBar({
         <div className="border-l border-slate-200">
           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Còn trống</p>
           <p className="mt-0.5 font-display text-xl font-extrabold text-[#EA580C] sm:text-2xl">
-            {roster.stats.availableSeats}
+            {availableSeats}
           </p>
+          {availableSeats > 0 && isBoardingOpen && !isDeparted && (
+            <p className="text-[10px] font-bold text-orange-700">Sẵn sàng vớt</p>
+          )}
         </div>
         <div className="border-l border-slate-200">
           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Vắng mặt</p>

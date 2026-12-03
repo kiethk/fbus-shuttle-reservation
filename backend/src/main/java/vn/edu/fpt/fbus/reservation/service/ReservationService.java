@@ -21,7 +21,6 @@ import vn.edu.fpt.fbus.trip.entity.Trip;
 import vn.edu.fpt.fbus.trip.enums.TripStatus;
 import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
-import vn.edu.fpt.fbus.trip.service.BackupTripService;
 import vn.edu.fpt.fbus.user.entity.User;
 import vn.edu.fpt.fbus.user.repository.UserRepository;
 
@@ -61,7 +60,6 @@ public class ReservationService {
     private final MonthlyPassRepository passRepo;
     private final SystemConfigService configService;
     private final NotificationService notificationService;
-    private final BackupTripService backupTripService;
 
     public ReservationService(
             ReservationRepository reservationRepo,
@@ -70,8 +68,7 @@ public class ReservationService {
             UserRepository userRepo,
             MonthlyPassRepository passRepo,
             SystemConfigService configService,
-            NotificationService notificationService,
-            BackupTripService backupTripService) {
+            NotificationService notificationService) {
         this.reservationRepo = reservationRepo;
         this.tripRepo = tripRepo;
         this.routeStopRepo = routeStopRepo;
@@ -79,7 +76,6 @@ public class ReservationService {
         this.passRepo = passRepo;
         this.configService = configService;
         this.notificationService = notificationService;
-        this.backupTripService = backupTripService;
     }
 
     @Transactional
@@ -167,10 +163,9 @@ public class ReservationService {
             throw new ApiException(HttpStatus.FORBIDDEN, "Bạn đã hết lượt đặt lại chuyến này");
         }
 
-        // 6. Segment-aware overlap check (< 60 mins), allowing valid 2-leg F-BUS transfers (5-45 mins at matching/nearby stop)
-        int overlapMins = configService.getInt("overlap_window_mins", 60);
-        Instant queryStart = trip.getDepartureTime().minus(Duration.ofMinutes(overlapMins + 60L));
-        Instant queryEnd = trip.getDepartureTime().plus(Duration.ofMinutes(overlapMins + 60L));
+        // 6. Segment-aware travel interval overlap check: [effectiveBoardingTime, effectiveAlightingTime)
+        Instant queryStart = effectiveBoardingTime.minus(Duration.ofHours(4));
+        Instant queryEnd = effectiveAlightingTime.plus(Duration.ofHours(4));
         List<Reservation> nearby = reservationRepo.findUserReservationsInWindow(
                 user.getId(), ACTIVE_STATUSES, queryStart, queryEnd);
         for (Reservation existing : nearby) {
@@ -182,21 +177,11 @@ public class ReservationService {
                     resolveStopOffsetMins(otherStops, existing.getBoardingStopOrder(), 0)));
             Instant otherAlightAt = otherTrip.getDepartureTime().plus(Duration.ofMinutes(
                     resolveStopOffsetMins(otherStops, existing.getAlightingStopOrder(), 15)));
-            Location otherBoardLoc = existing.getBoardingLocation() != null
-                    ? existing.getBoardingLocation()
-                    : resolveStopLocation(otherTrip, otherStops, existing.getBoardingStopOrder(), true);
-            Location otherAlightLoc = existing.getAlightingLocation() != null
-                    ? existing.getAlightingLocation()
-                    : resolveStopLocation(otherTrip, otherStops, existing.getAlightingStopOrder(), false);
 
-            long gapBoardMins = Math.abs(Duration.between(otherBoardAt, effectiveBoardingTime).toMinutes());
-            if (gapBoardMins < overlapMins) {
-                boolean validTransferAfter = isValidTransfer(otherAlightAt, effectiveBoardingTime, otherAlightLoc, boardingLoc);
-                boolean validTransferBefore = isValidTransfer(effectiveAlightingTime, otherBoardAt, alightingLoc, otherBoardLoc);
-                if (!validTransferAfter && !validTransferBefore) {
-                    throw new ApiException(HttpStatus.CONFLICT,
-                            "Bạn đã có vé chuyến " + TIME_FMT.format(otherBoardAt) + ", lệch dưới " + overlapMins + " phút");
-                }
+            if (effectiveBoardingTime.isBefore(otherAlightAt) && otherBoardAt.isBefore(effectiveAlightingTime)) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "Bạn đã có vé chuyến khác trùng khoảng thời gian ("
+                                + TIME_FMT.format(otherBoardAt) + " – " + TIME_FMT.format(otherAlightAt) + ")");
             }
         }
 
@@ -227,21 +212,16 @@ public class ReservationService {
                 reservation.setStatus(ReservationStatus.CONFIRMED);
             } else {
                 int singleTripPrice = configService.getInt("single_trip_price", 7000);
-                boolean forcePayos = "PAYOS".equals(normalizedPayMethod);
-                boolean forceWallet = "WALLET".equals(normalizedPayMethod);
-                if (forceWallet && user.getWalletBalance() < singleTripPrice) {
-                    throw new ApiException(HttpStatus.BAD_REQUEST, "Số dư Ví F-BUS không đủ 7.000đ");
+                if ("PAYOS".equals(normalizedPayMethod) || user.getWalletBalance() < singleTripPrice) {
+                    throw new ApiException(
+                            HttpStatus.BAD_REQUEST,
+                            "Số dư Ví F-BUS không đủ " + singleTripPrice
+                                    + "đ. Vui lòng nạp thêm vào Ví qua chuyển khoản QR trước khi đặt vé.");
                 }
-                if (!forcePayos && user.getWalletBalance() >= singleTripPrice) {
-                    user.setWalletBalance(user.getWalletBalance() - singleTripPrice);
-                    userRepo.save(user);
-                    reservation.setStatus(ReservationStatus.CONFIRMED);
-                    reservation.setPaidAmount(singleTripPrice);
-                } else {
-                    int pendingMins = configService.getInt("pending_payment_mins", 10);
-                    reservation.setStatus(ReservationStatus.PENDING_PAYMENT);
-                    reservation.setPaymentExpiresAt(now.plus(Duration.ofMinutes(pendingMins)));
-                }
+                user.setWalletBalance(user.getWalletBalance() - singleTripPrice);
+                userRepo.save(user);
+                reservation.setStatus(ReservationStatus.CONFIRMED);
+                reservation.setPaidAmount(singleTripPrice);
             }
             reservationRepo.save(reservation);
         } else {
@@ -253,14 +233,6 @@ public class ReservationService {
             reservation.setWaitlistSeq(nextSeq);
             reservationRepo.save(reservation);
             waitlistPosition = (int) reservationRepo.countWaitlistPosition(tripId, nextSeq);
-
-            Trip backup = backupTripService.triggerAutoBackupIfNeeded(tripId);
-            if (backup != null) {
-                Reservation refreshed = reservationRepo.findById(reservation.getId()).orElse(reservation);
-                reservation = refreshed;
-                trip = refreshed.getTrip();
-                waitlistPosition = null;
-            }
         }
 
         String vCode = trip.getVehicleCode() != null
@@ -370,7 +342,7 @@ public class ReservationService {
         if (trip.getStatus() != TripStatus.OPEN || trip.getBoardingOpenedAt() != null) {
             return List.of();
         }
-        int boardingOpenMins = configService.getInt("boarding_open_mins", 15);
+        int cutoffCancelMins = configService.getInt("cutoff_cancel_mins", 30);
         List<RouteStop> stops = trip.getRoute() != null
                 ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
                 : List.of();
@@ -383,16 +355,17 @@ public class ReservationService {
         for (Reservation candidate : waitlisted) {
             Instant candidateBoardAt = trip.getDepartureTime().plus(Duration.ofMinutes(
                     resolveStopOffsetMins(stops, candidate.getBoardingStopOrder(), 0)));
-            boolean inBoardingWindow = !now.isBefore(candidateBoardAt.minus(Duration.ofMinutes(boardingOpenMins)));
-            if (inBoardingWindow) {
+            boolean pastOnlineCutoff = !now.isBefore(candidateBoardAt.minus(Duration.ofMinutes(cutoffCancelMins)));
+            if (pastOnlineCutoff) {
                 continue;
             }
             int maxSeg = SegmentOccupancyHelper.maxOccupiedOnRange(
                     occupied, candidate.getBoardingStopOrder(), candidate.getAlightingStopOrder());
             if (maxSeg < trip.getCapacity()) {
-                promoteWaitlistedReservation(candidate, trip, now);
-                occupied.add(candidate);
-                promotedCodes.add(candidate.getTicketCode());
+                if (promoteWaitlistedReservation(candidate, trip, candidateBoardAt, now)) {
+                    occupied.add(candidate);
+                    promotedCodes.add(candidate.getTicketCode());
+                }
             }
         }
         return promotedCodes;
@@ -401,8 +374,25 @@ public class ReservationService {
     @Transactional(readOnly = true)
     public List<MyReservationItem> getMyReservations(User authUser, String tab) {
         boolean isHistory = "history".equalsIgnoreCase(tab);
-        List<ReservationStatus> statuses = isHistory ? HISTORY_STATUSES : ACTIVE_STATUSES;
-        List<Reservation> list = reservationRepo.findMyReservations(authUser.getId(), statuses);
+        List<ReservationStatus> queryStatuses = isHistory
+                ? List.of(
+                        ReservationStatus.CONFIRMED,
+                        ReservationStatus.WAITLISTED,
+                        ReservationStatus.BOARDED,
+                        ReservationStatus.PENDING_PAYMENT,
+                        ReservationStatus.CANCELLED,
+                        ReservationStatus.EXPIRED,
+                        ReservationStatus.NO_SHOW)
+                : ACTIVE_STATUSES;
+        List<Reservation> rawList = reservationRepo.findMyReservations(authUser.getId(), queryStatuses);
+        List<Reservation> list = rawList.stream().filter(r -> {
+            Trip trip = r.getTrip();
+            boolean tripClosed = trip.getStatus() != TripStatus.OPEN;
+            boolean alightedOnActiveTrip = r.getStatus() == ReservationStatus.BOARDED
+                    && trip.getCurrentBoardingStopOrder() >= r.getAlightingStopOrder();
+            boolean finished = HISTORY_STATUSES.contains(r.getStatus()) || tripClosed || alightedOnActiveTrip;
+            return isHistory == finished;
+        }).toList();
 
         Map<UUID, Integer> positionMap = new HashMap<>();
         if (!isHistory) {
@@ -464,45 +454,51 @@ public class ReservationService {
         }).toList();
     }
 
-    public void promoteWaitlistedReservation(Reservation promoted, Trip trip, Instant now) {
-        if ("PASS".equalsIgnoreCase(promoted.getBookingType())) {
+    public boolean promoteWaitlistedReservation(Reservation promoted, Trip trip, Instant now) {
+        return promoteWaitlistedReservation(promoted, trip, resolveEffectiveBoardingTime(trip, promoted), now);
+    }
+
+    public boolean promoteWaitlistedReservation(Reservation promoted, Trip trip, Instant effectiveBoardingTime, Instant now) {
+        if (promoted.getUser() == null) {
+            return false;
+        }
+        User promotedUser = userRepo.findByIdForUpdate(promoted.getUser().getId()).orElse(promoted.getUser());
+        boolean hasValidPass = passRepo.findTopByUserIdOrderByValidUntilDesc(promotedUser.getId())
+                .map(p -> !p.getValidUntil().isBefore(effectiveBoardingTime))
+                .orElse(false);
+
+        if (hasValidPass) {
             promoted.setStatus(ReservationStatus.CONFIRMED);
+            promoted.setBookingType("PASS");
             reservationRepo.save(promoted);
             notificationService.createAndSendEmail(
-                    promoted.getUser(), trip, "PROMOTED",
+                    promotedUser, trip, "PROMOTED",
                     "Bạn đã được đôn lên Có chỗ!",
-                    "Vé " + promoted.getTicketCode() + " chuyến " + TIME_FMT.format(trip.getDepartureTime())
+                    "Vé " + promoted.getTicketCode() + " chuyến " + TIME_FMT.format(effectiveBoardingTime)
                             + " đã được xác nhận chỗ ngồi."
             );
-            return;
+            return true;
         }
 
-        User promotedUser = userRepo.findByIdForUpdate(promoted.getUser().getId()).orElse(promoted.getUser());
         int singleTripPrice = configService.getInt("single_trip_price", 7000);
         if (promotedUser.getWalletBalance() >= singleTripPrice) {
             promotedUser.setWalletBalance(promotedUser.getWalletBalance() - singleTripPrice);
             userRepo.save(promotedUser);
             promoted.setStatus(ReservationStatus.CONFIRMED);
+            promoted.setBookingType("SINGLE_TRIP");
             promoted.setPaidAmount(singleTripPrice);
             reservationRepo.save(promoted);
             notificationService.createAndSendEmail(
                     promotedUser, trip, "PROMOTED",
                     "Bạn đã được đôn lên Có chỗ!",
-                    "Vé " + promoted.getTicketCode() + " chuyến " + TIME_FMT.format(trip.getDepartureTime())
+                    "Vé " + promoted.getTicketCode() + " chuyến " + TIME_FMT.format(effectiveBoardingTime)
                             + " đã được xác nhận chỗ ngồi (trừ " + singleTripPrice + "đ từ Ví F-BUS)."
             );
-        } else {
-            int pendingMins = configService.getInt("pending_payment_mins", 10);
-            promoted.setStatus(ReservationStatus.PENDING_PAYMENT);
-            promoted.setPaymentExpiresAt(now.plus(Duration.ofMinutes(pendingMins)));
-            reservationRepo.save(promoted);
-            notificationService.createAndSendEmail(
-                    promotedUser, trip, "PROMOTED",
-                    "Bạn đã được đôn lên Có chỗ — Vui lòng thanh toán!",
-                    "Vé " + promoted.getTicketCode() + " chuyến " + TIME_FMT.format(trip.getDepartureTime())
-                            + " đang giữ chỗ cho bạn trong " + pendingMins + " phút. Hãy vào Vé của tôi để thanh toán."
-            );
+            return true;
         }
+
+        // Never auto-promote into PENDING_PAYMENT trap if user lacks Pass and Wallet balance
+        return false;
     }
 
     public Instant resolveEffectiveBoardingTime(Trip trip, Reservation reservation) {
