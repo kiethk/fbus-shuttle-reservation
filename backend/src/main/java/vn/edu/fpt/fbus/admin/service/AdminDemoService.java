@@ -228,7 +228,6 @@ public class AdminDemoService {
             List<User> students,
             boolean seedBoarded,
             Instant now) {
-        String codePrefix = "DEMO-" + Long.toString(now.getEpochSecond() % 10000, 36).toUpperCase();
         int maxStop = stops.getLast().getStopOrder();
         int boardedEnd = seedBoarded ? Math.min(4, students.size()) : 0;
         int confirmedEnd = Math.min(10, students.size());
@@ -237,7 +236,7 @@ public class AdminDemoService {
             Reservation r = new Reservation();
             r.setTrip(trip);
             r.setUser(students.get(i));
-            r.setTicketCode(codePrefix + "B" + (i + 1));
+            r.setTicketCode(nextDemoTicketCode());
             r.setStatus(ReservationStatus.BOARDED);
             r.setEntryType(EntryType.BOOKED);
             r.setBookingType("PASS");
@@ -253,7 +252,7 @@ public class AdminDemoService {
             Reservation r = new Reservation();
             r.setTrip(trip);
             r.setUser(students.get(i));
-            r.setTicketCode(codePrefix + "C" + (i + 1));
+            r.setTicketCode(nextDemoTicketCode());
             r.setStatus(ReservationStatus.CONFIRMED);
             r.setEntryType(EntryType.BOOKED);
             r.setBookingType(i % 2 == 0 ? "PASS" : "SINGLE_TRIP");
@@ -267,7 +266,7 @@ public class AdminDemoService {
             Reservation r = new Reservation();
             r.setTrip(trip);
             r.setUser(students.get(i));
-            r.setTicketCode(codePrefix + "W" + (i - 9));
+            r.setTicketCode(nextDemoTicketCode());
             r.setStatus(ReservationStatus.WAITLISTED);
             r.setEntryType(EntryType.BOOKED);
             r.setBookingType("PASS");
@@ -277,6 +276,10 @@ public class AdminDemoService {
             r.setAlightingStopOrder(maxStop);
             reservationRepo.save(r);
         }
+    }
+
+    private String nextDemoTicketCode() {
+        return "DM-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
     }
 
     private List<User> ensureDemoStudents() {

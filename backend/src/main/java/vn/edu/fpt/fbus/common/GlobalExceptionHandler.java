@@ -33,9 +33,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleUnexpected(Exception ex) {
-        log.error("Unexpected API error", ex);
-        String detail = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+        log.error("Unhandled API exception", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(Map.of("error", ex.getClass().getSimpleName() + ": " + detail));
+                .body(Map.of("error", "Đã xảy ra lỗi hệ thống, vui lòng thử lại."));
     }
 }
