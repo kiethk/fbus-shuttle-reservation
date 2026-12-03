@@ -3,7 +3,8 @@ export type AdminTab =
   | "trips"
   | "coordinators"
   | "finance"
-  | "governance";
+  | "governance"
+  | "notifications";
 
 export interface TripStatRow {
   tripId: string;

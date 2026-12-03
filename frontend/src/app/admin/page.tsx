@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Bell,
   Bus,
   CheckCircle2,
   History,
@@ -15,6 +16,10 @@ import {
   X,
 } from "lucide-react";
 import { OpsNavItem, OpsShell } from "@/components/layout/OpsShell";
+import {
+  NotificationInbox,
+  type NotificationContextAction,
+} from "@/components/notifications/NotificationInbox";
 import { AdminAppealsTab } from "@/components/admin/AdminAppealsTab";
 import { AdminAuditLogsTab } from "@/components/admin/AdminAuditLogsTab";
 import { AdminConfigsTab } from "@/components/admin/AdminConfigsTab";
@@ -51,8 +56,16 @@ import type {
   TransactionRow,
 } from "@/types/admin";
 import type { LocationItem } from "@/types/coordinator";
+import type { NotificationItem, NotificationPageResponse } from "@/types/student";
 
-const VALID_TABS: AdminTab[] = ["overview", "trips", "coordinators", "finance", "governance"];
+const VALID_TABS: AdminTab[] = [
+  "overview",
+  "trips",
+  "coordinators",
+  "finance",
+  "governance",
+  "notifications",
+];
 
 const TAB_META: Record<AdminTab, { title: string; crumb: string }> = {
   overview: { title: "Tổng quan & Đội xe trực tuyến", crumb: "Tổng quan" },
@@ -60,6 +73,7 @@ const TAB_META: Record<AdminTab, { title: string; crumb: string }> = {
   coordinators: { title: "Điều phối viên & Phân công xe", crumb: "Điều phối viên" },
   finance: { title: "Tài chính & Giao dịch vé", crumb: "Tài chính" },
   governance: { title: "Khiếu nại, Cấu hình & Nhật ký", crumb: "Khiếu nại & Cài đặt" },
+  notifications: { title: "Trung tâm Thông báo", crumb: "Thông báo" },
 };
 
 export default function AdminPage() {
@@ -118,6 +132,17 @@ export default function AdminPage() {
 
   const [configs, setConfigs] = useState<SystemConfigMap>(DEFAULT_SYSTEM_CONFIGS);
   const [serverConfigKeys, setServerConfigKeys] = useState<string[] | null>(null);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+
+  const loadUnreadNotifications = useCallback(async () => {
+    try {
+      const res = await apiFetch<NotificationPageResponse>("/api/notifications?page=1&limit=20");
+      const list = res.items ?? [];
+      setUnreadNotifCount(list.filter((n) => !Boolean(n.isRead ?? n.read ?? false)).length);
+    } catch {
+      // Keep existing count on transient network error
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -274,7 +299,15 @@ export default function AdminPage() {
     void loadStrikes();
     void loadCoordinators();
     void loadDirectoryModules();
-  }, [user, loadStats, loadStrikes, loadCoordinators, loadDirectoryModules]);
+    void loadUnreadNotifications();
+  }, [user, loadStats, loadStrikes, loadCoordinators, loadDirectoryModules, loadUnreadNotifications]);
+
+  useEffect(() => {
+    if (!user) return;
+    const onNotifUpdated = () => void loadUnreadNotifications();
+    window.addEventListener("fbus:notifications-updated", onNotifUpdated);
+    return () => window.removeEventListener("fbus:notifications-updated", onNotifUpdated);
+  }, [user, loadUnreadNotifications]);
 
   useEffect(() => {
     if (!user) return;
@@ -587,7 +620,41 @@ export default function AdminPage() {
       badge: stats.pendingAppealsCount > 0 ? stats.pendingAppealsCount : undefined,
       onClick: () => switchTab("governance"),
     },
+    {
+      key: "notifications",
+      label: "Thông báo",
+      icon: Bell,
+      active: activeTab === "notifications",
+      badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
+      onClick: () => switchTab("notifications"),
+    },
   ];
+
+  function resolveAdminNotificationAction(item: NotificationItem): NotificationContextAction | null {
+    const type = (item.type || "").toUpperCase();
+    if (type.includes("APPEAL") || type.includes("STRIKE")) {
+      return {
+        label: "Xem Khiếu nại",
+        onClick: () => {
+          setGovSubTab("appeals");
+          switchTab("governance");
+        },
+      };
+    }
+    if (type.includes("PASS") || type.includes("PAYMENT") || type.includes("WALLET")) {
+      return {
+        label: "Xem Tài chính",
+        onClick: () => switchTab("finance"),
+      };
+    }
+    if (item.tripId || type.includes("TRIP") || type.includes("BACKUP")) {
+      return {
+        label: "Xem Lịch chuyến",
+        onClick: () => switchTab("trips"),
+      };
+    }
+    return null;
+  }
 
   const pageMeta = TAB_META[activeTab];
 
@@ -598,6 +665,9 @@ export default function AdminPage() {
       navItems={navItems}
       breadcrumb={["F-BUS Transit", "Quản trị", pageMeta.crumb]}
       title={pageMeta.title}
+      hideSidebarNotifications
+      onMobileNotificationsClick={() => switchTab("notifications")}
+      mobileUnreadCount={unreadNotifCount}
       statusWidget={
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div className="flex items-center justify-between text-[11px] font-bold text-[#0F172A]">
@@ -799,6 +869,10 @@ export default function AdminPage() {
               />
             )}
           </div>
+        )}
+
+        {activeTab === "notifications" && (
+          <NotificationInbox contextResolver={resolveAdminNotificationAction} />
         )}
       </div>
 

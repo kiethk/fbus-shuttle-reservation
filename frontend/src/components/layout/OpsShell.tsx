@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Bell,
   ChevronLeft,
   ChevronRight,
   LogOut,
@@ -42,6 +43,9 @@ export function OpsShell({
   title,
   headerActions,
   defaultCollapsed = false,
+  hideSidebarNotifications = false,
+  onMobileNotificationsClick,
+  mobileUnreadCount = 0,
   children,
 }: {
   user: AuthUser;
@@ -52,6 +56,9 @@ export function OpsShell({
   title: string;
   headerActions?: React.ReactNode;
   defaultCollapsed?: boolean;
+  hideSidebarNotifications?: boolean;
+  onMobileNotificationsClick?: () => void;
+  mobileUnreadCount?: number;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -154,7 +161,7 @@ export function OpsShell({
     const isAdmin = user.role === "ADMIN";
     return (
       <div className="space-y-2 border-t border-slate-100 bg-white p-3">
-        <NotificationBell variant="sidebar" collapsed={isMini} />
+        {!hideSidebarNotifications && <NotificationBell variant="sidebar" collapsed={isMini} />}
         <div
           className={`flex items-center rounded-xl border border-slate-200 bg-slate-50/70 p-2 ${
             isMini ? "justify-center" : "justify-between gap-2"
@@ -324,7 +331,23 @@ export function OpsShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <NotificationBell variant="icon" />
+            {onMobileNotificationsClick ? (
+              <button
+                type="button"
+                onClick={onMobileNotificationsClick}
+                aria-label="Mở tab Thông báo"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-[#F37021] hover:text-[#F37021]"
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                {mobileUnreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                    {mobileUnreadCount > 99 ? "99+" : mobileUnreadCount}
+                  </span>
+                )}
+              </button>
+            ) : (
+              <NotificationBell variant="icon" />
+            )}
             <button
               type="button"
               disabled={loggingOut}
