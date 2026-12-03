@@ -89,6 +89,22 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
             JOIN FETCH t.destination
             LEFT JOIN FETCH t.route
             LEFT JOIN FETCH t.vehicle
+            WHERE t.departureTime >= :start
+              AND t.departureTime < :end
+              AND (:originId IS NULL OR t.origin.id = :originId)
+            ORDER BY t.departureTime ASC
+            """)
+    List<Trip> findCoordinatorTripsByRange(
+            @Param("start") Instant start,
+            @Param("end") Instant end,
+            @Param("originId") UUID originId);
+
+    @Query("""
+            SELECT t FROM Trip t
+            JOIN FETCH t.origin
+            JOIN FETCH t.destination
+            LEFT JOIN FETCH t.route
+            LEFT JOIN FETCH t.vehicle
             WHERE t.status = :status
               AND t.departureTime >= :windowStart
               AND t.departureTime <= :windowEnd

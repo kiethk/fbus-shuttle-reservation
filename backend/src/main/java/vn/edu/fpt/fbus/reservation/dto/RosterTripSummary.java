@@ -1,6 +1,7 @@
 package vn.edu.fpt.fbus.reservation.dto;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record RosterTripSummary(
@@ -11,5 +12,9 @@ public record RosterTripSummary(
         int capacity,
         String status,
         Instant boardingOpenedAt,
-        boolean backup
+        boolean backup,
+        String vehicleCode,
+        String licensePlate,
+        int currentBoardingStopOrder,
+        List<RosterStopItem> stops
 ) {}

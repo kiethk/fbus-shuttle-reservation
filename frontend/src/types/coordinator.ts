@@ -7,21 +7,49 @@ export interface LocationItem {
   active: boolean;
 }
 
+export interface CoordinatorCatalogRoute {
+  id: string;
+  code: string;
+  name: string;
+  originId: string | null;
+  destinationId: string | null;
+  originName: string;
+  destinationName: string;
+  stopCount: number;
+}
+
+export interface CoordinatorCatalogVehicle {
+  id: string;
+  vehicleCode: string;
+  licensePlate: string;
+  capacity: number;
+}
+
+export interface CoordinatorCatalogResponse {
+  routes: CoordinatorCatalogRoute[];
+  vehicles: CoordinatorCatalogVehicle[];
+  assignedRouteIds: string[];
+}
+
 export type CoordinatorView = "manage" | "live-map" | "history";
 export type StatusFilter = "ALL" | "OPEN" | "BOARDING" | "DEPARTED" | "CANCELLED";
 export type HistoryStatusFilter = "ALL" | "DEPARTED" | "CANCELLED";
+export type CoordinatorDirectionFilter = "ALL" | "TO_CAMPUS" | "FROM_CAMPUS";
+export type CoordinatorScopeFilter = "MINE" | "ALL";
 
 export interface CoordinatorTrip {
   id: string;
   origin: {
     id: string;
     name: string;
+    kind?: "PICKUP_POINT" | "CAMPUS" | "METRO_STATION";
     addressNote?: string | null;
     mapsUrl?: string | null;
   };
   destination: {
     id: string;
     name: string;
+    kind?: "PICKUP_POINT" | "CAMPUS" | "METRO_STATION";
   };
   departureTime: string;
   capacity: number;
@@ -31,7 +59,13 @@ export interface CoordinatorTrip {
   waitlistCount: number;
   status: "OPEN" | "DEPARTED" | "CANCELLED";
   boardingOpenedAt?: string | null;
-  vehicleCode?: string;
+  routeId?: string | null;
+  routeCode?: string | null;
+  routeName?: string | null;
+  vehicleId?: string | null;
+  vehicleCode?: string | null;
+  licensePlate?: string | null;
+  currentBoardingStopOrder?: number;
   backup?: boolean;
   parentTripId?: string | null;
 }
@@ -47,6 +81,13 @@ export interface CoordinatorKpis {
   cancelledCount: number;
 }
 
+export interface RosterStopItem {
+  stopOrder: number;
+  locationId: string;
+  name: string;
+  estimatedOffsetMins: number;
+}
+
 export interface RosterPassenger {
   id: string;
   studentId: string;
@@ -56,6 +97,9 @@ export interface RosterPassenger {
   entryType?: "BOOKED" | "WALK_IN";
   boardedAt?: string | null;
   noShowAt?: string | null;
+  boardingStopOrder?: number;
+  boardingStopName?: string | null;
+  alightingStopName?: string | null;
 }
 
 export interface WaitlistPassenger {
@@ -76,6 +120,11 @@ export interface RosterResponse {
     capacity: number;
     status: "OPEN" | "DEPARTED" | "CANCELLED";
     boardingOpenedAt: string | null;
+    backup?: boolean;
+    vehicleCode?: string | null;
+    licensePlate?: string | null;
+    currentBoardingStopOrder?: number;
+    stops?: RosterStopItem[];
   };
   stats: {
     confirmedCount: number;

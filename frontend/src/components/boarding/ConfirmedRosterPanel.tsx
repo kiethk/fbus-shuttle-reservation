@@ -46,7 +46,7 @@ export function ConfirmedRosterPanel({
 }: ConfirmedRosterPanelProps) {
   return (
     <section
-      className={`liquid-glass rounded-2xl p-4 sm:p-5 ${
+      className={`fbus-card rounded-2xl p-4 sm:p-5 ${
         mobileTab === "CONFIRMED" ? "block" : "hidden lg:block"
       }`}
     >
@@ -118,15 +118,20 @@ export function ConfirmedRosterPanel({
                     </span>
                   )}
                 </div>
-                <div className="mt-1">
+                <div className="mt-1 flex flex-wrap items-center gap-2">
                   {p.status === "BOARDED" && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                      ✓ BOARDED {p.boardedAt ? `· ${formatTimeVN(p.boardedAt)}` : ""}
+                      ✓ Đã lên xe {p.boardedAt ? `| ${formatTimeVN(p.boardedAt)}` : ""}
                     </span>
                   )}
                   {p.status === "CONFIRMED" && (
                     <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">
-                      CONFIRMED · Chưa lên xe
+                      Chưa lên xe
+                    </span>
+                  )}
+                  {p.boardingStopName && (
+                    <span className="text-[11px] font-medium text-slate-500">
+                      Đón: <strong className="text-slate-700">{p.boardingStopName}</strong>
                     </span>
                   )}
                   {p.status === "NO_SHOW" && (

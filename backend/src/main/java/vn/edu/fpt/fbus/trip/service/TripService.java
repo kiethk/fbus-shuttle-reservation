@@ -243,6 +243,7 @@ public class TripService {
         oldData.put("destinationId", trip.getDestination().getId().toString());
         oldData.put("departureTime", trip.getDepartureTime().toString());
         oldData.put("capacity", trip.getCapacity());
+        oldData.put("vehicleCode", trip.getVehicleCode());
 
         if (boardedCount > 0) {
             if ((req.originId() != null && !req.originId().equals(trip.getOrigin().getId()))
@@ -257,9 +258,6 @@ public class TripService {
             Location origin = locationRepo.findById(req.originId())
                     .filter(Location::isActive)
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Điểm đón không hợp lệ"));
-            if (origin.getKind() != LocationKind.PICKUP_POINT) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "Điểm đón phải là PICKUP_POINT");
-            }
             trip.setOrigin(origin);
         }
         if (req.destinationId() != null && !req.destinationId().equals(trip.getDestination().getId())) {
@@ -282,12 +280,32 @@ public class TripService {
         }
 
         int oldCapacity = trip.getCapacity();
-        if (req.capacity() != null && req.capacity() != oldCapacity) {
-            if (req.capacity() < occupiedCount) {
+        Integer targetCapacity = req.capacity();
+
+        if (req.vehicleId() != null
+                && (trip.getVehicle() == null || !req.vehicleId().equals(trip.getVehicle().getId()))) {
+            Vehicle newVehicle = vehicleRepo.findById(req.vehicleId())
+                    .filter(Vehicle::isActive)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Xe không tồn tại hoặc đã ngừng hoạt động"));
+            int vehicleCap = newVehicle.getCapacity();
+            if (vehicleCap < occupiedCount) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Xe " + newVehicle.getVehicleCode() + " chỉ có " + vehicleCap
+                                + " chỗ, nhỏ hơn số vé đã xác nhận (" + occupiedCount + ")");
+            }
+            trip.setVehicle(newVehicle);
+            trip.setVehicleCode(newVehicle.getVehicleCode());
+            if (targetCapacity == null || targetCapacity == oldCapacity) {
+                targetCapacity = vehicleCap;
+            }
+        }
+
+        if (targetCapacity != null && targetCapacity != oldCapacity) {
+            if (targetCapacity < occupiedCount) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
                         "Đã có " + occupiedCount + " vé xác nhận/lên xe, không thể giảm sức chứa xuống dưới " + occupiedCount);
             }
-            trip.setCapacity(req.capacity());
+            trip.setCapacity(targetCapacity);
         }
 
         trip = tripRepo.save(trip);
@@ -303,6 +321,7 @@ public class TripService {
         newData.put("destinationId", trip.getDestination().getId().toString());
         newData.put("departureTime", trip.getDepartureTime().toString());
         newData.put("capacity", trip.getCapacity());
+        newData.put("vehicleCode", trip.getVehicleCode());
 
         saveAuditLog(coordinator, tripId, "UPDATE", req.reason().trim(), oldData, newData);
 

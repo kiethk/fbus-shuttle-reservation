@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ClipboardList, Flag, History, QrCode, Sparkles } from "lucide-react";
+import { ArrowLeft, ClipboardList, Flag, History, MapPin, QrCode, Sparkles } from "lucide-react";
 import { OpsNavItem, OpsShell } from "@/components/layout/OpsShell";
 import { BoardingInputColumn } from "@/components/boarding/BoardingInputColumn";
+import { BoardingStopStepper } from "@/components/boarding/BoardingStopStepper";
 import { ConfirmedRosterPanel } from "@/components/boarding/ConfirmedRosterPanel";
 import { DepartConfirmModal } from "@/components/boarding/DepartConfirmModal";
 import { MobileDepartBar } from "@/components/boarding/MobileDepartBar";
@@ -43,6 +44,7 @@ export default function BoardingPage() {
   const [walkInStudentId, setWalkInStudentId] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [passengerFilter, setPassengerFilter] = useState<PassengerFilter>("ALL");
+  const [stopFilterOrder, setStopFilterOrder] = useState<number | null>(null);
   const [mobileTab, setMobileTab] = useState<MobileTab>("CONFIRMED");
   const [departModalOpen, setDepartModalOpen] = useState(false);
 
@@ -397,7 +399,10 @@ export default function BoardingPage() {
     try {
       await apiFetch(`/api/coordinator/trips/${tripId}/boarding/walk-in`, {
         method: "POST",
-        body: JSON.stringify({ studentId: mssv }),
+        body: JSON.stringify({
+          studentId: mssv,
+          boardingStopOrder: roster.trip.currentBoardingStopOrder ?? 1,
+        }),
       });
       playScanBeep("success");
       setWalkInStudentId("");
@@ -452,6 +457,50 @@ export default function BoardingPage() {
           detail: err instanceof Error ? err.message : "Thẻ tháng không hợp lệ hoặc trùng giờ",
         });
       }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDepartStop(stopOrder: number, stopName: string, unboardedCount: number) {
+    if (!roster || roster.trip.status !== "OPEN") return;
+    const ok = window.confirm(
+      unboardedCount > 0
+        ? `Chốt rời trạm ${stopName}? ${unboardedCount} sinh viên chưa lên tại trạm này sẽ bị đánh No-show.`
+        : `Xác nhận xe rời trạm ${stopName} và chuyển sang trạm tiếp theo?`,
+    );
+    if (!ok) return;
+
+    setSubmitting(true);
+    try {
+      const res = await apiFetch<{
+        noShowCount?: number;
+        nextStopOrder?: number;
+        tripDeparted?: boolean;
+      }>(`/api/coordinator/trips/${tripId}/depart-stop`, {
+        method: "POST",
+        body: JSON.stringify({ stopOrder }),
+      });
+      playScanBeep("success");
+      setStopFilterOrder(null);
+      setScanBanner({
+        kind: "success",
+        title: res.tripDeparted
+          ? "✓ Đã chốt trạm cuối & Kết thúc chuyến"
+          : `✓ Đã chốt rời trạm ${stopName}`,
+        detail:
+          (res.noShowCount ?? 0) > 0
+            ? `Đã chuyển ${res.noShowCount} vé chưa lên tại trạm này sang No-show.`
+            : "Tất cả hành khách tại trạm đã lên xe. Sẵn sàng đón trạm kế tiếp.",
+      });
+      await loadRoster();
+    } catch (err) {
+      playScanBeep("error");
+      setScanBanner({
+        kind: "error",
+        title: "✕ Chốt rời trạm thất bại",
+        detail: err instanceof Error ? err.message : "Không thể chốt rời trạm",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -512,6 +561,7 @@ export default function BoardingPage() {
     const q = searchQuery.trim().toLowerCase();
     return roster.confirmed.filter((p) => {
       if (passengerFilter !== "ALL" && p.status !== passengerFilter) return false;
+      if (stopFilterOrder !== null && (p.boardingStopOrder ?? 1) !== stopFilterOrder) return false;
       if (!q) return true;
       return (
         p.studentId.toLowerCase().includes(q) ||
@@ -519,11 +569,11 @@ export default function BoardingPage() {
         p.ticketCode.toLowerCase().includes(q)
       );
     });
-  }, [roster, searchQuery, passengerFilter]);
+  }, [roster, searchQuery, passengerFilter, stopFilterOrder]);
 
   if (!user || loading || !roster) {
     return (
-      <main className="fbus-ambient-bg flex min-h-screen items-center justify-center p-6 text-sm text-[#565E74]">
+      <main className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6 text-sm text-slate-500">
         Đang tải màn hình Điểm danh Boarding...
       </main>
     );
@@ -532,13 +582,19 @@ export default function BoardingPage() {
   const navItems: OpsNavItem[] = [
     { key: "trips", label: "Quản lý chuyến", icon: ClipboardList, href: "/coordinator" },
     {
+      key: "live-map",
+      label: "Bản đồ Live Fleet",
+      icon: MapPin,
+      href: "/coordinator?view=live-map",
+    },
+    {
       key: "boarding",
       label: "Điểm danh Boarding",
       icon: QrCode,
       active: true,
       href: `/coordinator/trips/${tripId}/boarding`,
     },
-    { key: "history", label: "Lịch sử vận hành", icon: History, href: "/coordinator" },
+    { key: "history", label: "Lịch sử vận hành", icon: History, href: "/coordinator?view=history" },
   ];
 
   const isDeparted = roster.trip.status !== "OPEN";
@@ -636,6 +692,20 @@ export default function BoardingPage() {
               </Link>
             </div>
           </div>
+        )}
+
+        {roster.trip.stops && roster.trip.stops.length > 0 && (
+          <BoardingStopStepper
+            stops={roster.trip.stops}
+            currentStopOrder={roster.trip.currentBoardingStopOrder ?? 1}
+            selectedStopFilter={stopFilterOrder}
+            onSelectStopFilter={setStopFilterOrder}
+            passengers={roster.confirmed}
+            isDeparted={isDeparted}
+            submitting={submitting}
+            onDepartStop={handleDepartStop}
+            onOpenDepartTrip={() => setDepartModalOpen(true)}
+          />
         )}
 
         <ReconciliationBar

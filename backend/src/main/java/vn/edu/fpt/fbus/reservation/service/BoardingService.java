@@ -13,6 +13,7 @@ import vn.edu.fpt.fbus.reservation.dto.DepartStopResponse;
 import vn.edu.fpt.fbus.reservation.dto.RosterConfirmedItem;
 import vn.edu.fpt.fbus.reservation.dto.RosterResponse;
 import vn.edu.fpt.fbus.reservation.dto.RosterStats;
+import vn.edu.fpt.fbus.reservation.dto.RosterStopItem;
 import vn.edu.fpt.fbus.reservation.dto.RosterTripSummary;
 import vn.edu.fpt.fbus.reservation.dto.RosterWaitlistItem;
 import vn.edu.fpt.fbus.reservation.entity.Reservation;
@@ -84,6 +85,27 @@ public class BoardingService {
         Trip trip = tripRepo.findById(tripId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
 
+        List<RouteStop> routeStops = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                : List.of();
+        Map<Integer, String> stopNameByOrder = new java.util.HashMap<>();
+        List<RosterStopItem> stopItems = new ArrayList<>();
+        for (RouteStop rs : routeStops) {
+            stopNameByOrder.put(rs.getStopOrder(), rs.getLocation().getName());
+            stopItems.add(new RosterStopItem(
+                    rs.getStopOrder(),
+                    rs.getLocation().getId(),
+                    rs.getLocation().getName(),
+                    rs.getEstimatedOffsetMins()
+            ));
+        }
+        if (stopItems.isEmpty()) {
+            stopNameByOrder.put(1, trip.getOrigin().getName());
+            stopNameByOrder.put(2, trip.getDestination().getName());
+            stopItems.add(new RosterStopItem(1, trip.getOrigin().getId(), trip.getOrigin().getName(), 0));
+            stopItems.add(new RosterStopItem(2, trip.getDestination().getId(), trip.getDestination().getName(), 30));
+        }
+
         List<Reservation> all = reservationRepo.findAllByTripIdWithUser(tripId);
         List<RosterConfirmedItem> confirmed = new ArrayList<>();
         List<RosterWaitlistItem> waitlist = new ArrayList<>();
@@ -99,17 +121,17 @@ public class BoardingService {
                 case CONFIRMED -> {
                     confirmedCount++;
                     occupiedCount++;
-                    confirmed.add(toConfirmedItem(r));
+                    confirmed.add(toConfirmedItem(r, stopNameByOrder, trip));
                 }
                 case BOARDED -> {
                     confirmedCount++;
                     boardedCount++;
                     occupiedCount++;
-                    confirmed.add(toConfirmedItem(r));
+                    confirmed.add(toConfirmedItem(r, stopNameByOrder, trip));
                 }
                 case NO_SHOW -> {
                     noShowCount++;
-                    confirmed.add(toConfirmedItem(r));
+                    confirmed.add(toConfirmedItem(r, stopNameByOrder, trip));
                 }
                 case PENDING_PAYMENT -> occupiedCount++;
                 case WAITLISTED -> waitlistedRaw.add(r);
@@ -131,16 +153,7 @@ public class BoardingService {
         }
 
         long availableSeats = Math.max(0, trip.getCapacity() - occupiedCount);
-        RosterTripSummary tripSummary = new RosterTripSummary(
-                trip.getId(),
-                trip.getDepartureTime(),
-                trip.getOrigin().getName(),
-                trip.getDestination().getName(),
-                trip.getCapacity(),
-                trip.getStatus().name(),
-                trip.getBoardingOpenedAt(),
-                trip.isBackup()
-        );
+        RosterTripSummary tripSummary = toTripSummary(trip, stopItems);
         RosterStats stats = new RosterStats(
                 confirmedCount,
                 boardedCount,
@@ -162,16 +175,18 @@ public class BoardingService {
             trip.setBoardingOpenedAt(Instant.now());
             trip = tripRepo.save(trip);
         }
-        return new RosterTripSummary(
-                trip.getId(),
-                trip.getDepartureTime(),
-                trip.getOrigin().getName(),
-                trip.getDestination().getName(),
-                trip.getCapacity(),
-                trip.getStatus().name(),
-                trip.getBoardingOpenedAt(),
-                trip.isBackup()
-        );
+        List<RosterStopItem> stopItems = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId()).stream()
+                        .map(rs -> new RosterStopItem(
+                                rs.getStopOrder(),
+                                rs.getLocation().getId(),
+                                rs.getLocation().getName(),
+                                rs.getEstimatedOffsetMins()))
+                        .toList()
+                : List.of(
+                        new RosterStopItem(1, trip.getOrigin().getId(), trip.getOrigin().getName(), 0),
+                        new RosterStopItem(2, trip.getDestination().getId(), trip.getDestination().getName(), 30));
+        return toTripSummary(trip, stopItems);
     }
 
     @Transactional
@@ -567,7 +582,37 @@ public class BoardingService {
         userRepo.save(student);
     }
 
-    private RosterConfirmedItem toConfirmedItem(Reservation r) {
+    private RosterTripSummary toTripSummary(Trip trip, List<RosterStopItem> stops) {
+        String vehicleCode = trip.getVehicle() != null
+                ? trip.getVehicle().getVehicleCode()
+                : trip.getVehicleCode();
+        String licensePlate = trip.getVehicle() != null
+                ? trip.getVehicle().getLicensePlate()
+                : null;
+        return new RosterTripSummary(
+                trip.getId(),
+                trip.getDepartureTime(),
+                trip.getOrigin().getName(),
+                trip.getDestination().getName(),
+                trip.getCapacity(),
+                trip.getStatus().name(),
+                trip.getBoardingOpenedAt(),
+                trip.isBackup(),
+                vehicleCode,
+                licensePlate,
+                trip.getCurrentBoardingStopOrder(),
+                stops
+        );
+    }
+
+    private RosterConfirmedItem toConfirmedItem(
+            Reservation r,
+            Map<Integer, String> stopNameByOrder,
+            Trip trip) {
+        int bOrder = r.getBoardingStopOrder();
+        int aOrder = r.getAlightingStopOrder();
+        String bName = stopNameByOrder.getOrDefault(bOrder, trip.getOrigin().getName());
+        String aName = stopNameByOrder.getOrDefault(aOrder, trip.getDestination().getName());
         return new RosterConfirmedItem(
                 r.getId(),
                 r.getUser().getStudentId(),
@@ -575,7 +620,10 @@ public class BoardingService {
                 r.getTicketCode(),
                 r.getStatus().name(),
                 r.getEntryType().name(),
-                r.getBoardedAt()
+                r.getBoardedAt(),
+                bOrder,
+                bName,
+                aName
         );
     }
 }

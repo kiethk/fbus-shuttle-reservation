@@ -10,5 +10,8 @@ public record RosterConfirmedItem(
         String ticketCode,
         String status,
         String entryType,
-        Instant boardedAt
+        Instant boardedAt,
+        int boardingStopOrder,
+        String boardingStopName,
+        String alightingStopName
 ) {}
