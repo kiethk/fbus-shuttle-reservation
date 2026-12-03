@@ -54,6 +54,8 @@ export function CreateTripModal({
   if (!open) return null;
 
   const selectedRoute = routes.find((r) => r.id === routeId) ?? null;
+  const selectedVehicle = vehicles.find((v) => v.id === vehicleId) ?? null;
+  const maxCapacity = selectedVehicle?.capacity ?? 100;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
@@ -166,14 +168,16 @@ export function CreateTripModal({
             </label>
 
             <label className="block">
-              <span className="text-xs font-bold text-slate-600">Sức chứa (1–100)</span>
+              <span className="text-xs font-bold text-slate-600">
+                Sức chứa mở bán (tối đa {maxCapacity})
+              </span>
               <input
                 type="number"
                 min={1}
-                max={100}
+                max={maxCapacity}
                 required
                 value={capacity}
-                onChange={(e) => onCapacityChange(Number(e.target.value))}
+                onChange={(e) => onCapacityChange(Math.min(maxCapacity, Number(e.target.value)))}
                 className="mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
               />
             </label>

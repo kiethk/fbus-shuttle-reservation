@@ -56,6 +56,9 @@ export function TripAuditEditDrawer({
 
   const hasBoardedOnSelected = (selectedTrip.boardedCount ?? 0) > 0;
   const isSelectedEditable = selectedTrip.status === "OPEN";
+  const resolvedVehicle =
+    vehicles.find((v) => v.id === (editVehicleId || selectedTrip.vehicleId || "")) ?? null;
+  const maxCapacity = resolvedVehicle?.capacity ?? 100;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-xs">
@@ -166,15 +169,19 @@ export function TripAuditEditDrawer({
                 </label>
 
                 <label className="block">
-                  <span className="text-xs font-bold text-slate-600">Sức chứa (ghế)</span>
+                  <span className="text-xs font-bold text-slate-600">
+                    Sức chứa (tối đa {maxCapacity})
+                  </span>
                   <input
                     type="number"
                     min={Math.max(1, selectedTrip.confirmedCount)}
-                    max={100}
+                    max={maxCapacity}
                     required
                     disabled={hasBoardedOnSelected}
                     value={editCapacity}
-                    onChange={(e) => onEditCapacityChange(Number(e.target.value))}
+                    onChange={(e) =>
+                      onEditCapacityChange(Math.min(maxCapacity, Number(e.target.value)))
+                    }
                     className="mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB] disabled:bg-slate-100 disabled:text-slate-500"
                   />
                 </label>

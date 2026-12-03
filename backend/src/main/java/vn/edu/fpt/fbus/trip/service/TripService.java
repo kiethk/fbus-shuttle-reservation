@@ -201,6 +201,11 @@ public class TripService {
         int resolvedCapacity = req.capacity() != null
                 ? req.capacity()
                 : (vehicle != null ? vehicle.getCapacity() : 29);
+        if (vehicle != null && resolvedCapacity > vehicle.getCapacity()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Sức chứa chuyến (" + resolvedCapacity + ") không được vượt quá sức chứa vật lý của Xe "
+                            + vehicle.getVehicleCode() + " (" + vehicle.getCapacity() + " chỗ)");
+        }
 
         Trip trip = new Trip();
         trip.setOrigin(origin);
@@ -304,6 +309,12 @@ public class TripService {
             if (targetCapacity < occupiedCount) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
                         "Đã có " + occupiedCount + " vé xác nhận/lên xe, không thể giảm sức chứa xuống dưới " + occupiedCount);
+            }
+            Vehicle activeVehicle = trip.getVehicle();
+            if (activeVehicle != null && targetCapacity > activeVehicle.getCapacity()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Sức chứa chuyến (" + targetCapacity + ") không được vượt quá sức chứa của Xe "
+                                + activeVehicle.getVehicleCode() + " (" + activeVehicle.getCapacity() + " chỗ)");
             }
             trip.setCapacity(targetCapacity);
         }
