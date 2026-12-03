@@ -26,13 +26,13 @@ export function MobileDepartBar({
   if (!visible) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/80 bg-white/85 px-4 py-3 backdrop-blur-xl lg:hidden">
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white px-4 py-3 shadow-lg lg:hidden">
       <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
         <div className="text-xs">
-          <p className="font-bold text-[#191c1e]">
+          <p className="font-mono font-extrabold text-[#0F172A]">
             {boardedPct}% ({boardedCount}/{capacity})
           </p>
-          <p className="text-[11px] text-[#565E74]">Trống: {availableSeats} ghế</p>
+          <p className="text-[11px] text-slate-500">Còn trống {availableSeats} ghế</p>
         </div>
         <div className="flex flex-1 justify-end gap-2">
           {!cutoffDone && (
@@ -40,7 +40,7 @@ export function MobileDepartBar({
               type="button"
               onClick={onOpenCutoffModal}
               disabled={submitting}
-              className="liquid-glass-orange min-h-[44px] rounded-xl px-3 py-2 text-xs font-bold text-white shadow-sm disabled:opacity-50"
+              className="min-h-[44px] rounded-xl bg-[#EA580C] px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#DC5F14] disabled:opacity-50"
             >
               Chốt vắng mặt
             </button>

@@ -128,7 +128,7 @@ export function QrScannerBox({
             }`}
           />
           <span className="text-xs font-bold text-[#191c1e]">
-            {active ? "Camera QR đang bật" : "Camera Quét QR (html5-qrcode)"}
+            {active ? "Camera QR đang bật" : "Camera Quét QR"}
           </span>
         </div>
 

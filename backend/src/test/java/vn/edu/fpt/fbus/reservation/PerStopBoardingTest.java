@@ -64,7 +64,7 @@ class PerStopBoardingTest {
     }
 
     @Test
-    void departStopOnlyPenalizesPassedStopsAndKeepsTripOpenUntilLastBoardingStop() {
+    void departStopOnlyPenalizesWhenTripCompletesAtFinalStop() {
         Route fb01 = routeRepo.findByCode("FB-01-IN").orElseThrow();
         List<RouteStop> stops = routeStopRepo.findByRouteIdOrderByStopOrderAsc(fb01.getId());
 
@@ -73,7 +73,7 @@ class PerStopBoardingTest {
         trip.setDestination(stops.getLast().getLocation());
         trip.setRoute(fb01);
         trip.setVehicleCode("01");
-        trip.setDepartureTime(Instant.now().plus(Duration.ofHours(2)));
+        trip.setDepartureTime(Instant.now().plus(Duration.ofMinutes(10)));
         trip.setCapacity(10);
         trip.setStatus(TripStatus.OPEN);
         trip = tripRepo.save(trip);
@@ -88,21 +88,29 @@ class PerStopBoardingTest {
         ReservationResponse r2 = reservationService.book(stop2Student, trip.getId(), 2, 4);
         createdReservationIds.add(r2.id());
 
-        // Depart Stop 1: stop1Student did not board -> NO_SHOW, stop2Student still CONFIRMED, trip stays OPEN
+        // Depart Stop 1: both passengers stay CONFIRMED (0 NO_SHOW, 0 strikes) so stop1Student can still catch at stop 2
         DepartStopResponse step1 = boardingService.departStop(coordinator, trip.getId(), 1);
         assertEquals("OPEN", step1.tripStatus());
-        assertEquals(1, step1.noShowCount());
+        assertEquals(0, step1.noShowCount());
         assertEquals(2, step1.nextStopOrder());
 
         Reservation r1After = reservationRepo.findById(r1.id()).orElseThrow();
         Reservation r2After = reservationRepo.findById(r2.id()).orElseThrow();
-        assertEquals(ReservationStatus.NO_SHOW, r1After.getStatus());
+        assertEquals(ReservationStatus.CONFIRMED, r1After.getStatus());
         assertEquals(ReservationStatus.CONFIRMED, r2After.getStatus());
+        assertEquals(0, userRepo.findById(stop1Student.getId()).orElseThrow().getStrikeCount());
 
-        // Depart final boarding stop (stop 3 of 4): trip transitions to DEPARTED
+        // stop1Student catches the bus at stop 2 -> boards cleanly
+        boardingService.scan(trip.getId(), stop1Student.getStudentId());
+        assertEquals(ReservationStatus.BOARDED, reservationRepo.findById(r1.id()).orElseThrow().getStatus());
+
+        // Depart final boarding stop (stop 3 of 4): trip transitions to DEPARTED and only remaining unboarded (stop2Student) gets NO_SHOW + strike
         DepartStopResponse finalStep = boardingService.departStop(coordinator, trip.getId(), 3);
         assertEquals("DEPARTED", finalStep.tripStatus());
         assertEquals(1, finalStep.noShowCount());
+        assertEquals(ReservationStatus.NO_SHOW, reservationRepo.findById(r2.id()).orElseThrow().getStatus());
+        assertEquals(1, userRepo.findById(stop2Student.getId()).orElseThrow().getStrikeCount());
+        assertEquals(0, userRepo.findById(stop1Student.getId()).orElseThrow().getStrikeCount());
     }
 
     private User createPassStudent(String prefix) {

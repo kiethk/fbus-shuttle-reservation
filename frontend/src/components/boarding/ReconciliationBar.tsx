@@ -23,72 +23,80 @@ export function ReconciliationBar({
   boardedPct,
   pendingPct,
 }: ReconciliationBarProps) {
+  const vehicleMeta = [
+    roster.trip.vehicleCode ? `Xe ${roster.trip.vehicleCode}` : null,
+    roster.trip.licensePlate ?? null,
+    `${roster.trip.capacity} chỗ`,
+  ]
+    .filter(Boolean)
+    .join(" | ");
+
   return (
-    <section className="liquid-glass rounded-2xl p-4 sm:p-5">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-[#565E74]">
-            Thanh đối chiếu trực tiếp
-          </span>
+    <section className="fbus-card rounded-2xl p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+        <div className="flex flex-wrap items-center gap-2">
           <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-              roster.trip.status === "DEPARTED"
-                ? "bg-slate-100 text-slate-700"
+            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+              isDeparted
+                ? "border-slate-200 bg-slate-100 text-slate-600"
                 : isBoardingOpen
-                  ? "bg-orange-100 text-[#F37021]"
-                  : "bg-sky-100 text-sky-700"
+                  ? "border-orange-200 bg-orange-50 text-[#EA580C]"
+                  : "border-sky-200 bg-sky-50 text-sky-700"
             }`}
           >
-            {roster.trip.status === "DEPARTED"
-              ? "DEPARTED · ĐÃ XUẤT BẾN"
+            {isDeparted
+              ? "Đã xuất bến"
               : isBoardingOpen
-                ? "OPEN · ĐANG MỞ BOARDING"
-                : "OPEN · CHỜ MỞ BOARDING"}
+                ? "Đang điểm danh"
+                : "Chờ mở điểm danh"}
           </span>
+          <span className="font-mono text-xs font-medium text-slate-500">{vehicleMeta}</span>
         </div>
-        <span className="text-xs font-semibold text-[#565E74]">
-          Tỷ lệ lên xe: <strong className="text-[#191c1e]">{boardedPct}%</strong>
+
+        <span className="text-xs font-semibold text-slate-600">
+          Đã lên xe: <strong className="font-mono text-[#0F172A]">{boardedPct}%</strong> (
+          {roster.stats.boardedCount}/{roster.trip.capacity})
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="liquid-glass-subtle rounded-xl p-3">
-          <p className="text-[11px] font-bold text-[#565E74]">Đã lên xe (BOARDED)</p>
-          <p className="mt-1 font-display text-2xl font-bold text-emerald-600">
+      <div className="grid grid-cols-4 gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-center sm:p-3">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Đã lên</p>
+          <p className="mt-0.5 font-display text-xl font-extrabold text-emerald-600 sm:text-2xl">
             {boardedCount}
           </p>
         </div>
-        <div className="liquid-glass-subtle rounded-xl p-3">
-          <p className="text-[11px] font-bold text-[#565E74]">Chưa lên (CONFIRMED)</p>
-          <p className="mt-1 font-display text-2xl font-bold text-amber-600">{pendingCount}</p>
+        <div className="border-l border-slate-200">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Chưa lên</p>
+          <p className="mt-0.5 font-display text-xl font-extrabold text-amber-600 sm:text-2xl">
+            {pendingCount}
+          </p>
         </div>
-        <div className="liquid-glass-subtle rounded-xl border border-orange-200/70 bg-orange-50/40 p-3">
-          <p className="text-[11px] font-bold text-[#F37021]">Ghế trống thực tế</p>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold text-[#F37021]">
-              {availableSeats}
-            </span>
-            {roster.stats.availableSeats > 0 && isBoardingOpen && !isDeparted && (
-              <span className="text-[10px] font-bold text-orange-700">Sẵn sàng vớt</span>
-            )}
-          </div>
+        <div className="border-l border-slate-200">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Còn trống</p>
+          <p className="mt-0.5 font-display text-xl font-extrabold text-[#EA580C] sm:text-2xl">
+            {availableSeats}
+          </p>
+          {availableSeats > 0 && isBoardingOpen && !isDeparted && (
+            <p className="text-[10px] font-bold text-orange-700">Sẵn sàng vớt</p>
+          )}
         </div>
-        <div className="liquid-glass-subtle rounded-xl p-3">
-          <p className="text-[11px] font-bold text-[#565E74]">Sức chứa xe</p>
-          <p className="mt-1 font-display text-2xl font-bold text-[#0F172A]">
-            {roster.trip.capacity}
+        <div className="border-l border-slate-200">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Vắng mặt</p>
+          <p className="mt-0.5 font-display text-xl font-extrabold text-rose-600 sm:text-2xl">
+            {roster.stats.noShowCount}
           </p>
         </div>
       </div>
 
-      <div className="mt-3.5 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200/70">
+      <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
         <div
-          className="h-full bg-emerald-500 transition-all duration-500"
+          className="h-full bg-emerald-500 transition-all duration-300"
           style={{ width: `${boardedPct}%` }}
           title={`Đã lên xe: ${roster.stats.boardedCount}`}
         />
         <div
-          className="h-full bg-amber-400 transition-all duration-500"
+          className="h-full bg-amber-400 transition-all duration-300"
           style={{ width: `${pendingPct}%` }}
           title={`Chưa lên: ${pendingCount}`}
         />

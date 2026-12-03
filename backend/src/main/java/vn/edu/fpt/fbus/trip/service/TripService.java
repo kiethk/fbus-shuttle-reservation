@@ -66,6 +66,8 @@ public class TripService {
     private final AuditLogRepository auditLogRepo;
     private final NotificationService notificationService;
     private final SystemConfigService configService;
+    private final CoordinatorAuthorizationService coordinatorAuthService;
+    private final VehicleScheduleService vehicleScheduleService;
 
     public TripService(
             TripRepository tripRepo,
@@ -78,7 +80,9 @@ public class TripService {
             UserRepository userRepo,
             AuditLogRepository auditLogRepo,
             NotificationService notificationService,
-            SystemConfigService configService) {
+            SystemConfigService configService,
+            CoordinatorAuthorizationService coordinatorAuthService,
+            VehicleScheduleService vehicleScheduleService) {
         this.tripRepo = tripRepo;
         this.locationRepo = locationRepo;
         this.routeRepo = routeRepo;
@@ -90,6 +94,8 @@ public class TripService {
         this.auditLogRepo = auditLogRepo;
         this.notificationService = notificationService;
         this.configService = configService;
+        this.coordinatorAuthService = coordinatorAuthService;
+        this.vehicleScheduleService = vehicleScheduleService;
     }
 
     @Transactional(readOnly = true)
@@ -202,16 +208,27 @@ public class TripService {
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Điểm đến không tồn tại hoặc đã ẩn"));
         }
 
-        Vehicle vehicle = null;
+        Vehicle vehicle;
         if (req.vehicleId() != null) {
+            coordinatorAuthService.assertCanManageVehicle(coordinator, req.vehicleId());
             vehicle = vehicleRepo.findById(req.vehicleId())
                     .filter(Vehicle::isActive)
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Xe không tồn tại hoặc đã ngừng hoạt động"));
+            vehicleScheduleService.assertNoVehicleConflict(vehicle, req.departureTime(), route, null);
+        } else {
+            int minCap = req.capacity() != null ? req.capacity() : 16;
+            vehicle = vehicleScheduleService.findBestAvailableVehicle(req.departureTime(), route, minCap, false)
+                    .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT,
+                            "Không còn xe nào trống trong khung giờ này. Vui lòng chọn giờ khác."));
+            coordinatorAuthService.assertCanManageVehicle(coordinator, vehicle.getId());
         }
 
-        int resolvedCapacity = req.capacity() != null
-                ? req.capacity()
-                : (vehicle != null ? vehicle.getCapacity() : 29);
+        int resolvedCapacity = req.capacity() != null ? req.capacity() : vehicle.getCapacity();
+        if (resolvedCapacity > vehicle.getCapacity()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Sức chứa chuyến (" + resolvedCapacity + ") không được vượt quá sức chứa vật lý của Xe "
+                            + vehicle.getVehicleCode() + " (" + vehicle.getCapacity() + " chỗ)");
+        }
 
         Trip trip = new Trip();
         trip.setOrigin(origin);
@@ -240,6 +257,7 @@ public class TripService {
     public TripResponse updateTrip(User coordinator, UUID tripId, UpdateTripRequest req) {
         Trip trip = tripRepo.findByIdForUpdate(tripId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
+        coordinatorAuthService.assertCanManageTrip(coordinator, trip);
         if (trip.getStatus() != TripStatus.OPEN) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ có thể sửa chuyến đang ở trạng thái OPEN");
         }
@@ -254,6 +272,7 @@ public class TripService {
         oldData.put("destinationId", trip.getDestination().getId().toString());
         oldData.put("departureTime", trip.getDepartureTime().toString());
         oldData.put("capacity", trip.getCapacity());
+        oldData.put("vehicleCode", trip.getVehicleCode());
 
         if (boardedCount > 0) {
             if ((req.originId() != null && !req.originId().equals(trip.getOrigin().getId()))
@@ -268,9 +287,6 @@ public class TripService {
             Location origin = locationRepo.findById(req.originId())
                     .filter(Location::isActive)
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Điểm đón không hợp lệ"));
-            if (origin.getKind() != LocationKind.PICKUP_POINT) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "Điểm đón phải là PICKUP_POINT");
-            }
             trip.setOrigin(origin);
         }
         if (req.destinationId() != null && !req.destinationId().equals(trip.getDestination().getId())) {
@@ -293,12 +309,49 @@ public class TripService {
         }
 
         int oldCapacity = trip.getCapacity();
-        if (req.capacity() != null && req.capacity() != oldCapacity) {
-            if (req.capacity() < occupiedCount) {
+        Integer targetCapacity = req.capacity();
+        boolean vehicleChanged = false;
+
+        if (req.vehicleId() != null
+                && (trip.getVehicle() == null || !req.vehicleId().equals(trip.getVehicle().getId()))) {
+            Vehicle newVehicle = vehicleRepo.findById(req.vehicleId())
+                    .filter(Vehicle::isActive)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Xe không tồn tại hoặc đã ngừng hoạt động"));
+            int vehicleCap = newVehicle.getCapacity();
+            if (vehicleCap < occupiedCount) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Xe " + newVehicle.getVehicleCode() + " chỉ có " + vehicleCap
+                                + " chỗ, nhỏ hơn số vé đã xác nhận (" + occupiedCount + ")");
+            }
+            trip.setVehicle(newVehicle);
+            trip.setVehicleCode(newVehicle.getVehicleCode());
+            vehicleChanged = true;
+            if (targetCapacity == null || targetCapacity == oldCapacity) {
+                targetCapacity = vehicleCap;
+            }
+        }
+
+        if ((timeChanged || vehicleChanged) && trip.getVehicle() != null) {
+            vehicleScheduleService.assertNoVehicleConflict(
+                    trip.getVehicle(),
+                    trip.getDepartureTime(),
+                    trip.getRoute(),
+                    trip.getId()
+            );
+        }
+
+        if (targetCapacity != null && targetCapacity != oldCapacity) {
+            if (targetCapacity < occupiedCount) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
                         "Đã có " + occupiedCount + " vé xác nhận/lên xe, không thể giảm sức chứa xuống dưới " + occupiedCount);
             }
-            trip.setCapacity(req.capacity());
+            Vehicle activeVehicle = trip.getVehicle();
+            if (activeVehicle != null && targetCapacity > activeVehicle.getCapacity()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Sức chứa chuyến (" + targetCapacity + ") không được vượt quá sức chứa của Xe "
+                                + activeVehicle.getVehicleCode() + " (" + activeVehicle.getCapacity() + " chỗ)");
+            }
+            trip.setCapacity(targetCapacity);
         }
 
         trip = tripRepo.save(trip);
@@ -314,6 +367,7 @@ public class TripService {
         newData.put("destinationId", trip.getDestination().getId().toString());
         newData.put("departureTime", trip.getDepartureTime().toString());
         newData.put("capacity", trip.getCapacity());
+        newData.put("vehicleCode", trip.getVehicleCode());
 
         saveAuditLog(coordinator, tripId, "UPDATE", req.reason().trim(), oldData, newData);
 
@@ -328,6 +382,7 @@ public class TripService {
     public TripResponse cancelTrip(User coordinator, UUID tripId, CancelTripRequest req) {
         Trip trip = tripRepo.findByIdForUpdate(tripId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
+        coordinatorAuthService.assertCanManageTrip(coordinator, trip);
         if (trip.getStatus() != TripStatus.OPEN) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ có thể hủy chuyến đang ở trạng thái OPEN");
         }

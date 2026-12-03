@@ -4,70 +4,66 @@ import { Bus, CheckCircle2, Clock, Users } from "lucide-react";
 import type { CoordinatorKpis } from "@/types/coordinator";
 
 export function CoordinatorKpiCards({ kpis }: { kpis: CoordinatorKpis }) {
+  const fillPct =
+    kpis.capacitySum > 0 ? Math.round((kpis.confirmedSum / kpis.capacitySum) * 100) : 0;
+
   return (
-    <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-      <div className="liquid-glass rounded-2xl p-4 transition hover:-translate-y-0.5 hover:shadow-lg">
+    <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="fbus-card rounded-2xl p-4">
         <div className="flex items-center justify-between">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#565E74]">
-            Tổng chuyến hôm nay
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Tổng chuyến
           </p>
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-50 text-[#F37021]">
-            <Bus className="h-3.5 w-3.5" />
-          </div>
+          <Bus className="h-4 w-4 text-[#EA580C]" aria-hidden="true" />
         </div>
-        <p className="mt-1.5 font-display text-2xl font-bold text-[#191c1e]">
+        <p className="mt-1.5 font-display text-2xl font-extrabold text-[#0F172A]">
           {kpis.totalTrips}
         </p>
-        <p className="mt-0.5 text-[11px] text-[#565E74]">{kpis.openCount} chuyến đang mở</p>
-      </div>
-
-      <div className="liquid-glass rounded-2xl p-4 transition hover:-translate-y-0.5 hover:shadow-lg">
-        <div className="flex items-center justify-between">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#565E74]">
-            Ghế đã xác nhận
-          </p>
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
-            <Users className="h-3.5 w-3.5" />
-          </div>
-        </div>
-        <p className="mt-1.5 font-display text-2xl font-bold text-[#F37021]">
-          {kpis.confirmedSum}/{kpis.capacitySum}
-        </p>
-        <p className="mt-0.5 text-[11px] text-[#565E74]">
-          {kpis.capacitySum > 0
-            ? `${Math.round((kpis.confirmedSum / kpis.capacitySum) * 100)}% tổng sức chứa`
-            : "Chưa có chuyến"}
+        <p className="mt-0.5 text-xs text-slate-500">
+          {kpis.openCount} mở | {kpis.boardingCount} đang điểm danh
         </p>
       </div>
 
-      <div className="liquid-glass rounded-2xl p-4 transition hover:-translate-y-0.5 hover:shadow-lg">
+      <div className="fbus-card rounded-2xl p-4">
         <div className="flex items-center justify-between">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#565E74]">
-            Đang chờ (Waitlist)
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Ghế đã đặt
           </p>
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-            <Clock className="h-3.5 w-3.5" />
-          </div>
+          <Users className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
         </div>
-        <p className="mt-1.5 font-display text-2xl font-bold text-amber-600">
+        <p className="mt-1.5 font-display text-2xl font-extrabold text-[#0F172A]">
+          {kpis.confirmedSum}
+          <span className="text-base font-semibold text-slate-400">/{kpis.capacitySum}</span>
+        </p>
+        <p className="mt-0.5 text-xs text-slate-500">Lấp đầy {fillPct}% tổng sức chứa</p>
+      </div>
+
+      <div className="fbus-card rounded-2xl p-4">
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Hàng chờ
+          </p>
+          <Clock className="h-4 w-4 text-amber-600" aria-hidden="true" />
+        </div>
+        <p className="mt-1.5 font-display text-2xl font-extrabold text-amber-600">
           {kpis.waitlistSum}
         </p>
-        <p className="mt-0.5 text-[11px] text-[#565E74]">Xếp hàng FIFO tự động</p>
+        <p className="mt-0.5 text-xs text-slate-500">Đôn ghế tự động theo thứ tự</p>
       </div>
 
-      <div className="liquid-glass rounded-2xl p-4 transition hover:-translate-y-0.5 hover:shadow-lg">
+      <div className="fbus-card rounded-2xl p-4">
         <div className="flex items-center justify-between">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#565E74]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Đã xuất bến
           </p>
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-          </div>
+          <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
         </div>
-        <p className="mt-1.5 font-display text-2xl font-bold text-emerald-600">
+        <p className="mt-1.5 font-display text-2xl font-extrabold text-emerald-600">
           {kpis.departedCount}
         </p>
-        <p className="mt-0.5 text-[11px] text-[#565E74]">Đã chốt sổ đối soát</p>
+        <p className="mt-0.5 text-xs text-slate-500">
+          {kpis.cancelledCount > 0 ? `${kpis.cancelledCount} chuyến đã hủy` : "Đã chốt đối soát"}
+        </p>
       </div>
     </section>
   );

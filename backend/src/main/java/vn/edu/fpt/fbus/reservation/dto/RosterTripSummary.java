@@ -13,6 +13,8 @@ public record RosterTripSummary(
         String status,
         Instant boardingOpenedAt,
         boolean backup,
+        String vehicleCode,
+        String licensePlate,
         int currentBoardingStopOrder,
         List<RosterStopItem> stops
 ) {
@@ -25,6 +27,6 @@ public record RosterTripSummary(
             String status,
             Instant boardingOpenedAt,
             boolean backup) {
-        this(id, departureTime, origin, destination, capacity, status, boardingOpenedAt, backup, 1, List.of());
+        this(id, departureTime, origin, destination, capacity, status, boardingOpenedAt, backup, null, null, 1, List.of());
     }
 }

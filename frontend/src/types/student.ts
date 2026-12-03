@@ -190,6 +190,10 @@ export interface MyTicketItem {
   bookingType?: "PASS" | "SINGLE_TRIP" | string;
   paidAmount?: number;
   paymentExpiresAt?: string | null;
+  boardingStopOrder?: number;
+  alightingStopOrder?: number;
+  boardingLocationName?: string | null;
+  alightingLocationName?: string | null;
 }
 
 export interface BookedReservationResult {

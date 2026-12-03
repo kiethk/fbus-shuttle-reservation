@@ -445,7 +445,11 @@ public class ReservationService {
                     r.getEntryType().name(),
                     r.getBookingType(),
                     r.getPaidAmount(),
-                    r.getPaymentExpiresAt()
+                    r.getPaymentExpiresAt(),
+                    r.getBoardingStopOrder(),
+                    r.getAlightingStopOrder(),
+                    originName,
+                    destName
             );
         }).toList();
     }

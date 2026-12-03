@@ -2,18 +2,33 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Bus, List, Map as MapIcon, Radio, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  Box,
+  Bus,
+  List,
+  Map as MapIcon,
+  Radio,
+  RefreshCw,
+} from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { DynamicFbusMap } from "@/components/map/DynamicFbusMap";
+import { GpsBusEmbedFrame } from "@/components/map/GpsBusEmbedFrame";
 import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
-import { BookTripModal, type BookTripSegment } from "@/components/trips/BookTripModal";
+import {
+  BookTripModal,
+  type BookTripSegment,
+} from "@/components/trips/BookTripModal";
 import {
   RouteFinderPanel,
   type DirectionFilter,
   type PinTarget,
 } from "@/components/trips/RouteFinderPanel";
 import { TripCard } from "@/components/trips/TripCard";
-import { StudentPageSkeleton, TripCardSkeleton } from "@/components/ui/Skeleton";
+import {
+  StudentPageSkeleton,
+  TripCardSkeleton,
+} from "@/components/ui/Skeleton";
 import { useStudentSession } from "@/hooks/useStudentSession";
 import { ApiError, apiFetch, sessionCache } from "@/lib/api";
 import { saveCheckoutSession } from "@/lib/checkoutStorage";
@@ -27,7 +42,12 @@ import type {
   TripItem,
 } from "@/types/student";
 
-function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+function haversineKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): number {
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
   const dLng = toRad(lng2 - lng1);
@@ -37,15 +57,57 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function matchLocationFromEmbed(
+  locations: readonly LocationItem[],
+  query: { locationId?: string; name?: string; lat?: number; lng?: number },
+): LocationItem | null {
+  if (query.locationId) {
+    const byId = locations.find((l) => l.id === query.locationId);
+    if (byId) return byId;
+  }
+  const normName = query.name?.trim().toLowerCase() ?? "";
+  if (normName) {
+    const exact = locations.find(
+      (l) => l.name.trim().toLowerCase() === normName,
+    );
+    if (exact) return exact;
+    const partial = locations.find((l) => {
+      const candidate = l.name.trim().toLowerCase();
+      return candidate.includes(normName) || normName.includes(candidate);
+    });
+    if (partial) return partial;
+  }
+  if (typeof query.lat === "number" && typeof query.lng === "number") {
+    let best: LocationItem | null = null;
+    let bestDist = 0.6; // within 600m
+    for (const loc of locations) {
+      if (loc.lat == null || loc.lng == null) continue;
+      const dist = haversineKm(query.lat, query.lng, loc.lat, loc.lng);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = loc;
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
 export default function TripsPage() {
   const router = useRouter();
-  const { user, pass, walletBalance, loading: sessionLoading } = useStudentSession();
+  const {
+    user,
+    pass,
+    walletBalance,
+    loading: sessionLoading,
+  } = useStudentSession();
 
   const [date, setDate] = useState(todayIsoVN);
   const [originId, setOriginId] = useState("");
   const [externalDestId, setExternalDestId] = useState("");
   const [mapStopTrigger, setMapStopTrigger] = useState(0);
-  const [directionFilter, setDirectionFilter] = useState<DirectionFilter>("ALL");
+  const [directionFilter, setDirectionFilter] =
+    useState<DirectionFilter>("ALL");
   const [minTimeFilter, setMinTimeFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 8;
@@ -56,15 +118,32 @@ export default function TripsPage() {
   const [loadingTrips, setLoadingTrips] = useState(true);
   const [pageError, setPageError] = useState("");
   const [selectedTrip, setSelectedTrip] = useState<TripItem | null>(null);
-  const [selectedSegment, setSelectedSegment] = useState<BookTripSegment | null>(null);
+  const [selectedSegment, setSelectedSegment] =
+    useState<BookTripSegment | null>(null);
   const [payingTripId, setPayingTripId] = useState<string | null>(null);
   const [liveTrips, setLiveTrips] = useState<LiveFleetTripItem[]>([]);
-  const [selectedOption, setSelectedOption] = useState<RoutingOptionItem | null>(null);
+  const [selectedOption, setSelectedOption] =
+    useState<RoutingOptionItem | null>(null);
   const [previewTripId, setPreviewTripId] = useState<string | null>(null);
-  const [userPin, setUserPin] = useState<{ lat: number; lng: number } | null>(null);
-  const [destPin, setDestPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [userPin, setUserPin] = useState<{ lat: number; lng: number } | null>(
+    null,
+  );
+  const [destPin, setDestPin] = useState<{ lat: number; lng: number } | null>(
+    null,
+  );
   const [pinTarget, setPinTarget] = useState<PinTarget>(null);
   const [mobileView, setMobileView] = useState<"list" | "map">("list");
+  const [mapPanelMode, setMapPanelMode] = useState<"route" | "live3d">("route");
+  const [live3dScope, setLive3dScope] = useState<"focus" | "all">("focus");
+  const [activeBookedTickets, setActiveBookedTickets] = useState<
+    MyTicketItem[]
+  >([]);
+
+  useEffect(() => {
+    if (pinTarget) {
+      setMapPanelMode("route");
+    }
+  }, [pinTarget]);
 
   const handleSelectOption = useCallback((opt: RoutingOptionItem | null) => {
     setPreviewTripId(null);
@@ -73,7 +152,9 @@ export default function TripsPage() {
 
   const fetchLiveFleet = useCallback(async () => {
     try {
-      const res = await apiFetch<{ trips?: LiveFleetTripItem[] }>("/api/trips/live");
+      const res = await apiFetch<{ trips?: LiveFleetTripItem[] }>(
+        "/api/trips/live",
+      );
       setLiveTrips(res.trips ?? []);
     } catch {
       // Non-fatal background polling
@@ -91,7 +172,9 @@ export default function TripsPage() {
 
   function handleUseCurrentGps(target: "origin" | "destination") {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setPageError("Trình duyệt không hỗ trợ định vị GPS. Hãy dùng nút 'Đặt ghim'.");
+      setPageError(
+        "Trình duyệt không hỗ trợ định vị GPS. Hãy dùng nút 'Đặt ghim'.",
+      );
       return;
     }
     setPageError("");
@@ -110,11 +193,17 @@ export default function TripsPage() {
       },
       (err) => {
         if (err.code === 1) {
-          setPageError("Trình duyệt đang chặn quyền Vị trí (Location). Hãy bấm icon bên trái thanh địa chỉ → Cho phép Vị trí, hoặc dùng 'Đặt ghim'.");
+          setPageError(
+            "Trình duyệt đang chặn quyền Vị trí (Location). Hãy bấm icon bên trái thanh địa chỉ → Cho phép Vị trí, hoặc dùng 'Đặt ghim'.",
+          );
         } else if (err.code === 2) {
-          setPageError("Windows chưa bật dịch vụ Vị trí (Settings → Privacy & security → Location) hoặc không định vị được Wi-Fi. Bạn có thể dùng 'Đặt ghim'.");
+          setPageError(
+            "Windows chưa bật dịch vụ Vị trí (Settings → Privacy & security → Location) hoặc không định vị được Wi-Fi. Bạn có thể dùng 'Đặt ghim'.",
+          );
         } else {
-          setPageError("Định vị GPS quá thời gian chờ. Hãy thử lại hoặc bấm 'Đặt ghim' trên bản đồ.");
+          setPageError(
+            "Định vị GPS quá thời gian chờ. Hãy thử lại hoặc bấm 'Đặt ghim' trên bản đồ.",
+          );
         }
       },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
@@ -123,9 +212,9 @@ export default function TripsPage() {
 
   const fetchLocations = useCallback(async () => {
     try {
-      const res = await apiFetch<{ locations?: LocationItem[] } | LocationItem[]>(
-        "/api/locations",
-      );
+      const res = await apiFetch<
+        { locations?: LocationItem[] } | LocationItem[]
+      >("/api/locations");
       const list = Array.isArray(res) ? res : (res.locations ?? []);
       sessionCache.locations = list;
       setLocations(list);
@@ -149,16 +238,33 @@ export default function TripsPage() {
         // ponytail: BE TripSearchService.java omits PENDING_PAYMENT from ACTIVE_STATUSES/COUNTED_STATUSES.
         // Overlay active reservations from /api/reservations/my?tab=active so F5 keeps holds & prevents 409 duplicates.
         const [tripsRes, activeRes] = await Promise.all([
-          apiFetch<{ trips?: TripItem[] } | TripItem[]>(`/api/trips?${qs.toString()}`),
+          apiFetch<{ trips?: TripItem[] } | TripItem[]>(
+            `/api/trips?${qs.toString()}`,
+          ),
           apiFetch<{ reservations?: MyTicketItem[] } | MyTicketItem[]>(
             "/api/reservations/my?tab=active",
           ).catch(() => ({ reservations: [] as MyTicketItem[] })),
         ]);
 
-        const rawTrips = Array.isArray(tripsRes) ? tripsRes : (tripsRes.trips ?? []);
+        const rawTrips = Array.isArray(tripsRes)
+          ? tripsRes
+          : (tripsRes.trips ?? []);
         const activeTickets = Array.isArray(activeRes)
           ? activeRes
           : (activeRes.reservations ?? []);
+
+        const bookedForLive = activeTickets.filter(
+          (t) => t.status === "CONFIRMED" || t.status === "BOARDED",
+        );
+        bookedForLive.sort((a, b) => {
+          if (a.status === "BOARDED" && b.status !== "BOARDED") return -1;
+          if (b.status === "BOARDED" && a.status !== "BOARDED") return 1;
+          return (
+            Date.parse(a.tripInfo.departureTime) -
+            Date.parse(b.tripInfo.departureTime)
+          );
+        });
+        setActiveBookedTickets(bookedForLive);
 
         const activeByTripId = new Map<string, MyTicketItem>();
         for (const ticket of activeTickets) {
@@ -170,7 +276,10 @@ export default function TripsPage() {
         const mergedTrips = rawTrips.map((trip) => {
           const activeTicket = activeByTripId.get(trip.id);
           if (!activeTicket) return trip;
-          if (!trip.myReservation && activeTicket.status === "PENDING_PAYMENT") {
+          if (
+            !trip.myReservation &&
+            activeTicket.status === "PENDING_PAYMENT"
+          ) {
             return {
               ...trip,
               myReservation: {
@@ -286,7 +395,8 @@ export default function TripsPage() {
 
     if (directionFilter === "TO_CAMPUS" && !destIsCampus) return false;
     if (directionFilter === "FROM_CAMPUS" && !originIsCampus) return false;
-    if (minTimeFilter && formatTimeVN(t.departureTime) < minTimeFilter) return false;
+    if (minTimeFilter && formatTimeVN(t.departureTime) < minTimeFilter)
+      return false;
     return true;
   });
 
@@ -295,9 +405,13 @@ export default function TripsPage() {
     liveByTripId.set(lt.tripId, lt);
   }
   const suggestedTripIds = new Set(
-    (selectedOption?.legs ?? []).map((l) => l.tripId).filter((id): id is string => Boolean(id)),
+    (selectedOption?.legs ?? [])
+      .map((l) => l.tripId)
+      .filter((id): id is string => Boolean(id)),
   );
-  const previewTrip = previewTripId ? (liveByTripId.get(previewTripId) ?? null) : null;
+  const previewTrip = previewTripId
+    ? (liveByTripId.get(previewTripId) ?? null)
+    : null;
 
   const rankedTrips = filteredTrips
     .map((trip) => {
@@ -319,15 +433,20 @@ export default function TripsPage() {
             }
           }
         } else if (trip.origin.lat != null && trip.origin.lng != null) {
-          nearestDistKm = haversineKm(userPin.lat, userPin.lng, trip.origin.lat, trip.origin.lng);
+          nearestDistKm = haversineKm(
+            userPin.lat,
+            userPin.lng,
+            trip.origin.lat,
+            trip.origin.lng,
+          );
           nearestStopName = trip.origin.name;
         }
       }
 
       const passesSelectedOrigin = Boolean(
         originId &&
-          (trip.origin.id === originId ||
-            stops.slice(0, -1).some((s) => s.locationId === originId)),
+        (trip.origin.id === originId ||
+          stops.slice(0, -1).some((s) => s.locationId === originId)),
       );
 
       let rankScore = 1000;
@@ -358,12 +477,18 @@ export default function TripsPage() {
     })
     .sort((a, b) => {
       if (a.rankScore !== b.rankScore) return a.rankScore - b.rankScore;
-      return new Date(a.trip.departureTime).getTime() - new Date(b.trip.departureTime).getTime();
+      return (
+        new Date(a.trip.departureTime).getTime() -
+        new Date(b.trip.departureTime).getTime()
+      );
     });
 
   const totalPages = Math.max(1, Math.ceil(rankedTrips.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedTrips = rankedTrips.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const paginatedTrips = rankedTrips.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
+  );
 
   return (
     <StudentShell
@@ -382,7 +507,10 @@ export default function TripsPage() {
             className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
           >
             <div className="flex items-start gap-2.5">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
               <span>{pageError}</span>
             </div>
             <button
@@ -460,7 +588,11 @@ export default function TripsPage() {
                 });
                 setSelectedTrip(fallbackTrip);
               }}
-              onSearchTrips={async ({ date: targetDate, departureTime: targetTime, direction }) => {
+              onSearchTrips={async ({
+                date: targetDate,
+                departureTime: targetTime,
+                direction,
+              }) => {
                 setDirectionFilter(direction);
                 setMinTimeFilter(targetTime);
                 setCurrentPage(1);
@@ -512,7 +644,11 @@ export default function TripsPage() {
               </button>
             </div>
 
-            <div className={mobileView === "map" ? "hidden space-y-4 xl:block" : "space-y-4"}>
+            <div
+              className={
+                mobileView === "map" ? "hidden space-y-4 xl:block" : "space-y-4"
+              }
+            >
               <div className="space-y-2.5">
                 <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-end">
                   <div>
@@ -567,12 +703,16 @@ export default function TripsPage() {
                 </div>
               ) : filteredTrips.length === 0 ? (
                 <div className="fbus-card rounded-3xl p-10 text-center">
-                  <Bus className="mx-auto h-10 w-10 text-slate-300" aria-hidden="true" />
+                  <Bus
+                    className="mx-auto h-10 w-10 text-slate-300"
+                    aria-hidden="true"
+                  />
                   <p className="mt-3 font-display text-base font-bold text-[#0F172A]">
                     Chưa có chuyến mở đăng ký phù hợp bộ lọc
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Thử chuyển sang mục &ldquo;Tất cả&rdquo; hoặc chọn ngày / giờ đi khác.
+                    Thử chuyển sang mục &ldquo;Tất cả&rdquo; hoặc chọn ngày /
+                    giờ đi khác.
                   </p>
                 </div>
               ) : (
@@ -594,7 +734,11 @@ export default function TripsPage() {
                           ? () => {
                               const willOpen = previewTripId !== trip.id;
                               setPreviewTripId(willOpen ? trip.id : null);
-                              if (willOpen && typeof window !== "undefined" && window.innerWidth < 1280) {
+                              if (
+                                willOpen &&
+                                typeof window !== "undefined" &&
+                                window.innerWidth < 1280
+                              ) {
                                 setMobileView("map");
                                 window.scrollTo({ top: 0, behavior: "smooth" });
                               }
@@ -614,7 +758,9 @@ export default function TripsPage() {
                       <button
                         type="button"
                         disabled={safePage <= 1}
-                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        onClick={() =>
+                          setCurrentPage((p) => Math.max(1, p - 1))
+                        }
                         className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:h-9"
                       >
                         ← Trang trước
@@ -627,7 +773,9 @@ export default function TripsPage() {
                       <button
                         type="button"
                         disabled={safePage >= totalPages}
-                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        onClick={() =>
+                          setCurrentPage((p) => Math.min(totalPages, p + 1))
+                        }
                         className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:h-9"
                       >
                         Trang sau →
@@ -645,68 +793,297 @@ export default function TripsPage() {
             } xl:sticky xl:top-6 xl:self-start space-y-3`}
           >
             <div className="fbus-card rounded-2xl p-3.5 sm:p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
                   <h3 className="font-display text-sm font-extrabold text-[#0F172A]">
                     Bản đồ tuyến &amp; vị trí xe F-BUS trực tuyến
                   </h3>
-                  {pinTarget && (
-                    <p className="text-[11px] text-slate-500">
-                      {pinTarget === "destination"
+                  <p className="text-[11px] text-slate-500">
+                    {mapPanelMode === "live3d"
+                      ? previewTrip
+                        ? `Đang theo dõi 3D Xe ${previewTrip.vehicleCode} · Bấm "Tìm đường" để chọn trạm hoặc đặt ghim`
+                        : "Xem vị trí toàn đoàn xe chạy 3D theo thời gian thực"
+                      : pinTarget === "destination"
                         ? "Đang chọn ghim ĐIỂM ĐẾN — bấm vào vị trí bất kỳ trên bản đồ"
-                        : "Đang chọn ghim ĐIỂM XUẤT PHÁT — bấm vào vị trí bất kỳ trên bản đồ"}
-                    </p>
-                  )}
+                        : pinTarget === "origin"
+                          ? "Đang chọn ghim ĐIỂM XUẤT PHÁT — bấm vào vị trí bất kỳ trên bản đồ"
+                          : "Bấm vào chấm trạm trên tuyến để đổi trạm lên · Bấm thẻ chuyến để xem cả tuyến"}
+                  </p>
                 </div>
-                {liveTrips.some((t) => t.hasLiveTelemetry) && (
-                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                    <Radio className="h-3 w-3 shrink-0 animate-pulse" />
-                    {liveTrips.filter((t) => t.hasLiveTelemetry).length} xe đang chạy
-                  </span>
-                )}
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {liveTrips.some((t) => t.hasLiveTelemetry) && (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                      <Radio
+                        className="h-3 w-3 shrink-0 animate-pulse"
+                        aria-hidden="true"
+                      />
+                      {liveTrips.filter((t) => t.hasLiveTelemetry).length} xe
+                      chạy
+                    </span>
+                  )}
+
+                  <div
+                    role="tablist"
+                    aria-label="Chế độ hiển thị bản đồ"
+                    className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mapPanelMode === "route"}
+                      onClick={() => setMapPanelMode("route")}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 transition ${
+                        mapPanelMode === "route"
+                          ? "bg-[#0F172A] text-white shadow-xs"
+                          : "text-slate-600 hover:text-[#0F172A]"
+                      }`}
+                    >
+                      <MapIcon className="h-3 w-3" aria-hidden="true" />
+                      <span>Tìm đường</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mapPanelMode === "live3d"}
+                      onClick={() => {
+                        setPinTarget(null);
+                        setMapPanelMode("live3d");
+                      }}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 transition ${
+                        mapPanelMode === "live3d"
+                          ? "bg-[#F37021] text-white shadow-xs"
+                          : "text-slate-600 hover:text-[#0F172A]"
+                      }`}
+                    >
+                      <Box className="h-3 w-3" aria-hidden="true" />
+                      <span>Live</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-              <DynamicFbusMap
-                locations={locations}
-                liveTrips={liveTrips}
-                selectedOption={selectedOption}
-                previewTrip={previewTrip}
-                userPin={userPin}
-                destPin={destPin}
-                pinSelectMode={Boolean(pinTarget)}
-                onMapClickPin={(lat, lng) => {
-                  setPreviewTripId(null);
-                  if (pinTarget === "destination") {
-                    setDestPin({ lat, lng });
-                  } else {
+
+              {mapPanelMode === "live3d" ? (
+                (() => {
+                  const primaryBooked = activeBookedTickets[0] ?? null;
+                  const selectedFbusLeg =
+                    selectedOption?.legs.find(
+                      (leg) =>
+                        leg.mode === "FBUS" && (leg.tripId || leg.vehicleCode),
+                    ) ?? null;
+
+                  const hasFocusTarget = Boolean(
+                    previewTrip || selectedOption || primaryBooked,
+                  );
+                  const useFocus = live3dScope === "focus" && hasFocusTarget;
+
+                  // Only hard-filter the iframe URL when explicitly previewing a single trip or tracking a booked ticket;
+                  // when browsing Dijkstra suggestions (Nhanh nhất / Rẻ nhất), keep all routes interactive in 3D and focus via postMessage with 0 reload flicker!
+                  const hardFilterByTrip =
+                    useFocus &&
+                    (Boolean(previewTrip) ||
+                      (!selectedOption && Boolean(primaryBooked)));
+                  const embedTripId = !hardFilterByTrip
+                    ? null
+                    : previewTrip
+                      ? previewTrip.tripId
+                      : primaryBooked
+                        ? primaryBooked.tripInfo.id
+                        : null;
+                  const embedVehicleCode = !hardFilterByTrip
+                    ? null
+                    : previewTrip
+                      ? previewTrip.vehicleCode
+                      : primaryBooked
+                        ? (primaryBooked.tripInfo.vehicleCode ?? null)
+                        : null;
+                  const embedBoardStop = !useFocus
+                    ? null
+                    : previewTrip
+                      ? null
+                      : selectedFbusLeg
+                        ? selectedFbusLeg.boardingStopOrder
+                        : primaryBooked
+                          ? (primaryBooked.boardingStopOrder ?? null)
+                          : null;
+                  const embedAlightStop = !useFocus
+                    ? null
+                    : previewTrip
+                      ? null
+                      : selectedFbusLeg
+                        ? selectedFbusLeg.alightingStopOrder
+                        : primaryBooked
+                          ? (primaryBooked.alightingStopOrder ?? null)
+                          : null;
+                  const embedTicketStatus = !hardFilterByTrip
+                    ? null
+                    : !previewTrip && primaryBooked
+                      ? primaryBooked.status
+                      : null;
+
+                  const focusLabel = previewTrip
+                    ? `Chuyến đang xem (Xe ${previewTrip.vehicleCode})`
+                    : selectedOption
+                      ? `${selectedOption.label}${selectedFbusLeg?.vehicleCode ? ` · Xe ${selectedFbusLeg.vehicleCode}` : ""}`
+                      : primaryBooked
+                        ? `Chuyến đã đặt${primaryBooked.tripInfo.vehicleCode ? ` · Xe ${primaryBooked.tripInfo.vehicleCode}` : ""}${primaryBooked.status === "BOARDED" ? " · Đã lên xe" : ""}`
+                        : null;
+
+                  return (
+                    <div className="space-y-2.5">
+                      {hasFocusTarget && focusLabel && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]">
+                          <span className="truncate font-semibold text-slate-700">
+                            {useFocus
+                              ? focusLabel
+                              : "Đang hiển thị toàn bộ đoàn xe"}
+                          </span>
+                          <div className="inline-flex shrink-0 rounded-lg border border-slate-200 bg-white p-0.5 font-bold">
+                            <button
+                              type="button"
+                              onClick={() => setLive3dScope("focus")}
+                              className={`cursor-pointer rounded-md px-2 py-1 transition ${
+                                useFocus
+                                  ? "bg-[#F37021] text-white"
+                                  : "text-slate-600 hover:text-[#0F172A]"
+                              }`}
+                            >
+                              {selectedOption
+                                ? "Tuyến đang tìm"
+                                : previewTrip
+                                  ? "Chuyến đang xem"
+                                  : "Chuyến đã đặt"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setLive3dScope("all")}
+                              className={`cursor-pointer rounded-md px-2 py-1 transition ${
+                                !useFocus
+                                  ? "bg-[#0F172A] text-white"
+                                  : "text-slate-600 hover:text-[#0F172A]"
+                              }`}
+                            >
+                              Toàn đoàn xe
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <GpsBusEmbedFrame
+                        tripId={embedTripId}
+                        vehicleCode={embedVehicleCode}
+                        focusTripId={
+                          useFocus && !previewTrip
+                            ? (selectedFbusLeg?.tripId ?? null)
+                            : null
+                        }
+                        focusVehicleCode={
+                          useFocus && !previewTrip
+                            ? (selectedFbusLeg?.vehicleCode ?? null)
+                            : null
+                        }
+                        boardStop={embedBoardStop}
+                        alightStop={embedAlightStop}
+                        ticketStatus={embedTicketStatus}
+                        syncedOption={
+                          useFocus && !previewTrip ? selectedOption : null
+                        }
+                        source="live"
+                        theme="light"
+                        view="3d"
+                        follow={Boolean(
+                          hardFilterByTrip && (embedTripId || embedVehicleCode),
+                        )}
+                        heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
+                        onSelectStopFromEmbed={(stop) => {
+                          const matched = matchLocationFromEmbed(
+                            locations,
+                            stop,
+                          );
+                          if (!matched) return;
+                          setPreviewTripId(null);
+                          setUserPin(null);
+                          setExternalDestId("");
+                          setOriginId(matched.id);
+                          setMapStopTrigger((c) => c + 1);
+                          setLive3dScope("focus");
+                        }}
+                        onSelectRouteFromEmbed={(route) => {
+                          const originLoc = matchLocationFromEmbed(locations, {
+                            name: route.originName,
+                            lat: route.originLat,
+                            lng: route.originLng,
+                          });
+                          const destLoc = matchLocationFromEmbed(locations, {
+                            name: route.destName,
+                            lat: route.destLat,
+                            lng: route.destLng,
+                          });
+                          if (!originLoc) return;
+                          setPreviewTripId(null);
+                          setUserPin(null);
+                          setDestPin(null);
+                          setExternalDestId(
+                            destLoc && destLoc.id !== originLoc.id
+                              ? destLoc.id
+                              : "",
+                          );
+                          setOriginId(originLoc.id);
+                          setMapStopTrigger((c) => c + 1);
+                          setLive3dScope("focus");
+                        }}
+                      />
+                    </div>
+                  );
+                })()
+              ) : (
+                <DynamicFbusMap
+                  locations={locations}
+                  liveTrips={liveTrips}
+                  selectedOption={selectedOption}
+                  previewTrip={previewTrip}
+                  userPin={userPin}
+                  destPin={destPin}
+                  pinSelectMode={Boolean(pinTarget)}
+                  onMapClickPin={(lat, lng) => {
+                    setPreviewTripId(null);
+                    if (pinTarget === "destination") {
+                      setDestPin({ lat, lng });
+                    } else {
+                      setOriginId("");
+                      setUserPin({ lat, lng });
+                    }
+                    setPinTarget(null);
+                    setMobileView("list");
+                  }}
+                  onDragOriginPin={(lat, lng) => {
+                    setPreviewTripId(null);
                     setOriginId("");
                     setUserPin({ lat, lng });
-                  }
-                  setPinTarget(null);
-                  setMobileView("list");
-                }}
-                onDragOriginPin={(lat, lng) => {
-                  setPreviewTripId(null);
-                  setOriginId("");
-                  setUserPin({ lat, lng });
-                }}
-                onDragDestPin={(lat, lng) => {
-                  setPreviewTripId(null);
-                  setDestPin({ lat, lng });
-                }}
-                onSelectStopFromMap={(locId) => {
-                  const previewLastStop = previewTrip?.stops?.[previewTrip.stops.length - 1];
-                  if (previewLastStop && previewLastStop.locationId !== locId) {
-                    setExternalDestId(previewLastStop.locationId);
-                  } else {
-                    setExternalDestId("");
-                  }
-                  setPreviewTripId(null);
-                  setOriginId(locId);
-                  setMapStopTrigger((c) => c + 1);
-                  setMobileView("list");
-                }}
-                heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
-              />
+                  }}
+                  onDragDestPin={(lat, lng) => {
+                    setPreviewTripId(null);
+                    setDestPin({ lat, lng });
+                  }}
+                  onSelectStopFromMap={(locId) => {
+                    const previewLastStop =
+                      previewTrip?.stops?.[previewTrip.stops.length - 1];
+                    if (
+                      previewLastStop &&
+                      previewLastStop.locationId !== locId
+                    ) {
+                      setExternalDestId(previewLastStop.locationId);
+                    } else {
+                      setExternalDestId("");
+                    }
+                    setPreviewTripId(null);
+                    setOriginId(locId);
+                    setMapStopTrigger((c) => c + 1);
+                    setMobileView("list");
+                  }}
+                  heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
+                />
+              )}
             </div>
           </aside>
         </div>

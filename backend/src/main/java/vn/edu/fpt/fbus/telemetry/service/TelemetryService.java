@@ -38,6 +38,8 @@ public class TelemetryService {
 
     private static final double TRAFFIC_JAM_SPEED_KMH = 12.0;
     private static final double LOW_FUEL_PCT = 15.0;
+    private static final List<TripStatus> TELEMETRY_ACTIVE_STATUSES =
+            List.of(TripStatus.OPEN, TripStatus.DEPARTED);
 
     private final TripRepository tripRepo;
     private final RouteStopRepository routeStopRepo;
@@ -74,8 +76,8 @@ public class TelemetryService {
     @Transactional(readOnly = true)
     public ActiveTripsResponse getActiveTrips() {
         Instant now = Instant.now();
-        List<Trip> trips = tripRepo.findOpenTripsInWindow(
-                TripStatus.OPEN,
+        List<Trip> trips = tripRepo.findTripsInWindowByStatuses(
+                TELEMETRY_ACTIVE_STATUSES,
                 now.minus(Duration.ofHours(2)),
                 now.plus(Duration.ofHours(48))
         );
@@ -143,8 +145,8 @@ public class TelemetryService {
     @Transactional(readOnly = true)
     public List<LiveFleetTripItem> getLiveFleet() {
         Instant now = Instant.now();
-        List<Trip> trips = tripRepo.findOpenTripsInWindow(
-                TripStatus.OPEN,
+        List<Trip> trips = tripRepo.findTripsInWindowByStatuses(
+                TELEMETRY_ACTIVE_STATUSES,
                 now.minus(Duration.ofHours(2)),
                 now.plus(Duration.ofHours(48))
         );

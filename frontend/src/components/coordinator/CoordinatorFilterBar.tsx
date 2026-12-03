@@ -1,11 +1,11 @@
 "use client";
 
-import { Calendar, MapPin } from "lucide-react";
+import { Calendar, Search, X } from "lucide-react";
 import type {
+  CoordinatorDirectionFilter,
   CoordinatorKpis,
   CoordinatorView,
   HistoryStatusFilter,
-  LocationItem,
   StatusFilter,
 } from "@/types/coordinator";
 
@@ -13,87 +13,140 @@ interface CoordinatorFilterBarProps {
   viewMode: CoordinatorView;
   dateFilter: string;
   onDateChange: (val: string) => void;
-  originFilter: string;
-  onOriginChange: (val: string) => void;
-  pickupLocations: LocationItem[];
+  searchQuery: string;
+  onSearchChange: (val: string) => void;
+  directionFilter: CoordinatorDirectionFilter;
+  onDirectionChange: (val: CoordinatorDirectionFilter) => void;
   statusFilter: StatusFilter;
   onStatusFilterChange: (val: StatusFilter) => void;
   historyFilter: HistoryStatusFilter;
   onHistoryFilterChange: (val: HistoryStatusFilter) => void;
   kpis: CoordinatorKpis;
+  assignedVehicleLabels: string[];
 }
 
 export function CoordinatorFilterBar({
   viewMode,
   dateFilter,
   onDateChange,
-  originFilter,
-  onOriginChange,
-  pickupLocations,
+  searchQuery,
+  onSearchChange,
+  directionFilter,
+  onDirectionChange,
   statusFilter,
   onStatusFilterChange,
   historyFilter,
   onHistoryFilterChange,
   kpis,
+  assignedVehicleLabels,
 }: CoordinatorFilterBarProps) {
   return (
-    <section className="liquid-glass rounded-2xl p-4">
-      <div className="flex flex-col gap-3.5 lg:flex-row lg:items-end lg:justify-between">
-        <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#565E74]">
-              Ngày khởi hành
-            </span>
-            <div className="relative flex items-center">
-              <Calendar className="pointer-events-none absolute left-3 h-4 w-4 text-[#565E74]" />
-              <input
-                type="date"
-                value={dateFilter}
-                onChange={(e) => onDateChange(e.target.value)}
-                className="w-full min-w-0 max-w-full rounded-xl border border-white/90 bg-white/75 py-2 pl-9 pr-3 text-xs font-semibold text-[#191c1e] shadow-2xs focus:border-[#F37021] focus:outline-none"
-              />
-            </div>
-          </label>
+    <section className="fbus-card rounded-2xl p-4 space-y-3">
+      {/* Row 1: Assigned route summary + Date + Quick Search */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+        <label className="min-w-0 sm:col-span-4 lg:col-span-3">
+          <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Ngày khởi hành
+          </span>
+          <div className="relative min-w-0 overflow-hidden">
+            <Calendar className="pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => onDateChange(e.target.value)}
+              className="block h-10 w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-300 bg-white pr-2 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
+            />
+          </div>
+        </label>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#565E74]">
-              Điểm đón chuẩn
-            </span>
-            <div className="relative flex items-center">
-              <MapPin className="pointer-events-none absolute left-3 h-4 w-4 text-[#F37021]" />
-              <select
-                value={originFilter}
-                onChange={(e) => onOriginChange(e.target.value)}
-                className="w-full min-w-0 max-w-full rounded-xl border border-white/90 bg-white/75 py-2 pl-9 pr-3 text-xs font-semibold text-[#191c1e] shadow-2xs focus:border-[#F37021] focus:outline-none"
+        <label className="min-w-0 sm:col-span-8 lg:col-span-5">
+          <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Tìm nhanh (giờ chạy, mã xe, biển số)
+          </span>
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Vd: 06:15, Xe 17, 51B..."
+              className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-8 pl-9 text-xs font-semibold text-[#0F172A] outline-none placeholder:font-normal placeholder:text-slate-400 focus:border-[#2563EB]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange("")}
+                aria-label="Xóa từ khóa"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-600"
               >
-                <option value="">Tất cả điểm đón chuẩn</option>
-                {pickupLocations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </label>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </label>
+
+        <div className="sm:col-span-12 lg:col-span-4">
+          <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Xe phụ trách
+          </span>
+          <div className="flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-[#0F172A]">
+            {assignedVehicleLabels.length > 0 ? (
+              <span className="truncate font-mono">{assignedVehicleLabels.join(" | ")}</span>
+            ) : (
+              <span className="text-slate-400">Chưa được Admin phân công xe</span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: Direction tabs + Status tabs */}
+      <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          role="tablist"
+          aria-label="Lọc theo chiều đi"
+          className="grid w-full grid-cols-3 rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-semibold sm:inline-flex sm:w-auto"
+        >
+          {(
+            [
+              { id: "ALL", label: "Mọi chiều" },
+              { id: "TO_CAMPUS", label: "Vào FPTU" },
+              { id: "FROM_CAMPUS", label: "Từ FPTU về" },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={directionFilter === tab.id}
+              onClick={() => onDirectionChange(tab.id)}
+              className={`h-8 cursor-pointer whitespace-nowrap rounded-lg px-3 transition ${
+                directionFilter === tab.id
+                  ? "bg-white font-bold text-[#0F172A] shadow-2xs"
+                  : "text-slate-600 hover:text-[#0F172A]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        <div className="liquid-glass-subtle flex items-center gap-1 overflow-x-auto whitespace-nowrap rounded-xl p-1 sm:flex-wrap">
+        <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 p-1">
           {viewMode === "history"
             ? (
                 [
                   { id: "ALL", label: "Tất cả" },
-                  { id: "DEPARTED", label: "Đã xuất bến" },
-                  { id: "CANCELLED", label: "Đã hủy" },
+                  { id: "DEPARTED", label: `Đã xuất bến (${kpis.departedCount})` },
+                  { id: "CANCELLED", label: `Đã hủy (${kpis.cancelledCount})` },
                 ] as const
               ).map((pill) => (
                 <button
                   key={pill.id}
                   type="button"
                   onClick={() => onHistoryFilterChange(pill.id)}
-                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`h-8 shrink-0 cursor-pointer rounded-lg px-3 text-xs font-semibold transition ${
                     historyFilter === pill.id
-                      ? "bg-white font-bold text-[#F37021] shadow-xs"
-                      : "text-[#565E74] hover:text-[#191c1e]"
+                      ? "bg-white font-bold text-[#EA580C] shadow-2xs"
+                      : "text-slate-600 hover:text-[#0F172A]"
                   }`}
                 >
                   {pill.label}
@@ -102,20 +155,20 @@ export function CoordinatorFilterBar({
             : (
                 [
                   { id: "ALL", label: `Tất cả (${kpis.totalTrips})` },
-                  { id: "OPEN", label: `OPEN (${kpis.openCount})` },
-                  { id: "BOARDING", label: `Đang Boarding (${kpis.boardingCount})` },
-                  { id: "DEPARTED", label: `DEPARTED (${kpis.departedCount})` },
-                  { id: "CANCELLED", label: `CANCELLED (${kpis.cancelledCount})` },
+                  { id: "OPEN", label: `Đang mở (${kpis.openCount})` },
+                  { id: "BOARDING", label: `Điểm danh (${kpis.boardingCount})` },
+                  { id: "DEPARTED", label: `Xuất bến (${kpis.departedCount})` },
+                  { id: "CANCELLED", label: `Đã hủy (${kpis.cancelledCount})` },
                 ] as const
               ).map((pill) => (
                 <button
                   key={pill.id}
                   type="button"
                   onClick={() => onStatusFilterChange(pill.id)}
-                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`h-8 shrink-0 cursor-pointer rounded-lg px-3 text-xs font-semibold transition ${
                     statusFilter === pill.id
-                      ? "bg-white font-bold text-[#F37021] shadow-xs"
-                      : "text-[#565E74] hover:text-[#191c1e]"
+                      ? "bg-white font-bold text-[#EA580C] shadow-2xs"
+                      : "text-slate-600 hover:text-[#0F172A]"
                   }`}
                 >
                   {pill.label}

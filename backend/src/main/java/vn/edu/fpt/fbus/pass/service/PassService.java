@@ -20,6 +20,7 @@ import vn.edu.fpt.fbus.reservation.entity.Reservation;
 import vn.edu.fpt.fbus.reservation.enums.ReservationStatus;
 import vn.edu.fpt.fbus.reservation.repository.ReservationRepository;
 import vn.edu.fpt.fbus.user.entity.User;
+import vn.edu.fpt.fbus.user.enums.UserRole;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -147,7 +148,9 @@ public class PassService {
     public PassStatusResponse getStatus(User user, long orderCode) {
         PaymentTransaction tx = txRepository.findByOrderCode(orderCode)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch"));
-        if (!tx.getUser().getId().equals(user.getId())) {
+        boolean canAccess = tx.getUser().getId().equals(user.getId())
+                || (user.getRole() == UserRole.COORDINATOR && "SINGLE_TRIP".equalsIgnoreCase(tx.getPurpose()));
+        if (!canAccess) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Không có quyền xem giao dịch này");
         }
 
@@ -176,7 +179,9 @@ public class PassService {
         }
         PaymentTransaction tx = txRepository.findByOrderCode(orderCode)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch"));
-        if (!tx.getUser().getId().equals(user.getId())) {
+        boolean canAccess = tx.getUser().getId().equals(user.getId())
+                || (user.getRole() == UserRole.COORDINATOR && "SINGLE_TRIP".equalsIgnoreCase(tx.getPurpose()));
+        if (!canAccess) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Không có quyền thao tác giao dịch này");
         }
         completePayment(orderCode);

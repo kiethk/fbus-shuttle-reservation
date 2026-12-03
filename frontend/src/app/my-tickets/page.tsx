@@ -14,9 +14,11 @@ import {
 } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
+import { ActiveRide3DPanel } from "@/components/tickets/ActiveRide3DPanel";
 import { BoardingPassModal } from "@/components/tickets/BoardingPassModal";
 import { CancelTicketModal } from "@/components/tickets/CancelTicketModal";
 import { TicketCard } from "@/components/tickets/TicketCard";
+import { TrackBusModal } from "@/components/tickets/TrackBusModal";
 import { StudentPageSkeleton, TicketCardSkeleton } from "@/components/ui/Skeleton";
 import { useStudentSession } from "@/hooks/useStudentSession";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -35,6 +37,7 @@ export default function MyTicketsPage() {
   const [pageError, setPageError] = useState("");
 
   const [qrTicket, setQrTicket] = useState<MyTicketItem | null>(null);
+  const [trackTicket, setTrackTicket] = useState<MyTicketItem | null>(null);
   const [cancelTarget, setCancelTarget] = useState<MyTicketItem | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -42,8 +45,8 @@ export default function MyTicketsPage() {
     text: string;
   } | null>(null);
 
-  const loadTickets = useCallback(async (targetTab: TicketTab) => {
-    setLoading(true);
+  const loadTickets = useCallback(async (targetTab: TicketTab, silent = false) => {
+    if (!silent) setLoading(true);
     setPageError("");
     try {
       const res = await apiFetch<
@@ -52,13 +55,15 @@ export default function MyTicketsPage() {
       const list = Array.isArray(res) ? res : (res.reservations ?? []);
       setTickets(list);
     } catch (err) {
-      setPageError(
-        err instanceof Error
-          ? err.message
-          : "Không thể tải danh sách vé. Vui lòng thử lại.",
-      );
+      if (!silent) {
+        setPageError(
+          err instanceof Error
+            ? err.message
+            : "Không thể tải danh sách vé. Vui lòng thử lại.",
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -67,6 +72,20 @@ export default function MyTicketsPage() {
     if (!userId) return;
     void loadTickets(tab);
   }, [userId, tab, loadTickets]);
+
+  // Quietly refresh active tickets every 5s when waiting to board (pauses when tab hidden or QR modal open)
+  const hasWaitingToBoard =
+    tab === "active" &&
+    tickets.some((t) => t.status === "CONFIRMED" || t.status === "WAITLISTED");
+
+  useEffect(() => {
+    if (!userId || !hasWaitingToBoard || qrTicket) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void loadTickets("active", true);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [userId, hasWaitingToBoard, qrTicket, loadTickets]);
 
   async function handlePayPending(ticket: MyTicketItem) {
     setPageError("");
@@ -116,18 +135,24 @@ export default function MyTicketsPage() {
     return <StudentPageSkeleton title="Đang tải danh sách vé..." />;
   }
 
-  // Order active tickets: PENDING_PAYMENT first (time-sensitive), then CONFIRMED/BOARDED, then WAITLISTED
+  // Order active tickets: BOARDED / PENDING_PAYMENT first, then CONFIRMED, then WAITLISTED
   const orderedTickets =
     tab === "active"
       ? [...tickets].sort((a, b) => {
           const rank = (s: MyTicketItem["status"]) => {
-            if (s === "PENDING_PAYMENT") return 0;
-            if (s === "CONFIRMED" || s === "BOARDED") return 1;
-            return 2;
+            if (s === "BOARDED") return 0;
+            if (s === "PENDING_PAYMENT") return 1;
+            if (s === "CONFIRMED") return 2;
+            return 3;
           };
           return rank(a.status) - rank(b.status);
         })
       : tickets;
+
+  const activeBoardedTicket =
+    tab === "active"
+      ? orderedTickets.find((t) => t.status === "BOARDED") ?? null
+      : null;
 
   return (
     <StudentShell
@@ -233,6 +258,15 @@ export default function MyTicketsPage() {
           </div>
         </div>
 
+        {/* Pinned live 3D behind-the-bus panel when student is currently BOARDED */}
+        {!loading && activeBoardedTicket && (
+          <ActiveRide3DPanel
+            ticket={activeBoardedTicket}
+            onOpenQr={setQrTicket}
+            onOpenFullScreen={setTrackTicket}
+          />
+        )}
+
         {/* Ticket List */}
         {loading ? (
           <div className="space-y-4">
@@ -274,6 +308,7 @@ export default function MyTicketsPage() {
                 onOpenQr={setQrTicket}
                 onOpenCancel={setCancelTarget}
                 onPayPending={handlePayPending}
+                onTrackBus={setTrackTicket}
               />
             ))}
           </div>
@@ -284,6 +319,20 @@ export default function MyTicketsPage() {
         ticket={qrTicket}
         user={user}
         onClose={() => setQrTicket(null)}
+        onBoardedDetected={(updated) => {
+          setTickets((prev) =>
+            prev.map((item) => (item.id === updated.id ? updated : item)),
+          );
+          setFeedback({
+            type: "ok",
+            text: `Điểm danh lên xe thành công (${updated.ticketCode})! Bản đồ 3D theo đuôi xe đã sẵn sàng.`,
+          });
+        }}
+      />
+
+      <TrackBusModal
+        ticket={trackTicket}
+        onClose={() => setTrackTicket(null)}
       />
 
       <CancelTicketModal

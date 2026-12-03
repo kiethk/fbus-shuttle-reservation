@@ -2,13 +2,9 @@
 
 import Link from "next/link";
 import {
-  ArrowRight,
-  Bus,
   ClipboardList,
   QrCode,
-  Sparkles,
   Trash2,
-  Users,
 } from "lucide-react";
 import { formatTimeVN } from "@/lib/format";
 import type { CoordinatorTrip } from "@/types/coordinator";
@@ -22,20 +18,44 @@ export function CoordinatorTripCard({
   trip,
   onRequestCancel,
 }: CoordinatorTripCardProps) {
-  const isBoarding = trip.status === "OPEN" && Boolean(trip.boardingOpenedAt);
+  const depMs = new Date(trip.departureTime).getTime();
+  const diffMins = (depMs - Date.now()) / 60000;
+  const isTooEarly = trip.status === "OPEN" && !trip.boardingOpenedAt && diffMins > 15;
+  const isExpiredWindow = trip.status === "OPEN" && diffMins < -60;
+  const isBoarding = trip.status === "OPEN" && !isTooEarly && !isExpiredWindow;
+  const openTimeLabel = formatTimeVN(new Date(depMs - 15 * 60000).toISOString());
   const boarded = trip.boardedCount ?? 0;
   const fillPct = Math.min(
     100,
     Math.round((trip.confirmedCount / Math.max(1, trip.capacity)) * 100),
   );
 
+  const metaParts: string[] = [];
+  if (trip.routeCode) metaParts.push(trip.routeCode);
+  if (trip.vehicleCode) metaParts.push(`Xe ${trip.vehicleCode}`);
+  if (trip.licensePlate) metaParts.push(trip.licensePlate);
+  metaParts.push(`${trip.capacity} chỗ`);
+  if (trip.backup) metaParts.push("Xe tăng cường");
+
+  const statusConfig = isExpiredWindow
+    ? { label: "Quá giờ điểm danh", cls: "bg-slate-100 text-slate-600 border-slate-200" }
+    : isBoarding
+      ? { label: "Đang điểm danh", cls: "bg-orange-50 text-[#EA580C] border-orange-200" }
+      : trip.status === "OPEN"
+        ? trip.availableSeats === 0
+          ? { label: "Kín chỗ", cls: "bg-amber-50 text-amber-800 border-amber-200" }
+          : { label: "Sắp chạy", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+        : trip.status === "DEPARTED"
+          ? { label: "Đã xuất bến", cls: "bg-slate-100 text-slate-600 border-slate-200" }
+          : { label: "Đã hủy", cls: "bg-rose-50 text-rose-700 border-rose-200" };
+
   return (
-    <article className="liquid-glass rounded-2xl p-5 transition-all hover:shadow-xl">
+    <article className="fbus-card rounded-2xl p-4 sm:p-5 transition hover:border-slate-300">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        {/* Time & Route */}
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-display text-2xl font-bold tracking-tight text-[#191c1e]">
+        {/* Left: Time + 1 status badge + route + pipe-separated vehicle meta */}
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-mono text-xl font-extrabold tracking-tight text-[#0F172A]">
               {formatTimeVN(trip.departureTime)}
               {trip.estimatedArrivalTime ? (
                 <span className="text-base font-semibold text-[#565E74]">
@@ -44,129 +64,104 @@ export function CoordinatorTripCard({
                 </span>
               ) : null}
             </span>
-
-            {isBoarding ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-100 px-2.5 py-0.5 text-[11px] font-bold text-orange-700">
-                <span className="h-1.5 w-1.5 animate-ping rounded-full bg-[#F37021]" />
-                ĐANG BOARDING
-              </span>
-            ) : trip.status === "OPEN" ? (
-              <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                  trip.availableSeats === 0
-                    ? "border-amber-200 bg-amber-50 text-amber-700"
-                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
-                }`}
-              >
-                {trip.availableSeats === 0
-                  ? "OPEN · Kín chỗ"
-                  : `OPEN · Còn ${trip.availableSeats} ghế`}
-              </span>
-            ) : trip.status === "DEPARTED" ? (
-              <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
-                DEPARTED
-              </span>
-            ) : (
-              <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
-                CANCELLED
-              </span>
-            )}
-
-            {trip.backup && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-                <Sparkles className="h-3 w-3" />
-                Xe tăng cường
-              </span>
-            )}
-
-            {trip.vehicleCode && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-slate-900/5 px-2 py-0.5 text-[11px] font-semibold text-[#565E74]">
-                <Bus className="h-3 w-3" />
-                {trip.vehicleCode} · {trip.capacity} chỗ
-              </span>
-            )}
-          </div>
-
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm font-bold text-[#191c1e]">
-            <span>{trip.origin.name}</span>
-            <ArrowRight className="h-4 w-4 text-[#F37021]" />
-            <span className="text-[#F37021]">{trip.destination.name}</span>
-          </div>
-          {trip.origin.addressNote && (
-            <p className="mt-0.5 text-xs text-[#565E74]">{trip.origin.addressNote}</p>
-          )}
-        </div>
-
-        {/* Capacity & Progress */}
-        <div className="w-full space-y-1.5 lg:w-56">
-          <div className="flex items-center justify-between text-xs font-semibold">
-            <span className="flex items-center gap-1 text-[#565E74]">
-              <Users className="h-3.5 w-3.5" />
-              {isBoarding
-                ? `${boarded}/${trip.capacity} đã lên`
-                : `${trip.confirmedCount}/${trip.capacity} đã đặt`}
-            </span>
-            <span className="text-[#F37021]">{trip.waitlistCount} chờ</span>
-          </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/70">
-            <div
-              className={`h-full rounded-full transition-all ${
-                trip.status === "DEPARTED"
-                  ? "bg-slate-500"
-                  : "bg-gradient-to-r from-orange-400 to-[#F37021]"
-              }`}
-              style={{ width: `${fillPct}%` }}
-            />
-          </div>
-          <div className="flex justify-between text-[11px] text-[#565E74]">
-            <span>Tỷ lệ lấp đầy {fillPct}%</span>
-            <span>
-              {isBoarding ? `Chưa lên: ${Math.max(0, trip.confirmedCount - boarded)}` : ""}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Action Footer */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-black/5 pt-3.5">
-        <div className="flex flex-wrap items-center gap-2">
-          {trip.status === "OPEN" && (
-            <Link
-              href={`/coordinator/trips/${trip.id}/boarding`}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                isBoarding
-                  ? "liquid-glass-orange liquid-shine text-white"
-                  : "bg-[#0F172A] text-white hover:bg-slate-800"
-              }`}
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusConfig.cls}`}
             >
-              <QrCode className="h-3.5 w-3.5" />
-              <span>{isBoarding ? "Vào điểm danh QR" : "Mở Boarding"}</span>
-            </Link>
-          )}
+              {isBoarding && (
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#EA580C]" />
+              )}
+              {statusConfig.label}
+            </span>
+            <span className="font-mono text-xs font-medium text-slate-500">
+              {metaParts.join(" | ")}
+            </span>
+          </div>
+
+          <h3 className="font-display text-[15px] font-bold text-[#0F172A]">
+            {trip.origin.name}{" "}
+            <span className="text-[#EA580C]" aria-hidden="true">
+              →
+            </span>{" "}
+            {trip.destination.name}
+          </h3>
+
+          {/* Progress bar + plain bold occupancy count */}
+          <div className="flex flex-wrap items-center gap-3 pt-0.5">
+            <div className="h-1.5 w-36 overflow-hidden rounded-full bg-slate-100 sm:w-44">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  trip.status === "DEPARTED"
+                    ? "bg-slate-400"
+                    : trip.status === "CANCELLED"
+                      ? "bg-rose-300"
+                      : "bg-[#EA580C]"
+                }`}
+                style={{ width: `${fillPct}%` }}
+              />
+            </div>
+            <span className="text-xs font-bold text-[#0F172A]">
+              {trip.status === "DEPARTED"
+                ? `Đã lên ${boarded}/${trip.capacity} khách`
+                : isBoarding
+                  ? `Đã lên ${boarded}/${trip.confirmedCount} khách`
+                  : `Đã đặt ${trip.confirmedCount}/${trip.capacity} ghế`}
+            </span>
+            {trip.waitlistCount > 0 && (
+              <span className="text-xs font-bold text-amber-700">
+                | {trip.waitlistCount} hàng chờ
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Right: Uniform height action buttons */}
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          {trip.status === "OPEN" &&
+            (isExpiredWindow ? (
+              <span className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-slate-100 px-4 text-xs font-bold text-slate-500">
+                Đã quá giờ
+              </span>
+            ) : isTooEarly ? (
+              <Link
+                href={`/coordinator/trips/${trip.id}/boarding`}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50 sm:flex-none"
+              >
+                <ClipboardList className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                <span>Mở điểm danh lúc {openTimeLabel}</span>
+              </Link>
+            ) : (
+              <Link
+                href={`/coordinator/trips/${trip.id}/boarding`}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] sm:flex-none"
+              >
+                <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Điểm danh QR</span>
+              </Link>
+            ))}
 
           {trip.status === "DEPARTED" && (
             <Link
               href={`/coordinator/trips/${trip.id}/boarding`}
-              className="liquid-glass-subtle inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-[#0F172A] hover:bg-white"
+              className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-[#0F172A] transition hover:bg-slate-50"
             >
-              <ClipboardList className="h-3.5 w-3.5" />
+              <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Xem đối soát</span>
             </Link>
           )}
-        </div>
 
-        {trip.status === "OPEN" && (
-          <div className="flex flex-wrap items-center gap-2">
+          {trip.status === "OPEN" && (
             <button
               type="button"
               onClick={() => onRequestCancel(trip)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+              aria-label="Hủy chuyến"
+              title="Hủy chuyến"
+              className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
             >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Hủy chuyến</span>
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Hủy</span>
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </article>
   );
