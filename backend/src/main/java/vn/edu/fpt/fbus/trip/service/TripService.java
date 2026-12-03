@@ -66,6 +66,7 @@ public class TripService {
     private final AuditLogRepository auditLogRepo;
     private final NotificationService notificationService;
     private final SystemConfigService configService;
+    private final CoordinatorAuthorizationService coordinatorAuthService;
 
     public TripService(
             TripRepository tripRepo,
@@ -78,7 +79,8 @@ public class TripService {
             UserRepository userRepo,
             AuditLogRepository auditLogRepo,
             NotificationService notificationService,
-            SystemConfigService configService) {
+            SystemConfigService configService,
+            CoordinatorAuthorizationService coordinatorAuthService) {
         this.tripRepo = tripRepo;
         this.locationRepo = locationRepo;
         this.routeRepo = routeRepo;
@@ -90,6 +92,7 @@ public class TripService {
         this.auditLogRepo = auditLogRepo;
         this.notificationService = notificationService;
         this.configService = configService;
+        this.coordinatorAuthService = coordinatorAuthService;
     }
 
     @Transactional(readOnly = true)
@@ -167,6 +170,7 @@ public class TripService {
         Location dest;
 
         if (req.routeId() != null) {
+            coordinatorAuthService.assertCanManageRoute(coordinator, req.routeId());
             route = routeRepo.findById(req.routeId())
                     .filter(Route::isActive)
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Tuyến xe không tồn tại hoặc đã ẩn"));
@@ -234,6 +238,7 @@ public class TripService {
     public TripResponse updateTrip(User coordinator, UUID tripId, UpdateTripRequest req) {
         Trip trip = tripRepo.findByIdForUpdate(tripId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
+        coordinatorAuthService.assertCanManageTrip(coordinator, trip);
         if (trip.getStatus() != TripStatus.OPEN) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ có thể sửa chuyến đang ở trạng thái OPEN");
         }
@@ -347,6 +352,7 @@ public class TripService {
     public TripResponse cancelTrip(User coordinator, UUID tripId, CancelTripRequest req) {
         Trip trip = tripRepo.findByIdForUpdate(tripId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
+        coordinatorAuthService.assertCanManageTrip(coordinator, trip);
         if (trip.getStatus() != TripStatus.OPEN) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ có thể hủy chuyến đang ở trạng thái OPEN");
         }

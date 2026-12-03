@@ -22,6 +22,7 @@ import vn.edu.fpt.fbus.trip.repository.RouteRepository;
 import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
 import vn.edu.fpt.fbus.trip.repository.VehicleRepository;
+import vn.edu.fpt.fbus.trip.service.CoordinatorAuthorizationService;
 import vn.edu.fpt.fbus.user.entity.User;
 
 import java.time.Instant;
@@ -54,6 +55,7 @@ public class CoordinatorCatalogController {
     private final CoordinatorRouteRepository coordinatorRouteRepo;
     private final TripRepository tripRepo;
     private final ReservationRepository reservationRepo;
+    private final CoordinatorAuthorizationService coordinatorAuthService;
 
     public CoordinatorCatalogController(
             RouteRepository routeRepo,
@@ -61,19 +63,25 @@ public class CoordinatorCatalogController {
             VehicleRepository vehicleRepo,
             CoordinatorRouteRepository coordinatorRouteRepo,
             TripRepository tripRepo,
-            ReservationRepository reservationRepo) {
+            ReservationRepository reservationRepo,
+            CoordinatorAuthorizationService coordinatorAuthService) {
         this.routeRepo = routeRepo;
         this.routeStopRepo = routeStopRepo;
         this.vehicleRepo = vehicleRepo;
         this.coordinatorRouteRepo = coordinatorRouteRepo;
         this.tripRepo = tripRepo;
         this.reservationRepo = reservationRepo;
+        this.coordinatorAuthService = coordinatorAuthService;
     }
 
     @GetMapping("/catalog")
     @Transactional(readOnly = true)
     public Map<String, Object> catalog(@AuthenticationPrincipal User coordinator) {
-        List<Route> routes = routeRepo.findAllByActiveTrueAndModeOrderByCodeAsc(RouteMode.FBUS);
+        java.util.Set<UUID> assignedSet = coordinatorAuthService.getAssignedRouteIds(coordinator);
+        List<Route> routes = routeRepo.findAllByActiveTrueAndModeOrderByCodeAsc(RouteMode.FBUS)
+                .stream()
+                .filter(r -> assignedSet.contains(r.getId()))
+                .toList();
         List<UUID> routeIds = routes.stream().map(Route::getId).toList();
         Map<UUID, List<RouteStop>> stopsByRoute = new HashMap<>();
         if (!routeIds.isEmpty()) {
@@ -131,8 +139,14 @@ public class CoordinatorCatalogController {
     @GetMapping("/trips")
     @Transactional(readOnly = true)
     public Map<String, Object> listTripsForCoordinator(
+            @AuthenticationPrincipal User coordinator,
             @RequestParam(name = "date") String dateStr,
             @RequestParam(name = "origin_id", required = false) String originIdStr) {
+        java.util.Set<UUID> assignedSet = coordinatorAuthService.getAssignedRouteIds(coordinator);
+        if (assignedSet.isEmpty()) {
+            return Map.of("trips", List.of());
+        }
+
         LocalDate date;
         try {
             date = LocalDate.parse(dateStr.trim());
@@ -151,7 +165,10 @@ public class CoordinatorCatalogController {
 
         Instant start = date.atStartOfDay(VN_ZONE).toInstant();
         Instant end = date.plusDays(1).atStartOfDay(VN_ZONE).toInstant();
-        List<Trip> trips = tripRepo.findCoordinatorTripsByRange(start, end, originId);
+        List<Trip> trips = tripRepo.findCoordinatorTripsByRange(start, end, originId)
+                .stream()
+                .filter(t -> t.getRoute() != null && assignedSet.contains(t.getRoute().getId()))
+                .toList();
 
         List<UUID> tripIds = trips.stream().map(Trip::getId).toList();
         Map<UUID, EnumMap<ReservationStatus, Long>> countsByTrip = new HashMap<>();

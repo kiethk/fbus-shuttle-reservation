@@ -37,7 +37,6 @@ import type {
   CoordinatorCatalogVehicle,
   CoordinatorDirectionFilter,
   CoordinatorKpis,
-  CoordinatorScopeFilter,
   CoordinatorTrip,
   CoordinatorView,
   HistoryStatusFilter,
@@ -81,10 +80,8 @@ export default function CoordinatorPage() {
   });
 
   const [dateFilter, setDateFilter] = useState(() => todayIsoVN());
-  const [originFilter, setOriginFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [directionFilter, setDirectionFilter] = useState<CoordinatorDirectionFilter>("ALL");
-  const [scopeFilter, setScopeFilter] = useState<CoordinatorScopeFilter>("ALL");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [historyFilter, setHistoryFilter] = useState<HistoryStatusFilter>("ALL");
   const [currentPage, setCurrentPage] = useState(1);
@@ -93,7 +90,6 @@ export default function CoordinatorPage() {
   const [catalogRoutes, setCatalogRoutes] = useState<CoordinatorCatalogRoute[]>([]);
   const [catalogVehicles, setCatalogVehicles] = useState<CoordinatorCatalogVehicle[]>([]);
   const [assignedRouteIds, setAssignedRouteIds] = useState<string[]>([]);
-  const [scopeInitialized, setScopeInitialized] = useState(false);
 
   const [trips, setTrips] = useState<CoordinatorTrip[]>([]);
   const [loading, setLoading] = useState(true);
@@ -131,16 +127,11 @@ export default function CoordinatorPage() {
       const cat = await apiFetch<CoordinatorCatalogResponse>("/api/coordinator/catalog");
       setCatalogRoutes(cat.routes ?? []);
       setCatalogVehicles(cat.vehicles ?? []);
-      const assigned = cat.assignedRouteIds ?? [];
-      setAssignedRouteIds(assigned);
-      if (!scopeInitialized) {
-        setScopeFilter(assigned.length > 0 ? "MINE" : "ALL");
-        setScopeInitialized(true);
-      }
+      setAssignedRouteIds(cat.assignedRouteIds ?? []);
     } catch {
       // Non-fatal in offline demo mode
     }
-  }, [scopeInitialized]);
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -159,7 +150,6 @@ export default function CoordinatorPage() {
 
     try {
       const qs = new URLSearchParams({ date: dateFilter });
-      if (originFilter) qs.set("origin_id", originFilter);
       const tripRes = await apiFetch<{ trips: CoordinatorTrip[] }>(
         `/api/coordinator/trips?${qs.toString()}`,
       );
@@ -196,7 +186,7 @@ export default function CoordinatorPage() {
       setDemoMode(fallbackUsed);
       setLoading(false);
     }
-  }, [dateFilter, originFilter]);
+  }, [dateFilter]);
 
   useEffect(() => {
     apiFetch<AuthUser>("/api/auth/me")
@@ -247,17 +237,14 @@ export default function CoordinatorPage() {
   );
 
   const assignedRouteSet = useMemo(() => new Set(assignedRouteIds), [assignedRouteIds]);
+  const assignedRouteCodes = useMemo(
+    () => catalogRoutes.map((r) => r.code),
+    [catalogRoutes],
+  );
 
   const scopedTrips = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return trips.filter((t) => {
-      if (scopeFilter === "MINE") {
-        if (assignedRouteSet.size === 0 || !t.routeId || !assignedRouteSet.has(t.routeId)) {
-          return false;
-        }
-      }
-      if (originFilter && t.origin.id !== originFilter) return false;
-
       const destIsCampus =
         t.destination.kind === "CAMPUS" || t.destination.name.toLowerCase().includes("fptu");
       const originIsCampus =
@@ -267,6 +254,7 @@ export default function CoordinatorPage() {
 
       if (q) {
         const hay = [
+          formatTimeVN(t.departureTime),
           t.origin.name,
           t.destination.name,
           t.routeCode ?? "",
@@ -280,7 +268,7 @@ export default function CoordinatorPage() {
       }
       return true;
     });
-  }, [trips, scopeFilter, assignedRouteSet, originFilter, directionFilter, searchQuery]);
+  }, [trips, directionFilter, searchQuery]);
 
   const filteredTrips = useMemo(() => {
     return scopedTrips.filter((t) => {
@@ -308,7 +296,7 @@ export default function CoordinatorPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [dateFilter, originFilter, searchQuery, directionFilter, scopeFilter, statusFilter, historyFilter, viewMode]);
+  }, [dateFilter, searchQuery, directionFilter, statusFilter, historyFilter, viewMode]);
 
   const kpis: CoordinatorKpis = useMemo(() => {
     const totalTrips = scopedTrips.length;
@@ -699,7 +687,7 @@ export default function CoordinatorPage() {
         )}
 
         {viewMode === "live-map" ? (
-          <LiveFleetPanel allowDepartStop />
+          <LiveFleetPanel allowDepartStop allowedRouteCodes={assignedRouteCodes} />
         ) : (
           <>
             {viewMode === "manage" && <CoordinatorKpiCards kpis={kpis} />}
@@ -708,21 +696,16 @@ export default function CoordinatorPage() {
               viewMode={viewMode}
               dateFilter={dateFilter}
               onDateChange={setDateFilter}
-              originFilter={originFilter}
-              onOriginChange={setOriginFilter}
-              allLocations={activeLocations}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               directionFilter={directionFilter}
               onDirectionChange={setDirectionFilter}
-              scopeFilter={scopeFilter}
-              onScopeChange={setScopeFilter}
-              assignedRouteCount={assignedRouteIds.length}
               statusFilter={statusFilter}
               onStatusFilterChange={setStatusFilter}
               historyFilter={historyFilter}
               onHistoryFilterChange={setHistoryFilter}
               kpis={kpis}
+              assignedRouteCodes={assignedRouteCodes}
             />
 
             <div className="space-y-3">
@@ -732,12 +715,10 @@ export default function CoordinatorPage() {
                 </div>
               ) : displayedTrips.length === 0 ? (
                 <div className="fbus-card rounded-2xl p-8 text-center text-sm text-slate-500">
-                  {viewMode === "history"
-                    ? "Chưa có chuyến đã xuất bến hoặc đã hủy trong ngày đã chọn."
-                    : scopeFilter === "MINE"
-                      ? assignedRouteIds.length === 0
-                        ? "Tài khoản này chưa được Admin phân công tuyến phụ trách. Vào /admin → Điều phối viên → Phân công tuyến, hoặc chọn 'Tất cả'."
-                        : "Không có chuyến thuộc tuyến bạn phụ trách khớp bộ lọc. Thử chuyển sang 'Tất cả'."
+                  {assignedRouteIds.length === 0
+                    ? "Tài khoản này chưa được Admin phân công tuyến phụ trách. Liên hệ Admin vào /admin → Điều phối viên → Phân công tuyến."
+                    : viewMode === "history"
+                      ? "Chưa có chuyến đã xuất bến hoặc đã hủy trong ngày đã chọn."
                       : "Không có chuyến nào phù hợp bộ lọc hiện tại."}
                 </div>
               ) : (

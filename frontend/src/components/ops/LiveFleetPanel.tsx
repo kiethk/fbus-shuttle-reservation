@@ -16,9 +16,13 @@ import type { LiveFleetTripItem, LocationItem } from "@/types/student";
 
 interface LiveFleetPanelProps {
   allowDepartStop?: boolean;
+  allowedRouteCodes?: string[];
 }
 
-export function LiveFleetPanel({ allowDepartStop = false }: LiveFleetPanelProps) {
+export function LiveFleetPanel({
+  allowDepartStop = false,
+  allowedRouteCodes,
+}: LiveFleetPanelProps) {
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [liveTrips, setLiveTrips] = useState<LiveFleetTripItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -34,7 +38,13 @@ export function LiveFleetPanel({ allowDepartStop = false }: LiveFleetPanelProps)
         apiFetch<{ trips?: LiveFleetTripItem[] }>("/api/trips/live"),
       ]);
       setLocations(Array.isArray(locRes) ? locRes : (locRes.locations ?? []));
-      setLiveTrips(fleetRes.trips ?? []);
+      const rawTrips = fleetRes.trips ?? [];
+      if (allowedRouteCodes !== undefined) {
+        const allowSet = new Set(allowedRouteCodes);
+        setLiveTrips(rawTrips.filter((t) => Boolean(t.routeCode && allowSet.has(t.routeCode))));
+      } else {
+        setLiveTrips(rawTrips);
+      }
     } catch (err) {
       if (!silent) {
         setError(err instanceof ApiError ? err.message : "Không tải được dữ liệu đội xe.");
@@ -42,7 +52,7 @@ export function LiveFleetPanel({ allowDepartStop = false }: LiveFleetPanelProps)
     } finally {
       if (!silent) setLoading(false);
     }
-  }, []);
+  }, [allowedRouteCodes]);
 
   useEffect(() => {
     void loadData(false);

@@ -1,14 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Calendar, ChevronDown, MapPin, Search, X } from "lucide-react";
+import { Calendar, Search, X } from "lucide-react";
 import type {
   CoordinatorDirectionFilter,
   CoordinatorKpis,
-  CoordinatorScopeFilter,
   CoordinatorView,
   HistoryStatusFilter,
-  LocationItem,
   StatusFilter,
 } from "@/types/coordinator";
 
@@ -16,74 +13,38 @@ interface CoordinatorFilterBarProps {
   viewMode: CoordinatorView;
   dateFilter: string;
   onDateChange: (val: string) => void;
-  originFilter: string;
-  onOriginChange: (val: string) => void;
-  allLocations: LocationItem[];
   searchQuery: string;
   onSearchChange: (val: string) => void;
   directionFilter: CoordinatorDirectionFilter;
   onDirectionChange: (val: CoordinatorDirectionFilter) => void;
-  scopeFilter: CoordinatorScopeFilter;
-  onScopeChange: (val: CoordinatorScopeFilter) => void;
-  assignedRouteCount: number;
   statusFilter: StatusFilter;
   onStatusFilterChange: (val: StatusFilter) => void;
   historyFilter: HistoryStatusFilter;
   onHistoryFilterChange: (val: HistoryStatusFilter) => void;
   kpis: CoordinatorKpis;
+  assignedRouteCodes: string[];
 }
 
 export function CoordinatorFilterBar({
   viewMode,
   dateFilter,
   onDateChange,
-  originFilter,
-  onOriginChange,
-  allLocations,
   searchQuery,
   onSearchChange,
   directionFilter,
   onDirectionChange,
-  scopeFilter,
-  onScopeChange,
-  assignedRouteCount,
   statusFilter,
   onStatusFilterChange,
   historyFilter,
   onHistoryFilterChange,
   kpis,
+  assignedRouteCodes,
 }: CoordinatorFilterBarProps) {
-  const [originOpen, setOriginOpen] = useState(false);
-  const [originQuery, setOriginQuery] = useState("");
-  const originBoxRef = useRef<HTMLDivElement | null>(null);
-
-  const selectedOrigin = useMemo(
-    () => allLocations.find((l) => l.id === originFilter) ?? null,
-    [allLocations, originFilter],
-  );
-
-  const filteredLocations = useMemo(() => {
-    const q = originQuery.trim().toLowerCase();
-    if (!q) return allLocations;
-    return allLocations.filter((l) => l.name.toLowerCase().includes(q));
-  }, [allLocations, originQuery]);
-
-  useEffect(() => {
-    function handleOutside(e: MouseEvent) {
-      if (originBoxRef.current && !originBoxRef.current.contains(e.target as Node)) {
-        setOriginOpen(false);
-        setOriginQuery("");
-      }
-    }
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
-
   return (
     <section className="fbus-card rounded-2xl p-4 space-y-3">
-      {/* Row 1: Date + Search + Origin + Scope */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
-        <label className="min-w-0 lg:col-span-3">
+      {/* Row 1: Assigned route summary + Date + Quick Search */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+        <label className="min-w-0 sm:col-span-4 lg:col-span-3">
           <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Ngày khởi hành
           </span>
@@ -98,9 +59,9 @@ export function CoordinatorFilterBar({
           </div>
         </label>
 
-        <label className="min-w-0 lg:col-span-4">
+        <label className="min-w-0 sm:col-span-8 lg:col-span-5">
           <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Tìm nhanh (trạm, mã tuyến, xe)
+            Tìm nhanh (giờ chạy, mã xe, biển số)
           </span>
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -108,7 +69,7 @@ export function CoordinatorFilterBar({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Vd: FB-04, Xe 14, Bến Thành..."
+              placeholder="Vd: 06:15, Xe 17, 51B..."
               className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-8 pl-9 text-xs font-semibold text-[#0F172A] outline-none placeholder:font-normal placeholder:text-slate-400 focus:border-[#2563EB]"
             />
             {searchQuery && (
@@ -124,124 +85,16 @@ export function CoordinatorFilterBar({
           </div>
         </label>
 
-        <div ref={originBoxRef} className="relative min-w-0 lg:col-span-3">
+        <div className="sm:col-span-12 lg:col-span-4">
           <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Điểm xuất phát
+            Tuyến phụ trách
           </span>
-          <div className="relative">
-            <MapPin className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#EA580C]" />
-            <input
-              type="text"
-              value={originOpen ? originQuery : (selectedOrigin?.name ?? "")}
-              placeholder="Tất cả điểm xuất phát..."
-              onFocus={() => {
-                setOriginOpen(true);
-                setOriginQuery("");
-              }}
-              onChange={(e) => {
-                setOriginOpen(true);
-                setOriginQuery(e.target.value);
-              }}
-              className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-8 pl-9 text-xs font-semibold text-[#0F172A] outline-none placeholder:font-normal placeholder:text-slate-400 focus:border-[#2563EB]"
-            />
-            {originFilter ? (
-              <button
-                type="button"
-                aria-label="Xóa điểm xuất phát"
-                onClick={() => {
-                  onOriginChange("");
-                  setOriginQuery("");
-                  setOriginOpen(false);
-                }}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-700"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+          <div className="flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-[#0F172A]">
+            {assignedRouteCodes.length > 0 ? (
+              <span className="truncate font-mono">{assignedRouteCodes.join(" | ")}</span>
             ) : (
-              <ChevronDown
-                className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                aria-hidden="true"
-              />
+              <span className="text-slate-400">Chưa được Admin phân công tuyến</span>
             )}
-          </div>
-
-          {originOpen && (
-            <div className="absolute right-0 left-0 z-30 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
-              <button
-                type="button"
-                onClick={() => {
-                  onOriginChange("");
-                  setOriginQuery("");
-                  setOriginOpen(false);
-                }}
-                className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
-                  !originFilter
-                    ? "bg-orange-50 text-[#EA580C]"
-                    : "text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                <span>Tất cả điểm xuất phát</span>
-              </button>
-              {filteredLocations.length === 0 ? (
-                <p className="px-3 py-3 text-center text-xs text-slate-400">
-                  Không tìm thấy trạm phù hợp.
-                </p>
-              ) : (
-                filteredLocations.map((loc) => (
-                  <button
-                    key={loc.id}
-                    type="button"
-                    onClick={() => {
-                      onOriginChange(loc.id);
-                      setOriginQuery("");
-                      setOriginOpen(false);
-                    }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition ${
-                      originFilter === loc.id
-                        ? "bg-blue-50 font-bold text-[#2563EB]"
-                        : "text-[#0F172A] hover:bg-slate-50"
-                    }`}
-                  >
-                    <span className="truncate">{loc.name}</span>
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="lg:col-span-2">
-          <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Phạm vi tuyến
-          </span>
-          <div className="grid h-10 grid-cols-2 rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={() => onScopeChange("MINE")}
-              title={
-                assignedRouteCount === 0
-                  ? "Chưa được Admin phân công tuyến riêng"
-                  : `Lọc ${assignedRouteCount} tuyến được phân công`
-              }
-              className={`cursor-pointer rounded-lg px-1.5 transition ${
-                scopeFilter === "MINE"
-                  ? "bg-[#0F172A] text-white"
-                  : "text-slate-600 hover:text-[#0F172A]"
-              }`}
-            >
-              Của tôi{assignedRouteCount > 0 ? ` (${assignedRouteCount})` : ""}
-            </button>
-            <button
-              type="button"
-              onClick={() => onScopeChange("ALL")}
-              className={`cursor-pointer rounded-lg px-1.5 transition ${
-                scopeFilter === "ALL"
-                  ? "bg-[#0F172A] text-white"
-                  : "text-slate-600 hover:text-[#0F172A]"
-              }`}
-            >
-              Tất cả
-            </button>
           </div>
         </div>
       </div>
