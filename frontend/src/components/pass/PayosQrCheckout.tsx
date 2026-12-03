@@ -89,7 +89,7 @@ export function PayosQrCheckout({
           setNotice("Giao dịch đã bị hủy hoặc hết hạn. Bạn có thể quay lại tạo mã mới.");
         } else if (!silent) {
           setNotice(
-            `Đơn #${orderCode} vẫn đang chờ thanh toán trên PayOS. Hệ thống sẽ tự động cập nhật ngay khi nhận chuyển khoản.`,
+            `Đơn #${orderCode} vẫn đang chờ thanh toán. Hệ thống sẽ tự động cập nhật ngay khi nhận chuyển khoản.`,
           );
         }
       } catch (err) {
@@ -183,7 +183,7 @@ export function PayosQrCheckout({
 
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
           Đơn hàng <strong className="font-mono text-[#0F172A]">#{orderCode}</strong> đã được
-          xác nhận tự động qua PayOS.
+          xác nhận thanh toán tự động.
           {effectivePurpose === "pass" && statusData?.validUntil && (
             <>
               {" "}
@@ -245,7 +245,7 @@ export function PayosQrCheckout({
 
         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-[family-name:var(--font-ui)] text-xs font-semibold text-emerald-700">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          PayOS VietQR · Đối soát tự động
+          Chuyển khoản QR · Xác nhận tự động
         </span>
       </div>
 
@@ -289,7 +289,7 @@ export function PayosQrCheckout({
 
           <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-[#F8FAFC] text-sm">
             <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-slate-500">Mã đơn PayOS</span>
+              <span className="text-slate-500">Mã đơn hàng</span>
               <span className="font-mono font-bold text-[#0F172A]">#{orderCode}</span>
             </div>
 
@@ -303,7 +303,7 @@ export function PayosQrCheckout({
             <div className="flex items-center justify-between px-4 py-3">
               <span className="text-slate-500">Số tiền thanh toán</span>
               <span className="font-mono text-xl font-extrabold text-[#F37021]">
-                {record ? formatVnd(record.amount) : effectivePurpose === "ticket" ? "7.000₫" : "Theo đơn PayOS"}
+                {record ? formatVnd(record.amount) : effectivePurpose === "ticket" ? "7.000₫" : "Theo đơn hàng"}
               </span>
             </div>
           </div>
@@ -327,7 +327,7 @@ export function PayosQrCheckout({
           <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-600">
             <p className="font-semibold text-[#0F172A]">Hướng dẫn thanh toán nhanh</p>
             <ol className="list-decimal space-y-1 pl-4">
-              <li>Mở ứng dụng ngân hàng bất kỳ hoặc ví điện tử hỗ trợ VietQR.</li>
+              <li>Mở ứng dụng ngân hàng hoặc ví điện tử bất kỳ.</li>
               <li>Quét mã QR bên cạnh và kiểm tra đúng số tiền, nội dung chuyển khoản.</li>
               <li>Giữ nguyên trang — hệ thống tự kiểm tra trạng thái mỗi 3 giây.</li>
             </ol>
@@ -388,7 +388,7 @@ export function PayosQrCheckout({
             <div className="space-y-6">
               <div className="flex flex-col items-center text-center">
                 <p className="font-[family-name:var(--font-ui)] text-xs font-semibold tracking-wider text-slate-500 uppercase">
-                  Quét mã VietQR để thanh toán
+                  Quét mã QR để thanh toán
                 </p>
 
                 <div className="mt-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -413,7 +413,7 @@ export function PayosQrCheckout({
                     className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-5 font-[family-name:var(--font-ui)] text-xs font-bold text-white transition hover:bg-slate-800"
                   >
                     <QrCode className="h-4 w-4" aria-hidden="true" />
-                    <span>Mở cổng PayOS / App Ngân hàng</span>
+                    <span>Mở trang thanh toán / App Ngân hàng</span>
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   </a>
                 )}
@@ -447,7 +447,7 @@ export function PayosQrCheckout({
                   <span>
                     {mockPaying
                       ? "Đang xác nhận thanh toán mẫu..."
-                      : "Giả lập thanh toán thành công (PayOS Mock)"}
+                      : "Giả lập thanh toán thành công (Chế độ thử nghiệm)"}
                   </span>
                 </button>
               )}

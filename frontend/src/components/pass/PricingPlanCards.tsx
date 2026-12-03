@@ -26,7 +26,7 @@ const PLANS: PlanConfig[] = [
       "Không giới hạn số lượt đặt xe trong 7 ngày hiệu lực",
       "Ưu tiên đặt chỗ sớm trước khung 48 giờ của vé lượt",
       "Tự động cộng dồn +7 ngày nếu thẻ hiện tại đang còn hạn",
-      "Kích hoạt tức thì ngay sau khi quét PayOS VietQR",
+      "Kích hoạt tức thì ngay sau khi chuyển khoản QR",
     ],
   },
   {
@@ -63,7 +63,7 @@ export function PricingPlanCards({
             {hasActivePass ? "Gia hạn gói thẻ F-BUS" : "Chọn gói thẻ phù hợp"}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Thanh toán an toàn qua cổng PayOS VietQR · Không thu phí giao dịch
+            Thanh toán an toàn bằng chuyển khoản QR · Không thu phí giao dịch
           </p>
         </div>
         <p className="font-mono text-xs text-slate-500">
@@ -143,7 +143,7 @@ export function PricingPlanCards({
                 {isLoading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span>Đang tạo mã PayOS...</span>
+                    <span>Đang tạo mã QR...</span>
                   </>
                 ) : (
                   <>

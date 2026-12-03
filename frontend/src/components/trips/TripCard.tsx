@@ -208,7 +208,7 @@ export function TripCard({
               )}
               <span>
                 {isPaying
-                  ? "Đang mở PayOS..."
+                  ? "Đang mở thanh toán..."
                   : countdown.isExpired
                     ? "Hết hạn giữ chỗ"
                     : "Thanh toán 7.000đ"}

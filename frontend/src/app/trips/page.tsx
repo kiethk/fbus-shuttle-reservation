@@ -265,7 +265,7 @@ export default function TripsPage() {
         setPageError(
           err instanceof Error
             ? err.message
-            : "Không thể khởi tạo thanh toán PayOS cho vé lượt.",
+            : "Không thể khởi tạo thanh toán cho vé lượt.",
         );
       }
       setPayingTripId(null);

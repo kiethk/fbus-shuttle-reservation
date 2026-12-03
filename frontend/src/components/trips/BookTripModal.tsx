@@ -132,7 +132,7 @@ export function BookTripModal({
           ? "Đã quá hạn giữ chỗ 10 phút. Vui lòng đóng và đặt lại chuyến."
           : err instanceof Error
             ? err.message
-            : "Không tạo được giao dịch thanh toán PayOS.",
+            : "Không tạo được giao dịch thanh toán.",
       );
       setPaying(false);
     }
@@ -208,8 +208,8 @@ export function BookTripModal({
               </p>
               <p className="mt-1 text-xs leading-relaxed text-amber-800">
                 Ghế đang được giữ trong 10 phút. Hoàn tất thanh toán{" "}
-                <strong className="font-mono">{formatVnd(SINGLE_TRIP_PRICE)}</strong> qua PayOS
-                VietQR để nhận mã QR lên xe.
+                <strong className="font-mono">{formatVnd(SINGLE_TRIP_PRICE)}</strong> bằng chuyển
+                khoản QR để nhận mã QR lên xe.
               </p>
             </div>
 
@@ -236,7 +236,7 @@ export function BookTripModal({
                 )}
                 <span>
                   {paying
-                    ? "Đang chuyển sang PayOS..."
+                    ? "Đang chuyển sang thanh toán..."
                     : `Thanh toán ${formatVnd(SINGLE_TRIP_PRICE)} ngay`}
                 </span>
               </button>
@@ -377,7 +377,7 @@ export function BookTripModal({
                     <span className="flex items-center gap-2.5">
                       <CreditCard className="h-4 w-4 text-[#EA580C]" />
                       <span>
-                        <strong className="block text-[#0F172A]">Chuyển khoản PayOS (VietQR)</strong>
+                        <strong className="block text-[#0F172A]">Chuyển khoản QR</strong>
                         <span className="text-[11px] text-slate-500">
                           Chuyển thẳng sang trang quét QR thanh toán
                         </span>
@@ -433,7 +433,7 @@ export function BookTripModal({
                 )}
                 <span>
                   {paying
-                    ? "Đang mở PayOS..."
+                    ? "Đang mở thanh toán..."
                     : booking
                       ? "Đang xử lý..."
                       : trip.availableSeats <= 0

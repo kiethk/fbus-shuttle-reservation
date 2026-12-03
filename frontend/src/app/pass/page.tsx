@@ -62,7 +62,7 @@ export default function PassPage() {
           );
         } else {
           setNotice(
-            `Đơn #${orderCode} vẫn đang chờ thanh toán trên PayOS. Bạn có thể tiếp tục thanh toán hoặc chọn gói mới.`,
+            `Đơn #${orderCode} vẫn đang chờ thanh toán. Bạn có thể tiếp tục thanh toán hoặc chọn gói mới.`,
           );
         }
       } catch (err) {
@@ -122,7 +122,7 @@ export default function PassPage() {
       router.push(`/pass/checkout?orderCode=${res.orderCode}&purpose=pass`);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Không thể tạo giao dịch PayOS",
+        err instanceof Error ? err.message : "Không thể tạo giao dịch thanh toán",
       );
       setLoadingPlan(null);
     }
@@ -195,7 +195,7 @@ export default function PassPage() {
                 <span className="font-mono font-bold">#{pass.pendingOrder}</span>
               </p>
               <p className="mt-0.5 text-xs text-amber-800">
-                Tiếp tục quét mã PayOS VietQR hoặc kiểm tra nếu bạn vừa chuyển khoản xong.
+                Tiếp tục quét mã QR chuyển khoản hoặc kiểm tra nếu bạn vừa chuyển khoản xong.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">

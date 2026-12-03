@@ -105,7 +105,7 @@ export default function MyTicketsPage() {
         setPageError(
           err instanceof Error
             ? err.message
-            : "Không thể tạo giao dịch thanh toán PayOS.",
+            : "Không thể tạo giao dịch thanh toán.",
         );
       }
       setPayingId(null);

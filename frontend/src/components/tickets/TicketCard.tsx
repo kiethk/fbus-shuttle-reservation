@@ -81,7 +81,7 @@ export function TicketCard({
 
             <p className="text-xs text-amber-900">
               Vé lượt <strong className="font-mono">7.000₫</strong> đang giữ ghế tạm thời. Thanh
-              toán qua PayOS VietQR trước khi hết giờ để nhận mã QR lên xe.
+              toán chuyển khoản QR trước khi hết giờ để nhận mã QR lên xe.
             </p>
           </div>
 
@@ -99,7 +99,7 @@ export function TicketCard({
               )}
               <span>
                 {isPaying
-                  ? "Đang mở PayOS..."
+                  ? "Đang mở thanh toán..."
                   : countdown.isExpired
                     ? "Hết hạn giữ chỗ"
                     : "Thanh toán 7.000₫"}
