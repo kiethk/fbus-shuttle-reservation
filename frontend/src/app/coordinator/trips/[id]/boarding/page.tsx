@@ -12,6 +12,10 @@ import { DepartConfirmModal } from "@/components/boarding/DepartConfirmModal";
 import { MobileDepartBar } from "@/components/boarding/MobileDepartBar";
 import { ReconciliationBar } from "@/components/boarding/ReconciliationBar";
 import { WaitlistPanel } from "@/components/boarding/WaitlistPanel";
+import {
+  WalkInPaymentModal,
+  type WalkInPaymentPrompt,
+} from "@/components/boarding/WalkInPaymentModal";
 import { playScanBeep } from "@/components/boarding/scanFeedbackAudio";
 import { apiFetch, AuthUser } from "@/lib/api";
 import { formatDateTimeVN, formatTimeVN } from "@/lib/format";
@@ -41,7 +45,7 @@ export default function BoardingPage() {
 
   const [scanBanner, setScanBanner] = useState<ScanResultBanner | null>(null);
   const [manualIdentifier, setManualIdentifier] = useState("");
-  const [walkInStudentId, setWalkInStudentId] = useState("");
+  const [walkInPrompt, setWalkInPrompt] = useState<WalkInPaymentPrompt | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [passengerFilter, setPassengerFilter] = useState<PassengerFilter>("ALL");
   const [stopFilterOrder, setStopFilterOrder] = useState<number | null>(null);
@@ -107,20 +111,39 @@ export default function BoardingPage() {
         name?: string;
         studentId?: string;
         ticketCode?: string;
+        walletBalance?: number | null;
+        amountDue?: number | null;
       }>(`/api/coordinator/trips/${tripId}/boarding/scan`, {
         method: "POST",
         body: JSON.stringify({ identifier }),
       });
+
+      if (res.action === "PAYMENT_REQUIRED") {
+        setWalkInPrompt({
+          studentId: res.studentId ?? identifier.toUpperCase(),
+          fullName: res.fullName ?? res.name ?? identifier.toUpperCase(),
+          walletBalance: res.walletBalance ?? 0,
+          amountDue: res.amountDue ?? 7000,
+        });
+        setManualIdentifier("");
+        return;
+      }
+
       playScanBeep("success");
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         navigator.vibrate(15);
       }
+      const actionTitle =
+        res.action === "WAITLIST_BOARDED"
+          ? "✓ Đã vớt hàng chờ lên xe"
+          : res.action === "WALK_IN_PASS"
+            ? "✓ Lên xe trực tiếp (Thẻ F-BUS · 0₫)"
+            : res.action === "WALK_IN_WALLET"
+              ? "✓ Lên xe trực tiếp (Đã trừ Ví F-BUS 7.000₫)"
+              : "✓ Đã xác nhận lên xe";
       setScanBanner({
         kind: "success",
-        title:
-          res.action === "WAITLIST_BOARDED"
-            ? "✓ Đã vớt hàng chờ lên xe"
-            : "✓ Đã xác nhận lên xe",
+        title: actionTitle,
         detail: `${res.fullName ?? res.name ?? ""} (${res.studentId ?? identifier}) | ${res.ticketCode ?? identifier}`,
       });
       setManualIdentifier("");
@@ -386,87 +409,6 @@ export default function BoardingPage() {
     }
   }
 
-  async function handleWalkIn(e: React.FormEvent) {
-    e.preventDefault();
-    if (!roster || roster.trip.status !== "OPEN") return;
-    const mssv = walkInStudentId.trim().toUpperCase();
-    if (!/^[A-Z]{2}\d{6}$/.test(mssv)) {
-      playScanBeep("error");
-      setScanBanner({
-        kind: "error",
-        title: "✕ MSSV không hợp lệ",
-        detail: "MSSV phải gồm 2 chữ + 6 số (vd: SE180200).",
-      });
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await apiFetch(`/api/coordinator/trips/${tripId}/boarding/walk-in`, {
-        method: "POST",
-        body: JSON.stringify({
-          studentId: mssv,
-          boardingStopOrder: roster.trip.currentBoardingStopOrder ?? 1,
-        }),
-      });
-      playScanBeep("success");
-      setWalkInStudentId("");
-      setScanBanner({
-        kind: "success",
-        title: "✓ Đón khách Walk-in thành công",
-        detail: `Sinh viên ${mssv} đã lên xe (WALK_IN).`,
-      });
-      await loadRoster();
-    } catch (err) {
-      if (demoMode) {
-        if (roster.stats.availableSeats <= 0) {
-          playScanBeep("error");
-          setScanBanner({
-            kind: "error",
-            title: "✕ Xe đã đủ chỗ",
-            detail: "Không còn ghế trống để đón Walk-in.",
-          });
-        } else {
-          playScanBeep("success");
-          const newEntry: RosterPassenger = {
-            id: `walkin-${Date.now()}`,
-            studentId: mssv,
-            fullName: `Sinh viên ${mssv}`,
-            ticketCode: `FBUS-${Math.floor(1000 + Math.random() * 9000)}`,
-            status: "BOARDED",
-            entryType: "WALK_IN",
-            boardedAt: new Date().toISOString(),
-          };
-          setRoster({
-            ...roster,
-            confirmed: [newEntry, ...roster.confirmed],
-            stats: {
-              ...roster.stats,
-              confirmedCount: roster.stats.confirmedCount + 1,
-              boardedCount: roster.stats.boardedCount + 1,
-              availableSeats: Math.max(0, roster.stats.availableSeats - 1),
-            },
-          });
-          setWalkInStudentId("");
-          setScanBanner({
-            kind: "success",
-            title: "✓ Đón khách Walk-in thành công (Demo)",
-            detail: `${mssv} · Mã vé ${newEntry.ticketCode} · BOARDED`,
-          });
-        }
-      } else {
-        playScanBeep("error");
-        setScanBanner({
-          kind: "error",
-          title: "✕ Không thể đón Walk-in",
-          detail: err instanceof Error ? err.message : "Thẻ tháng không hợp lệ hoặc trùng giờ",
-        });
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   async function handleDepartStop(stopOrder: number, stopName: string, unboardedCount: number) {
     if (!roster || roster.trip.status !== "OPEN") return;
     const ok = window.confirm(
@@ -715,12 +657,9 @@ export default function BoardingPage() {
               scanBanner={scanBanner}
               manualIdentifier={manualIdentifier}
               onManualIdentifierChange={setManualIdentifier}
-              walkInStudentId={walkInStudentId}
-              onWalkInStudentIdChange={setWalkInStudentId}
               mobileTab={mobileTab}
               onMobileTabChange={setMobileTab}
               onScanIdentifier={handleScanIdentifier}
-              onWalkIn={handleWalkIn}
             />
           )}
 
@@ -775,6 +714,27 @@ export default function BoardingPage() {
         submitting={submitting}
         onClose={() => setDepartModalOpen(false)}
         onConfirm={handleDepartTrip}
+      />
+
+      <WalkInPaymentModal
+        tripId={tripId}
+        prompt={walkInPrompt}
+        currentStopOrder={roster.trip.currentBoardingStopOrder ?? 1}
+        onClose={() => setWalkInPrompt(null)}
+        onPaidCash={(ticketCode, fullName, studentId, amount) => {
+          setWalkInPrompt(null);
+          playScanBeep("success");
+          setScanBanner({
+            kind: "success",
+            title: `✓ Đã thu tiền mặt ${amount.toLocaleString("vi-VN")}₫ & Cho lên xe`,
+            detail: `${fullName} (${studentId}) | ${ticketCode}`,
+          });
+          void loadRoster();
+        }}
+        onPaidQr={(ticketCode) => {
+          setWalkInPrompt(null);
+          void handleScanIdentifier(ticketCode);
+        }}
       />
     </OpsShell>
   );

@@ -8,5 +8,17 @@ public record BoardingScanResponse(
         String ticketCode,
         String studentId,
         String fullName,
-        String status
-) {}
+        String status,
+        Integer walletBalance,
+        Integer amountDue
+) {
+    public BoardingScanResponse(
+            UUID reservationId,
+            String action,
+            String ticketCode,
+            String studentId,
+            String fullName,
+            String status) {
+        this(reservationId, action, ticketCode, studentId, fullName, status, null, null);
+    }
+}

@@ -1,7 +1,6 @@
 "use client";
 
-import type { FormEvent } from "react";
-import { AlertCircle, CheckCircle2, UserPlus } from "lucide-react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { QrScannerBox } from "@/components/boarding/QrScannerBox";
 import type { MobileTab, ScanResultBanner } from "@/types/coordinator";
 
@@ -14,12 +13,9 @@ interface BoardingInputColumnProps {
   scanBanner: ScanResultBanner | null;
   manualIdentifier: string;
   onManualIdentifierChange: (val: string) => void;
-  walkInStudentId: string;
-  onWalkInStudentIdChange: (val: string) => void;
   mobileTab: MobileTab;
   onMobileTabChange: (tab: MobileTab) => void;
   onScanIdentifier: (identifier: string) => void;
-  onWalkIn: (e: FormEvent) => void;
 }
 
 export function BoardingInputColumn({
@@ -31,12 +27,9 @@ export function BoardingInputColumn({
   scanBanner,
   manualIdentifier,
   onManualIdentifierChange,
-  walkInStudentId,
-  onWalkInStudentIdChange,
   mobileTab,
   onMobileTabChange,
   onScanIdentifier,
-  onWalkIn,
 }: BoardingInputColumnProps) {
   return (
     <div className="space-y-4 lg:sticky lg:top-20 lg:col-span-5">
@@ -65,7 +58,7 @@ export function BoardingInputColumn({
         </div>
       )}
 
-      {/* Quick Manual Entry (Shared for CONFIRMED & WAITLISTED rescue) */}
+      {/* Unified 4-tier Check-in Input: Booked -> Waitlist -> F-BUS Pass -> Wallet 7k -> Cash/QR */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -73,11 +66,16 @@ export function BoardingInputColumn({
         }}
         className="fbus-card rounded-2xl p-4"
       >
-        <label className="block text-xs font-bold text-[#0F172A]">
-          Nhập mã vé hoặc MSSV
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-xs font-bold text-[#0F172A]">
+            Nhập mã vé hoặc MSSV
+          </label>
+          <span className="font-mono text-[11px] font-bold text-[#EA580C]">
+            Còn {availableSeats} ghế
+          </span>
+        </div>
         <p className="mt-0.5 text-[11px] text-slate-500">
-          Dùng chung cho khách đã đặt chỗ và vớt khách hàng chờ khi còn ghế trống.
+          Tự nhận diện: Vé đã đặt → Hàng chờ → Thẻ F-BUS → Trừ Ví 7.000đ → Thu QR / tiền mặt tại xe.
         </p>
         <div className="mt-2.5 flex gap-2">
           <input
@@ -99,8 +97,8 @@ export function BoardingInputColumn({
         </div>
       </form>
 
-      {/* Mobile Tabs Switcher */}
-      <div className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1 lg:hidden">
+      {/* Mobile Tabs Switcher (2 clean tabs) */}
+      <div className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1 lg:hidden">
         <button
           type="button"
           onClick={() => onMobileTabChange("CONFIRMED")}
@@ -123,57 +121,7 @@ export function BoardingInputColumn({
         >
           Hàng chờ ({waitlistCountTotal})
         </button>
-        <button
-          type="button"
-          onClick={() => onMobileTabChange("WALKIN")}
-          className={`h-9 cursor-pointer rounded-xl text-xs font-bold transition ${
-            mobileTab === "WALKIN"
-              ? "bg-[#0F172A] text-white"
-              : "text-slate-600 hover:bg-slate-50"
-          }`}
-        >
-          Lên trực tiếp
-        </button>
       </div>
-
-      {/* Direct Walk-in Card */}
-      <form
-        onSubmit={onWalkIn}
-        className={`fbus-card rounded-2xl p-4 ${
-          mobileTab === "WALKIN" ? "block" : "hidden lg:block"
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-[#0F172A]">
-            Đón sinh viên lên xe trực tiếp
-          </span>
-          <span className="font-mono text-xs font-bold text-[#EA580C]">
-            Còn {availableSeats} ghế
-          </span>
-        </div>
-        <p className="mt-0.5 text-[11px] text-slate-500">
-          Ghi nhận sinh viên lên trực tiếp tại trạm hiện tại khi xe còn ghế trống.
-        </p>
-        <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
-          <input
-            type="text"
-            autoCapitalize="characters"
-            placeholder="Nhập MSSV (vd: SE180200)"
-            disabled={!canScan || submitting || availableSeats <= 0}
-            value={walkInStudentId}
-            onChange={(e) => onWalkInStudentIdChange(e.target.value)}
-            className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs font-semibold uppercase text-[#0F172A] outline-none placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-slate-400 focus:border-[#2563EB] disabled:bg-slate-100 disabled:text-slate-400"
-          />
-          <button
-            type="submit"
-            disabled={!canScan || submitting || availableSeats <= 0 || !walkInStudentId.trim()}
-            className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#0F172A] px-4 text-xs font-extrabold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Xác nhận lên xe</span>
-          </button>
-        </div>
-      </form>
     </div>
   );
 }

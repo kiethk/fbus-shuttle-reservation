@@ -10,6 +10,7 @@ import vn.edu.fpt.fbus.reservation.dto.DepartStopResponse;
 import vn.edu.fpt.fbus.reservation.dto.NoShowRequest;
 import vn.edu.fpt.fbus.reservation.dto.RosterResponse;
 import vn.edu.fpt.fbus.reservation.dto.RosterTripSummary;
+import vn.edu.fpt.fbus.reservation.dto.WalkInPayRequest;
 import vn.edu.fpt.fbus.reservation.dto.WalkInRequest;
 import vn.edu.fpt.fbus.reservation.service.BoardingService;
 import vn.edu.fpt.fbus.trip.dto.TripResponse;
@@ -92,6 +93,15 @@ public class CoordinatorBoardingController {
             @Valid @RequestBody WalkInRequest req) {
         coordinatorAuthService.assertCanManageTripId(coordinator, id);
         return boardingService.walkIn(id, req.studentId(), req.boardingStopOrder(), req.alightingStopOrder());
+    }
+
+    @PostMapping("/boarding/walk-in-pay")
+    public Map<String, Object> walkInPay(
+            @AuthenticationPrincipal User coordinator,
+            @PathVariable UUID id,
+            @Valid @RequestBody WalkInPayRequest req) {
+        coordinatorAuthService.assertCanManageTripId(coordinator, id);
+        return boardingService.walkInPay(id, req);
     }
 
     @PostMapping("/depart-stop")
