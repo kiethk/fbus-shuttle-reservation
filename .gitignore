@@ -44,3 +44,6 @@ set-tunnel.ps1
 # Trail local cache
 .trail/README.md
 .trail/cache/
+
+# Local cloned GPS simulator repo
+GPS-Bus/

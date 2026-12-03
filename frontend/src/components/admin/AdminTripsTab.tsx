@@ -411,8 +411,8 @@ export function AdminTripsTab({
               onClick={() => void handlePrepareDemo()}
               className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-[#0F172A] transition hover:border-[#2563EB] hover:text-[#2563EB] disabled:opacity-50"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" />
-              <span>Chuẩn bị chuyến demo (+5p)</span>
+              <Sparkles className={`h-3.5 w-3.5 text-[#2563EB] ${busy ? "animate-spin" : ""}`} />
+              <span>{busy ? "Đang tạo lại chuyến demo..." : "Chuẩn bị chuyến demo (+5p)"}</span>
             </button>
             <button
               type="button"

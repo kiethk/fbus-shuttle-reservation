@@ -19,6 +19,7 @@ import vn.edu.fpt.fbus.notification.service.NotificationService;
 import vn.edu.fpt.fbus.reservation.entity.Reservation;
 import vn.edu.fpt.fbus.reservation.enums.ReservationStatus;
 import vn.edu.fpt.fbus.reservation.repository.ReservationRepository;
+import vn.edu.fpt.fbus.reservation.service.ReservationService;
 import vn.edu.fpt.fbus.user.entity.User;
 import vn.edu.fpt.fbus.user.enums.UserRole;
 
@@ -37,6 +38,7 @@ public class PassService {
     private final SystemConfigService configService;
     private final PayosClient payosClient;
     private final NotificationService notificationService;
+    private final ReservationService reservationService;
 
     public PassService(
             MonthlyPassRepository passRepository,
@@ -44,13 +46,15 @@ public class PassService {
             ReservationRepository reservationRepository,
             SystemConfigService configService,
             PayosClient payosClient,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            ReservationService reservationService) {
         this.passRepository = passRepository;
         this.txRepository = txRepository;
         this.reservationRepository = reservationRepository;
         this.configService = configService;
         this.payosClient = payosClient;
         this.notificationService = notificationService;
+        this.reservationService = reservationService;
     }
 
     @Transactional
@@ -116,6 +120,34 @@ public class PassService {
         return new CheckoutResponse(orderCode, price, link.checkoutUrl(), link.qrCode(), payosClient.isMock());
     }
 
+    @Transactional
+    public CheckoutResponse checkoutSingleTripBooking(
+            User user,
+            UUID tripId,
+            int boardingOrder,
+            int alightingOrder) {
+        cancelOldPendingTransactions(user.getId());
+
+        int price = configService.getInt("single_trip_price", 7000);
+        long orderCode = System.currentTimeMillis();
+        String desc = "FBUS VE LUOT";
+        CreateLinkResult link = payosClient.createPaymentLink(orderCode, price, desc);
+
+        PaymentTransaction tx = new PaymentTransaction();
+        tx.setUser(user);
+        tx.setOrderCode(orderCode);
+        tx.setAmount(price);
+        tx.setStatus(PaymentStatus.PENDING);
+        tx.setPurpose("SINGLE_TRIP_BOOKING");
+        tx.setTripId(tripId);
+        tx.setBoardingStopOrder(boardingOrder);
+        tx.setAlightingStopOrder(alightingOrder);
+        tx.setCheckoutUrl(link.checkoutUrl());
+        txRepository.save(tx);
+
+        return new CheckoutResponse(orderCode, price, link.checkoutUrl(), link.qrCode(), payosClient.isMock());
+    }
+
     private void cancelOldPendingTransactions(UUID userId) {
         List<PaymentTransaction> oldPending = txRepository.findAllByUserIdAndStatus(userId, PaymentStatus.PENDING);
         for (PaymentTransaction old : oldPending) {
@@ -168,8 +200,9 @@ public class PassService {
         Instant validUntil = passRepository.findTopByUserIdOrderByValidUntilDesc(user.getId())
                 .map(MonthlyPass::getValidUntil)
                 .orElse(null);
+        String ticketCode = tx.getReservation() != null ? tx.getReservation().getTicketCode() : null;
 
-        return new PassStatusResponse(tx.getOrderCode(), tx.getStatus().name(), validUntil);
+        return new PassStatusResponse(tx.getOrderCode(), tx.getStatus().name(), validUntil, ticketCode);
     }
 
     @Transactional
@@ -185,10 +218,12 @@ public class PassService {
             throw new ApiException(HttpStatus.FORBIDDEN, "Không có quyền thao tác giao dịch này");
         }
         completePayment(orderCode);
+        tx = txRepository.findByOrderCode(orderCode).orElse(tx);
         Instant validUntil = passRepository.findTopByUserIdOrderByValidUntilDesc(user.getId())
                 .map(MonthlyPass::getValidUntil)
                 .orElse(null);
-        return new PassStatusResponse(orderCode, PaymentStatus.PAID.name(), validUntil);
+        String ticketCode = tx.getReservation() != null ? tx.getReservation().getTicketCode() : null;
+        return new PassStatusResponse(orderCode, PaymentStatus.PAID.name(), validUntil, ticketCode);
     }
 
     @Transactional
@@ -209,6 +244,18 @@ public class PassService {
         tx.setStatus(PaymentStatus.PAID);
         tx.setPaidAt(now);
         txRepository.save(tx);
+
+        if ("SINGLE_TRIP_BOOKING".equalsIgnoreCase(tx.getPurpose()) && tx.getTripId() != null) {
+            int bOrder = tx.getBoardingStopOrder() != null ? tx.getBoardingStopOrder() : 1;
+            int aOrder = tx.getAlightingStopOrder() != null ? tx.getAlightingStopOrder() : 2;
+            Reservation created = reservationService.finalizeQrPaidBooking(
+                    tx.getUser(), tx.getTripId(), bOrder, aOrder, tx.getAmount());
+            if (created != null) {
+                tx.setReservation(created);
+                txRepository.save(tx);
+            }
+            return;
+        }
 
         if ("SINGLE_TRIP".equalsIgnoreCase(tx.getPurpose()) && tx.getReservation() != null) {
             Reservation res = reservationRepository.findByIdForUpdate(tx.getReservation().getId()).orElse(null);

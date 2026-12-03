@@ -46,6 +46,15 @@ public class ReservationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("reservation", res));
     }
 
+    @PostMapping("/qr-checkout")
+    public CheckoutResponse qrCheckout(
+            @AuthenticationPrincipal User user,
+            @Valid @RequestBody BookReservationRequest req) {
+        int[] stops = reservationService.validateForQrBooking(
+                user, req.tripId(), req.boardingStopOrder(), req.alightingStopOrder());
+        return passService.checkoutSingleTripBooking(user, req.tripId(), stops[0], stops[1]);
+    }
+
     @PostMapping("/{id}/pay")
     public CheckoutResponse paySingleTrip(
             @AuthenticationPrincipal User user,

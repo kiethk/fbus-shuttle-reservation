@@ -1,5 +1,7 @@
 package vn.edu.fpt.fbus.admin.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -58,6 +60,9 @@ public class AdminDemoService {
     private final AuditLogRepository auditLogRepo;
     private final PasswordEncoder passwordEncoder;
     private final VehicleScheduleService vehicleScheduleService;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public AdminDemoService(
             TripRepository tripRepo,
@@ -170,51 +175,49 @@ public class AdminDemoService {
         Instant now = Instant.now();
         List<Trip> upcomingSameRoute = tripRepo.findTripsInWindowByStatuses(
                 List.of(TripStatus.OPEN),
-                now.minus(Duration.ofMinutes(10)),
-                now.plus(Duration.ofMinutes(20))
+                now.minus(Duration.ofMinutes(30)),
+                now.plus(Duration.ofMinutes(30))
         ).stream()
                 .filter(t -> t.getRoute() != null && routeCode.equals(t.getRoute().getCode()))
-                .filter(t -> t.getVehicleCode() != null && preferredVehicleCodes.contains(t.getVehicleCode()))
                 .toList();
 
-        Trip trip;
         if (!upcomingSameRoute.isEmpty()) {
-            trip = upcomingSameRoute.getFirst();
-        } else {
-            Vehicle chosen = null;
-            for (String code : preferredVehicleCodes) {
-                Vehicle candidate = vehicleRepo.findByVehicleCode(code).orElse(null);
-                if (candidate != null && candidate.isActive()
-                        && vehicleScheduleService.isVehicleFreeAt(candidate, demoDeparture, route, null)) {
-                    chosen = candidate;
-                    break;
-                }
-            }
-            if (chosen == null) {
-                chosen = vehicleScheduleService
-                        .findBestAvailableVehicle(demoDeparture, route, 16, true)
-                        .orElse(null);
-            }
-            if (chosen == null) {
-                if (required) {
-                    throw new ApiException(HttpStatus.CONFLICT, "Không còn xe trống để khởi tạo chuyến demo lúc này");
-                }
-                return null;
-            }
-
-            trip = new Trip();
-            trip.setOrigin(stops.getFirst().getLocation());
-            trip.setDestination(stops.getLast().getLocation());
-            trip.setRoute(route);
-            trip.setVehicle(chosen);
-            trip.setVehicleCode(chosen.getVehicleCode());
-            trip.setDepartureTime(demoDeparture);
-            trip.setCapacity(chosen.getCapacity());
-            trip.setStatus(TripStatus.OPEN);
-            trip.setCurrentBoardingStopOrder(1);
-            trip.setWaitlistSeqCounter(2);
-            trip = tripRepo.save(trip);
+            cancelTripsCleanly(upcomingSameRoute, now);
         }
+
+        Vehicle chosen = null;
+        for (String code : preferredVehicleCodes) {
+            Vehicle candidate = vehicleRepo.findByVehicleCode(code).orElse(null);
+            if (candidate != null && candidate.isActive()
+                    && vehicleScheduleService.isVehicleFreeAt(candidate, demoDeparture, route, null)) {
+                chosen = candidate;
+                break;
+            }
+        }
+        if (chosen == null) {
+            chosen = vehicleScheduleService
+                    .findBestAvailableVehicle(demoDeparture, route, 16, true)
+                    .orElse(null);
+        }
+        if (chosen == null) {
+            if (required) {
+                throw new ApiException(HttpStatus.CONFLICT, "Không còn xe trống để khởi tạo chuyến demo lúc này");
+            }
+            return null;
+        }
+
+        Trip trip = new Trip();
+        trip.setOrigin(stops.getFirst().getLocation());
+        trip.setDestination(stops.getLast().getLocation());
+        trip.setRoute(route);
+        trip.setVehicle(chosen);
+        trip.setVehicleCode(chosen.getVehicleCode());
+        trip.setDepartureTime(demoDeparture);
+        trip.setCapacity(chosen.getCapacity());
+        trip.setStatus(TripStatus.OPEN);
+        trip.setCurrentBoardingStopOrder(1);
+        trip.setWaitlistSeqCounter(2);
+        trip = tripRepo.save(trip);
 
         long existingCount = reservationRepo.countByTripIdAndStatusIn(
                 trip.getId(),
@@ -224,6 +227,28 @@ public class AdminDemoService {
             seedReservationsForTrip(trip, stops, demoStudents, "FB-04-IN".equals(routeCode), now);
         }
         return trip;
+    }
+
+    private void cancelTripsCleanly(List<Trip> oldTrips, Instant now) {
+        for (Trip old : oldTrips) {
+            List<Reservation> activeRes = reservationRepo.findByTripIdAndStatusIn(
+                    old.getId(),
+                    List.of(
+                            ReservationStatus.CONFIRMED,
+                            ReservationStatus.WAITLISTED,
+                            ReservationStatus.PENDING_PAYMENT,
+                            ReservationStatus.BOARDED
+                    )
+            );
+            for (Reservation r : activeRes) {
+                r.setStatus(ReservationStatus.CANCELLED);
+                r.setCancelledAt(now);
+                reservationRepo.save(r);
+            }
+            old.setStatus(TripStatus.CANCELLED);
+            tripRepo.save(old);
+        }
+        entityManager.flush();
     }
 
     private void seedReservationsForTrip(

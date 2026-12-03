@@ -27,6 +27,7 @@ interface WalkInPaymentModalProps {
   tripId: string;
   prompt: WalkInPaymentPrompt | null;
   currentStopOrder: number;
+  alightingStopOrder?: number;
   onClose: () => void;
   onPaidCash: (ticketCode: string, fullName: string, studentId: string, amount: number) => void;
   onPaidQr: (ticketCode: string) => void;
@@ -36,6 +37,7 @@ export function WalkInPaymentModal({
   tripId,
   prompt,
   currentStopOrder,
+  alightingStopOrder,
   onClose,
   onPaidCash,
   onPaidQr,
@@ -112,6 +114,7 @@ export function WalkInPaymentModal({
           studentId: prompt.studentId,
           method: "CASH",
           boardingStopOrder: currentStopOrder,
+          alightingStopOrder,
         }),
       });
       onPaidCash(res.ticketCode, res.fullName, res.studentId, res.amount);
@@ -135,6 +138,7 @@ export function WalkInPaymentModal({
             studentId: prompt.studentId,
             method: "QR",
             boardingStopOrder: currentStopOrder,
+            alightingStopOrder,
           }),
         },
       );

@@ -43,7 +43,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${inter.variable} ${jakarta.variable} ${publicSans.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="min-h-[100dvh] bg-[#F8FAFC] font-sans text-[#0F172A] antialiased selection:bg-[#F37021]/20 selection:text-[#0F172A]">
+      <body
+        className="min-h-[100dvh] bg-[#F8FAFC] font-sans text-[#0F172A] antialiased selection:bg-[#F37021]/20 selection:text-[#0F172A]"
+        suppressHydrationWarning
+      >
         {children}
       </body>
     </html>

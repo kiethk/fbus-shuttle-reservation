@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   CreditCard,
   Loader2,
+  QrCode,
   Ticket,
   Users,
   Wallet,
@@ -36,7 +37,7 @@ export interface BookTripSegment {
   vehicleCode: string | null;
 }
 
-type PaymentMethod = "PASS" | "WALLET";
+type PaymentMethod = "PASS" | "WALLET" | "QR";
 
 export function BookTripModal({
   trip,
@@ -56,8 +57,10 @@ export function BookTripModal({
   const router = useRouter();
   const [booking, setBooking] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [mockPaying, setMockPaying] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<BookedReservationResult | null>(null);
+  const [qrSession, setQrSession] = useState<CheckoutResponse | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("WALLET");
 
   const effectiveDepartureTime = segment?.departureTime ?? trip?.departureTime ?? null;
@@ -76,20 +79,62 @@ export function BookTripModal({
   useEffect(() => {
     setError("");
     setResult(null);
+    setQrSession(null);
     setBooking(false);
     setPaying(false);
+    setMockPaying(false);
     if (passCoversTrip) {
       setPaymentMethod("PASS");
-    } else {
+    } else if (walletCoversSingleTrip) {
       setPaymentMethod("WALLET");
+    } else {
+      setPaymentMethod("QR");
     }
-  }, [trip?.id, segment?.boardingStopOrder, segment?.alightingStopOrder, passCoversTrip]);
+  }, [trip?.id, segment?.boardingStopOrder, segment?.alightingStopOrder, passCoversTrip, walletCoversSingleTrip]);
+
+  useEffect(() => {
+    if (!qrSession || !trip) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await apiFetch<{ status: string; ticketCode?: string | null }>(
+          `/api/passes/status/${qrSession.orderCode}`,
+        );
+        if (res.status === "PAID") {
+          window.clearInterval(timer);
+          setQrSession(null);
+          void onBooked();
+          setResult({
+            id: String(qrSession.orderCode),
+            ticketCode: res.ticketCode ?? "",
+            status: "CONFIRMED",
+            waitlistPosition: null,
+            qrData: res.ticketCode ?? "",
+            tripInfo: {
+              id: trip.id,
+              origin: effectiveOriginName,
+              destination: effectiveDestName,
+              departureTime: effectiveDepartureTime ?? trip.departureTime,
+            },
+          });
+        } else if (res.status === "CANCELLED") {
+          window.clearInterval(timer);
+          setError("Giao dịch chuyển khoản đã bị hủy hoặc hết hạn.");
+          setQrSession(null);
+        }
+      } catch {
+        // Keep polling transiently
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [qrSession, trip, effectiveOriginName, effectiveDestName, effectiveDepartureTime, onBooked]);
 
   function handleClose() {
     setError("");
     setResult(null);
+    setQrSession(null);
     setBooking(false);
     setPaying(false);
+    setMockPaying(false);
     onClose();
   }
 
@@ -141,6 +186,19 @@ export function BookTripModal({
     setError("");
     setBooking(true);
     try {
+      if (paymentMethod === "QR" && trip.availableSeats > 0) {
+        const res = await apiFetch<CheckoutResponse>("/api/reservations/qr-checkout", {
+          method: "POST",
+          body: JSON.stringify({
+            tripId: trip.id,
+            boardingStopOrder: segment?.boardingStopOrder ?? undefined,
+            alightingStopOrder: segment?.alightingStopOrder ?? undefined,
+          }),
+        });
+        setQrSession(res);
+        return;
+      }
+
       const res = await apiFetch<{ reservation: BookedReservationResult }>(
         "/api/reservations",
         {
@@ -161,7 +219,6 @@ export function BookTripModal({
 
       void onBooked();
 
-      // If PayOS payment is required, go straight to /pass/checkout immediately after confirmation
       if (res.reservation.status === "PENDING_PAYMENT") {
         await redirectToPayosCheckout(res.reservation);
         return;
@@ -175,13 +232,48 @@ export function BookTripModal({
     }
   }
 
+  async function handleMockQrPay() {
+    if (!qrSession || !trip) return;
+    setMockPaying(true);
+    setError("");
+    try {
+      const res = await apiFetch<{ status: string; ticketCode?: string | null }>(
+        `/api/passes/mock-pay/${qrSession.orderCode}`,
+        { method: "POST" },
+      );
+      if (res.status === "PAID") {
+        setQrSession(null);
+        void onBooked();
+        setResult({
+          id: String(qrSession.orderCode),
+          ticketCode: res.ticketCode ?? "",
+          status: "CONFIRMED",
+          waitlistPosition: null,
+          qrData: res.ticketCode ?? "",
+          tripInfo: {
+            id: trip.id,
+            origin: effectiveOriginName,
+            destination: effectiveDestName,
+            departureTime: effectiveDepartureTime ?? trip.departureTime,
+          },
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể mô phỏng thanh toán.");
+    } finally {
+      setMockPaying(false);
+    }
+  }
+
   const title = result
     ? result.status === "PENDING_PAYMENT"
       ? "Đã giữ chỗ · Chờ thanh toán"
       : "Đặt chỗ thành công"
-    : trip && trip.availableSeats <= 0
-      ? "Xác nhận đăng ký hàng chờ"
-      : "Xác nhận đặt chỗ F-BUS";
+    : qrSession
+      ? "Quét mã QR thanh toán vé lượt"
+      : trip && trip.availableSeats <= 0
+        ? "Xác nhận đăng ký hàng chờ"
+        : "Xác nhận đặt chỗ F-BUS";
 
   const subtitle = trip
     ? `${effectiveOriginName} → ${effectiveDestName}${
@@ -196,7 +288,60 @@ export function BookTripModal({
       title={title}
       subtitle={subtitle}
     >
-      {result ? (
+      {qrSession ? (
+        <div className="flex flex-col items-center space-y-4 text-center">
+          {error && (
+            <div className="w-full rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-left text-xs font-medium text-rose-700">
+              {error}
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            {qrSession.qrCode ? (
+              <QRCodeSVG value={qrSession.qrCode} size={200} level="M" />
+            ) : (
+              <p className="py-12 text-xs text-slate-500">Đang khởi tạo mã QR...</p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <p className="font-mono text-lg font-extrabold text-[#EA580C]">
+              {formatVnd(qrSession.amount)}
+            </p>
+            <p className="text-xs text-slate-600">
+              Quét mã bằng ứng dụng ngân hàng để thanh toán. Vé sẽ được tạo ngay khi nhận chuyển khoản.
+            </p>
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-[#EA580C]" />
+              <span>Đang chờ chuyển khoản</span>
+            </div>
+          </div>
+
+          <div className="flex w-full flex-col gap-2 pt-2">
+            {qrSession.mockMode && (
+              <button
+                type="button"
+                disabled={mockPaying}
+                onClick={() => void handleMockQrPay()}
+                className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-amber-300 bg-amber-50 text-xs font-bold text-amber-800 transition hover:bg-amber-100 disabled:opacity-60"
+              >
+                {mockPaying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Mô phỏng đã thanh toán (Mock)</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setQrSession(null);
+                setError("");
+              }}
+              className="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50"
+            >
+              Quay lại (không tạo vé)
+            </button>
+          </div>
+        </div>
+      ) : result ? (
         result.status === "PENDING_PAYMENT" ? (
           <div className="space-y-4">
             <div className="flex flex-col items-center rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center">
@@ -363,20 +508,37 @@ export function BookTripModal({
                     <span className="font-mono font-extrabold text-[#0F172A]">7.000đ</span>
                   </button>
 
-                  {!passCoversTrip && !walletCoversSingleTrip && (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-                      <p>
-                        Số dư Ví chưa đủ <strong>7.000đ</strong>. Hệ thống chỉ xác nhận giữ chỗ
-                        khi đã thanh toán — vui lòng nạp tiền vào Ví qua chuyển khoản QR trước khi
-                        đặt vé.
-                      </p>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("QR")}
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                      paymentMethod === "QR"
+                        ? "border-[#EA580C] bg-orange-50/70 ring-2 ring-[#EA580C]/15"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <QrCode className="h-4 w-4 text-[#EA580C]" />
+                      <span>
+                        <strong className="block text-[#0F172A]">Chuyển khoản QR (Vé lượt)</strong>
+                        <span className="text-[11px] text-slate-500">
+                          Quét mã thanh toán trực tiếp · Chỉ tạo vé khi đã thanh toán
+                        </span>
+                      </span>
+                    </span>
+                    <span className="font-mono font-extrabold text-[#EA580C]">7.000đ</span>
+                  </button>
+
+                  {!passCoversTrip && (
+                    <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                      <span>Đi nhiều chuyến mỗi ngày?</span>
                       <Link
                         href="/pass"
                         onClick={handleClose}
-                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#EA580C] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#DC5F14]"
+                        className="inline-flex items-center gap-1 font-bold text-[#EA580C] hover:underline"
                       >
                         <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Nạp Ví / Mua Thẻ ngay</span>
+                        <span>Xem Thẻ F-BUS</span>
                       </Link>
                     </div>
                   )}
@@ -419,11 +581,7 @@ export function BookTripModal({
               </button>
               <button
                 type="button"
-                disabled={
-                  booking ||
-                  paying ||
-                  (trip.availableSeats > 0 && !passCoversTrip && !walletCoversSingleTrip)
-                }
+                disabled={booking || paying}
                 onClick={() => void handleConfirmBook()}
                 className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-[#EA580C] px-5 text-sm font-bold text-white transition hover:bg-[#DC5F14] disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -435,7 +593,9 @@ export function BookTripModal({
                     ? "Đang xử lý..."
                     : trip.availableSeats <= 0
                       ? "Xác nhận vào hàng chờ"
-                      : "Xác nhận đặt chỗ"}
+                      : paymentMethod === "QR"
+                        ? "Thanh toán QR & Đặt chỗ"
+                        : "Xác nhận đặt chỗ"}
                 </span>
               </button>
             </div>

@@ -44,6 +44,15 @@ public class PaymentTransaction {
     @JoinColumn(name = "reservation_id")
     private Reservation reservation;
 
+    @Column(name = "trip_id")
+    private UUID tripId;
+
+    @Column(name = "boarding_stop_order")
+    private Integer boardingStopOrder;
+
+    @Column(name = "alighting_stop_order")
+    private Integer alightingStopOrder;
+
     @Column(name = "paid_at")
     private Instant paidAt;
 
@@ -65,6 +74,12 @@ public class PaymentTransaction {
     public void setPurpose(String purpose) { this.purpose = purpose; }
     public Reservation getReservation() { return reservation; }
     public void setReservation(Reservation reservation) { this.reservation = reservation; }
+    public UUID getTripId() { return tripId; }
+    public void setTripId(UUID tripId) { this.tripId = tripId; }
+    public Integer getBoardingStopOrder() { return boardingStopOrder; }
+    public void setBoardingStopOrder(Integer boardingStopOrder) { this.boardingStopOrder = boardingStopOrder; }
+    public Integer getAlightingStopOrder() { return alightingStopOrder; }
+    public void setAlightingStopOrder(Integer alightingStopOrder) { this.alightingStopOrder = alightingStopOrder; }
     public Instant getPaidAt() { return paidAt; }
     public void setPaidAt(Instant paidAt) { this.paidAt = paidAt; }
     public Instant getCreatedAt() { return createdAt; }

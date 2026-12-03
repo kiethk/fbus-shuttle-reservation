@@ -10,7 +10,9 @@ interface BoardingStopStepperProps {
   onSelectStopFilter: (stopOrder: number | null) => void;
   passengers: RosterPassenger[];
   isDeparted: boolean;
+  cutoffDone: boolean;
   submitting: boolean;
+  onOpenCutoffModal: () => void;
   onDepartStop: (stopOrder: number, stopName: string, unboardedCount: number) => void;
   onOpenDepartTrip: () => void;
 }
@@ -22,7 +24,9 @@ export function BoardingStopStepper({
   onSelectStopFilter,
   passengers,
   isDeparted,
+  cutoffDone,
   submitting,
+  onOpenCutoffModal,
   onDepartStop,
   onOpenDepartTrip,
 }: BoardingStopStepperProps) {
@@ -32,6 +36,7 @@ export function BoardingStopStepper({
   const lastBoardingOrder = stops[stops.length - 2].stopOrder;
   const currentStop =
     stops.find((s) => s.stopOrder === currentStopOrder) ?? stops[0];
+  const currentStopLabel = currentStop.locationName || `Trạm ${currentStop.stopOrder}`;
   const isFinalBoardingStop = currentStopOrder >= lastBoardingOrder;
 
   const pendingAtCurrentStop = passengers.filter(
@@ -58,28 +63,44 @@ export function BoardingStopStepper({
         </div>
 
         {!isDeparted && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={submitting || cutoffDone}
+              onClick={onOpenCutoffModal}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                cutoffDone
+                  ? "border border-amber-200 bg-amber-50 text-amber-800"
+                  : "cursor-pointer bg-[#EA580C] text-white hover:bg-[#DC5F14]"
+              }`}
+            >
+              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{cutoffDone ? "Đã chốt vắng mặt" : "Chốt vắng mặt"}</span>
+            </button>
+
             {!isFinalBoardingStop ? (
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || !cutoffDone}
+                title={!cutoffDone ? "Vui lòng bấm Chốt vắng mặt trước khi rời trạm" : undefined}
                 onClick={() =>
-                  onDepartStop(currentStop.stopOrder, currentStop.name, pendingAtCurrentStop)
+                  onDepartStop(currentStop.stopOrder, currentStopLabel, pendingAtCurrentStop)
                 }
-                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:opacity-50"
+                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 text-xs font-extrabold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
               >
-                <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                <Navigation className="h-3.5 w-3.5 text-[#EA580C]" aria-hidden="true" />
                 <span>
-                  Rời trạm {currentStop.name}
+                  Rời trạm {currentStopLabel}
                   {pendingAtCurrentStop > 0 ? ` (${pendingAtCurrentStop} chưa lên)` : ""}
                 </span>
               </button>
             ) : (
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || !cutoffDone}
+                title={!cutoffDone ? "Vui lòng bấm Chốt vắng mặt trước khi hoàn thành chuyến" : undefined}
                 onClick={onOpenDepartTrip}
-                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 text-xs font-extrabold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 text-xs font-extrabold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Flag className="h-3.5 w-3.5 text-[#EA580C]" aria-hidden="true" />
                 <span>Hoàn thành chuyến</span>
@@ -107,16 +128,26 @@ export function BoardingStopStepper({
 
             return (
               <li
-                key={stop.locationId}
-                className={`flex items-start ${isLast ? "shrink-0" : "min-w-[148px] flex-1"}`}
+                key={stop.stopOrder}
+                className={`relative flex items-start ${isLast ? "shrink-0" : "min-w-[160px] flex-1 pr-4"}`}
               >
+                {/* Connecting horizontal rail */}
+                {!isLast && (
+                  <div
+                    className={`absolute top-[13px] right-0 left-7 h-0.5 ${
+                      railCompleted ? "bg-emerald-500" : "bg-slate-200"
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+
                 <button
                   type="button"
                   disabled={isDestination}
                   onClick={() =>
                     onSelectStopFilter(isFiltered ? null : stop.stopOrder)
                   }
-                  className={`group flex flex-col items-start text-left ${
+                  className={`group relative z-10 flex flex-col items-start text-left ${
                     isDestination ? "cursor-default" : "cursor-pointer"
                   }`}
                 >
@@ -151,7 +182,7 @@ export function BoardingStopStepper({
                             : "text-slate-500"
                     }`}
                   >
-                    {stop.name}
+                    {stop.locationName || `Trạm ${stop.stopOrder}`}
                   </span>
                   <span className="mt-0.5 text-[11px] font-medium text-slate-400">
                     {isDestination
@@ -163,16 +194,6 @@ export function BoardingStopStepper({
                           : "Trạm đón"}
                   </span>
                 </button>
-
-                {/* Connecting horizontal rail */}
-                {!isLast && (
-                  <div
-                    className={`mx-2 mt-[13px] h-0.5 flex-1 rounded-full ${
-                      railCompleted ? "bg-emerald-500" : "bg-slate-200"
-                    }`}
-                    aria-hidden="true"
-                  />
-                )}
               </li>
             );
           })}

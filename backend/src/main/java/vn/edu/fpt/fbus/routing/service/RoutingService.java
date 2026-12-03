@@ -452,12 +452,15 @@ public class RoutingService {
 
         List<RoutingOptionItem> options = new ArrayList<>();
 
+        Instant referenceTime = (requestedTime != null || targetDate.equals(LocalDate.now(VN_ZONE)))
+                ? (windowStart.isBefore(now) ? now : windowStart)
+                : null;
         List<GraphEdge> fastestPath = stripBoundaryWalks(
-                runDijkstra(graph, startNodeId, destNodeId, Strategy.FASTEST, false),
+                runDijkstra(graph, startNodeId, destNodeId, Strategy.FASTEST, false, referenceTime),
                 usingVirtualStart,
                 usingVirtualDest);
         List<GraphEdge> lowestCostPath = stripBoundaryWalks(
-                runDijkstra(graph, startNodeId, destNodeId, Strategy.LOWEST_COST, false),
+                runDijkstra(graph, startNodeId, destNodeId, Strategy.LOWEST_COST, false, referenceTime),
                 usingVirtualStart,
                 usingVirtualDest);
 
@@ -526,7 +529,8 @@ public class RoutingService {
             UUID startId,
             UUID destId,
             Strategy strategy,
-            boolean requireMetro) {
+            boolean requireMetro,
+            Instant referenceTime) {
 
         record StateKey(UUID nodeId, boolean usedMetro) {}
         record QueueNode(StateKey key, double cost, int hops, GraphEdge lastEdge) {}
@@ -590,8 +594,20 @@ public class RoutingService {
                     edgeWeight += (strategy == Strategy.FASTEST
                             ? (fbusTransferWaitMins + 5.0)
                             : (fbusTransferWaitMins * 25.0 + 30000.0));
-                } else if (cur.lastEdge != null && !cur.lastEdge.mode.equals(edge.mode)) {
-                    edgeWeight += (strategy == Strategy.FASTEST ? 4.0 : 200.0);
+                } else {
+                    boolean isFirstTransitLeg = cur.lastEdge == null
+                            || "WALK".equals(cur.lastEdge.mode)
+                            || "ACCESS".equals(cur.lastEdge.mode);
+                    if (referenceTime != null && isFirstTransitLeg
+                            && "FBUS".equals(edge.mode) && edge.departureTime != null) {
+                        long initialWaitMins = Math.max(0L, Duration.between(referenceTime, edge.departureTime).toMinutes());
+                        edgeWeight += (strategy == Strategy.FASTEST
+                                ? initialWaitMins
+                                : (initialWaitMins * 25.0));
+                    }
+                    if (cur.lastEdge != null && !cur.lastEdge.mode.equals(edge.mode)) {
+                        edgeWeight += (strategy == Strategy.FASTEST ? 4.0 : 200.0);
+                    }
                 }
 
                 StateKey nextKey = new StateKey(edge.toId, cur.key.usedMetro() || "METRO".equals(edge.mode));
