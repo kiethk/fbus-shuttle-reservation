@@ -36,7 +36,7 @@ export function MobileDepartBar({
           disabled={submitting}
           className="inline-flex h-11 flex-1 cursor-pointer items-center justify-center rounded-xl bg-[#0F172A] px-4 text-xs font-extrabold text-white transition hover:bg-slate-800 disabled:opacity-50"
         >
-          Kết thúc chuyến (Xuất bến)
+          Chốt điểm danh &amp; Xuất bến
         </button>
       </div>
     </div>

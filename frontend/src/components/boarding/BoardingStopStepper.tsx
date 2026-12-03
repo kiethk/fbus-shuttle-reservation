@@ -82,7 +82,7 @@ export function BoardingStopStepper({
                 className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 text-xs font-extrabold text-white transition hover:bg-slate-800 disabled:opacity-50"
               >
                 <Flag className="h-3.5 w-3.5 text-[#EA580C]" aria-hidden="true" />
-                <span>Kết thúc chuyến (Xuất bến)</span>
+                <span>Chốt điểm danh &amp; Xuất bến</span>
               </button>
             )}
           </div>
