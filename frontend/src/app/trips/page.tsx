@@ -537,7 +537,11 @@ export default function TripsPage() {
                     payingTripId={payingTripId}
                     disabled={Boolean(selectedTrip)}
                     matchBadge={matchBadge}
-                    isPreviewed={previewTripId === trip.id}
+                    isPreviewed={
+                      previewTripId
+                        ? previewTripId === trip.id
+                        : suggestedTripIds.has(trip.id)
+                    }
                     onPreviewOnMap={
                       liveByTripId.has(trip.id)
                         ? () => setPreviewTripId((cur) => (cur === trip.id ? null : trip.id))
