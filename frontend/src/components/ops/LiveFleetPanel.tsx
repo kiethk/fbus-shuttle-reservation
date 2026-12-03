@@ -18,6 +18,11 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { formatTimeVN, todayIsoVN } from "@/lib/format";
 import type { LiveFleetTripItem, LocationItem } from "@/types/student";
 
+const GPS_BUS_URL = (process.env.NEXT_PUBLIC_GPS_BUS_URL ?? "https://gps-bus-xi.vercel.app").replace(
+  /\/+$/,
+  "",
+);
+
 interface LiveFleetPanelProps {
   allowDepartStop?: boolean;
   allowedVehicleCodes?: string[];
@@ -33,6 +38,7 @@ export function LiveFleetPanel({
   const [busyTripId, setBusyTripId] = useState<string | null>(null);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const [scopeWindow, setScopeWindow] = useState<"TODAY" | "ALL">("TODAY");
+  const [mapMode, setMapMode] = useState<"2D" | "3D">("2D");
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
 
@@ -125,6 +131,21 @@ export function LiveFleetPanel({
     }
   }
 
+  const embedSrc = useMemo(() => {
+    const params = new URLSearchParams({ theme: "light" });
+    const followCode =
+      previewTrip?.vehicleCode ??
+      (allowedVehicleCodes && allowedVehicleCodes.length === 1 ? allowedVehicleCodes[0] : null);
+    if (previewTrip) params.set("tripId", previewTrip.tripId);
+    if (followCode) {
+      params.set("vehicleCode", followCode);
+      params.set("follow", "true");
+    } else {
+      params.set("follow", "false");
+    }
+    return `${GPS_BUS_URL}/embed?${params.toString()}`;
+  }, [previewTrip, allowedVehicleCodes]);
+
   const liveCount = displayedTrips.filter((t) => t.hasLiveTelemetry).length;
   const alertCount = displayedTrips.filter((t) => t.trafficJam || t.lowFuel).length;
 
@@ -187,7 +208,29 @@ export function LiveFleetPanel({
                 Cập nhật vị trí GPS và cảnh báo vận hành tự động mỗi 2 giây
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="tablist"
+                aria-label="Chế độ bản đồ"
+                className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold"
+              >
+                {(["2D", "3D"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="tab"
+                    aria-selected={mapMode === mode}
+                    onClick={() => setMapMode(mode)}
+                    className={`h-8 cursor-pointer rounded-lg px-3 transition ${
+                      mapMode === mode
+                        ? "bg-white text-[#0F172A] shadow-2xs"
+                        : "text-slate-500 hover:text-[#0F172A]"
+                    }`}
+                  >
+                    Bản đồ {mode}
+                  </button>
+                ))}
+              </div>
               {previewTrip && (
                 <button
                   type="button"
@@ -207,12 +250,23 @@ export function LiveFleetPanel({
               </button>
             </div>
           </div>
-          <DynamicFbusMap
-            locations={locations}
-            liveTrips={displayedTrips}
-            previewTrip={previewTrip}
-            heightClass="h-[520px]"
-          />
+          {mapMode === "2D" ? (
+            <DynamicFbusMap
+              locations={locations}
+              liveTrips={displayedTrips}
+              previewTrip={previewTrip}
+              heightClass="h-[520px]"
+            />
+          ) : (
+            <iframe
+              key={embedSrc}
+              src={embedSrc}
+              title="Bản đồ 3D theo dõi xe buýt F-BUS"
+              className="h-[520px] w-full rounded-2xl border border-slate-200"
+              loading="lazy"
+              allow="fullscreen"
+            />
+          )}
         </div>
 
         <div className="fbus-card flex max-h-[612px] flex-col rounded-2xl p-4 space-y-3">
