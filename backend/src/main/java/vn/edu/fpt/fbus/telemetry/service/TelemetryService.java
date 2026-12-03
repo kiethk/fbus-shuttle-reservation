@@ -115,7 +115,12 @@ public class TelemetryService {
             ));
         }
 
-        List<ActiveVehicleItem> activeVehicles = vehicleRepo.findAllByActiveTrueOrderByVehicleCodeAsc().stream()
+        return new ActiveTripsResponse(items, getActiveVehicles());
+    }
+
+    @Transactional(readOnly = true)
+    public List<ActiveVehicleItem> getActiveVehicles() {
+        return vehicleRepo.findAllByActiveTrueOrderByVehicleCodeAsc().stream()
                 .map(v -> new ActiveVehicleItem(
                         v.getId(),
                         v.getVehicleCode(),
@@ -126,8 +131,6 @@ public class TelemetryService {
                         v.getFuelLevelPct()
                 ))
                 .toList();
-
-        return new ActiveTripsResponse(items, activeVehicles);
     }
 
     @Transactional

@@ -158,4 +158,39 @@ class TelemetryServiceUnitTest {
         assertEquals(4.0875, xe17.totalDistanceKm(), 0.0001);
         assertFalse(xe17.trafficJam());
     }
+
+    @Test
+    void getActiveVehiclesIncludesSpareVehicles19And20() {
+        TripRepository tripRepo = mock(TripRepository.class);
+        RouteStopRepository routeStopRepo = mock(RouteStopRepository.class);
+        VehicleRepository vehicleRepo = mock(VehicleRepository.class);
+        TripTelemetryRepository telemetryRepo = mock(TripTelemetryRepository.class);
+
+        Vehicle xe19 = new Vehicle();
+        xe19.setVehicleCode("19");
+        xe19.setLicensePlate("51B-203.19");
+        xe19.setCapacity(45);
+        xe19.setAvgSpeedKmh(38.0);
+        xe19.setFuelCostPerKm(4200);
+        xe19.setFuelLevelPct(98.0);
+
+        Vehicle xe20 = new Vehicle();
+        xe20.setVehicleCode("20");
+        xe20.setLicensePlate("51B-203.20");
+        xe20.setCapacity(29);
+        xe20.setAvgSpeedKmh(40.0);
+        xe20.setFuelCostPerKm(3200);
+        xe20.setFuelLevelPct(98.0);
+
+        when(vehicleRepo.findAllByActiveTrueOrderByVehicleCodeAsc()).thenReturn(List.of(xe19, xe20));
+
+        TelemetryService service = new TelemetryService(
+                tripRepo, routeStopRepo, vehicleRepo, telemetryRepo, "dev-key"
+        );
+
+        var vehicles = service.getActiveVehicles();
+        assertEquals(2, vehicles.size());
+        assertEquals("19", vehicles.get(0).vehicleCode());
+        assertEquals("20", vehicles.get(1).vehicleCode());
+    }
 }

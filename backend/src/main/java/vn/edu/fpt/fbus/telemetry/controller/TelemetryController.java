@@ -29,10 +29,13 @@ public class TelemetryController {
     }
 
     @GetMapping("/live-fleet")
-    public Map<String, List<LiveFleetTripItem>> liveFleet(
+    public Map<String, Object> liveFleet(
             @RequestHeader(value = "X-Telemetry-Key", required = false) String telemetryKey) {
         telemetryService.validateKey(telemetryKey);
-        return Map.of("trips", telemetryService.getLiveFleet());
+        return Map.of(
+                "trips", telemetryService.getLiveFleet(),
+                "vehicles", telemetryService.getActiveVehicles()
+        );
     }
 
     @PostMapping("/ping")

@@ -20,7 +20,10 @@ public class LiveFleetController {
     }
 
     @GetMapping("/live")
-    public Map<String, List<LiveFleetTripItem>> liveFleet() {
-        return Map.of("trips", telemetryService.getLiveFleet());
+    public Map<String, Object> liveFleet() {
+        return Map.of(
+                "trips", telemetryService.getLiveFleet(),
+                "vehicles", telemetryService.getActiveVehicles()
+        );
     }
 }
