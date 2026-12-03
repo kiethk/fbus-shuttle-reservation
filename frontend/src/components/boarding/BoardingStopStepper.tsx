@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronRight, Flag, MapPin, Navigation } from "lucide-react";
+import { Check, Flag, MapPin, Navigation } from "lucide-react";
 import type { RosterPassenger, RosterStopItem } from "@/types/coordinator";
 
 interface BoardingStopStepperProps {
@@ -39,12 +39,12 @@ export function BoardingStopStepper({
   ).length;
 
   return (
-    <section className="fbus-card rounded-2xl p-4 space-y-3">
+    <section className="fbus-card rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">
           <MapPin className="h-4 w-4 text-[#EA580C]" aria-hidden="true" />
           <h2 className="font-display text-sm font-extrabold text-[#0F172A]">
-            Tiến độ trạm trên tuyến ({stops.length} trạm)
+            Lộ trình trạm dừng ({stops.length} trạm)
           </h2>
           {selectedStopFilter !== null && (
             <button
@@ -89,62 +89,94 @@ export function BoardingStopStepper({
         )}
       </div>
 
-      {/* Horizontal scrollable stop track */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {stops.map((stop, idx) => {
-          const isDestination = stop.stopOrder === maxOrder;
-          const isPast = isDeparted || stop.stopOrder < currentStopOrder;
-          const isCurrent = !isDeparted && stop.stopOrder === currentStopOrder;
-          const isFiltered = selectedStopFilter === stop.stopOrder;
+      {/* Horizontal transit progress stepper (nodes + connecting rail, zero boxy pills) */}
+      <div className="overflow-x-auto pb-1">
+        <ol className="flex min-w-max items-start">
+          {stops.map((stop, idx) => {
+            const isDestination = stop.stopOrder === maxOrder;
+            const isPast = isDeparted || stop.stopOrder < currentStopOrder;
+            const isCurrent = !isDeparted && stop.stopOrder === currentStopOrder;
+            const isFiltered = selectedStopFilter === stop.stopOrder;
+            const isLast = idx === stops.length - 1;
 
-          const stopCount = passengers.filter(
-            (p) => (p.boardingStopOrder ?? 1) === stop.stopOrder,
-          ).length;
+            const stopCount = passengers.filter(
+              (p) => (p.boardingStopOrder ?? 1) === stop.stopOrder,
+            ).length;
 
-          return (
-            <div key={stop.locationId} className="flex shrink-0 items-center gap-1.5">
-              {idx > 0 && <ChevronRight className="h-3.5 w-3.5 text-slate-300" aria-hidden="true" />}
-              <button
-                type="button"
-                disabled={isDestination}
-                onClick={() =>
-                  onSelectStopFilter(isFiltered ? null : stop.stopOrder)
-                }
-                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
-                  isDestination
-                    ? "cursor-default border-slate-200 bg-slate-50 text-slate-500"
-                    : isFiltered
-                      ? "cursor-pointer border-[#2563EB] bg-blue-50 text-[#2563EB]"
-                      : isCurrent
-                        ? "cursor-pointer border-[#EA580C] bg-orange-50 text-[#EA580C]"
-                        : isPast
-                          ? "cursor-pointer border-emerald-200 bg-emerald-50/70 text-emerald-700"
-                          : "cursor-pointer border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                }`}
+            const railCompleted = isDeparted || stop.stopOrder < currentStopOrder;
+
+            return (
+              <li
+                key={stop.locationId}
+                className={`flex items-start ${isLast ? "shrink-0" : "min-w-[148px] flex-1"}`}
               >
-                {isPast && !isDestination ? (
-                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                ) : (
+                <button
+                  type="button"
+                  disabled={isDestination}
+                  onClick={() =>
+                    onSelectStopFilter(isFiltered ? null : stop.stopOrder)
+                  }
+                  className={`group flex flex-col items-start text-left ${
+                    isDestination ? "cursor-default" : "cursor-pointer"
+                  }`}
+                >
+                  {/* Node circle */}
                   <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      isCurrent
-                        ? "animate-pulse bg-[#EA580C]"
-                        : isDestination
-                          ? "bg-slate-400"
-                          : "bg-slate-300"
+                    className={`flex h-7 w-7 items-center justify-center rounded-full font-mono text-xs font-extrabold transition ${
+                      isPast && !isDestination
+                        ? "bg-emerald-600 text-white"
+                        : isCurrent
+                          ? "bg-[#EA580C] text-white ring-4 ring-orange-100"
+                          : isDestination && isDeparted
+                            ? "bg-emerald-600 text-white"
+                            : "border-2 border-slate-300 bg-white text-slate-500 group-hover:border-slate-400"
                     }`}
+                  >
+                    {isPast && !isDestination ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      stop.stopOrder
+                    )}
+                  </span>
+
+                  {/* Stop label + passenger count */}
+                  <span
+                    className={`mt-2 max-w-[140px] text-xs font-bold leading-snug ${
+                      isFiltered
+                        ? "text-[#2563EB] underline underline-offset-2"
+                        : isCurrent
+                          ? "text-[#0F172A]"
+                          : isPast
+                            ? "text-slate-700"
+                            : "text-slate-500"
+                    }`}
+                  >
+                    {stop.name}
+                  </span>
+                  <span className="mt-0.5 text-[11px] font-medium text-slate-400">
+                    {isDestination
+                      ? "Điểm đến"
+                      : stopCount > 0
+                        ? `${stopCount} khách đón`
+                        : isCurrent
+                          ? "Đang dừng"
+                          : "Trạm đón"}
+                  </span>
+                </button>
+
+                {/* Connecting horizontal rail */}
+                {!isLast && (
+                  <div
+                    className={`mx-2 mt-[13px] h-0.5 flex-1 rounded-full ${
+                      railCompleted ? "bg-emerald-500" : "bg-slate-200"
+                    }`}
+                    aria-hidden="true"
                   />
                 )}
-                <span>
-                  {stop.stopOrder}. {stop.name}
-                </span>
-                {!isDestination && stopCount > 0 && (
-                  <span className="font-mono text-[11px] opacity-80">({stopCount})</span>
-                )}
-              </button>
-            </div>
-          );
-        })}
+              </li>
+            );
+          })}
+        </ol>
       </div>
     </section>
   );
