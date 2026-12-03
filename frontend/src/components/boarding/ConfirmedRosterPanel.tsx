@@ -136,7 +136,7 @@ export function ConfirmedRosterPanel({
                   )}
                   {p.status === "NO_SHOW" && (
                     <span className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
-                      NO_SHOW (+1 Strike)
+                      Vắng mặt (+1 vi phạm)
                     </span>
                   )}
                 </div>
@@ -148,9 +148,9 @@ export function ConfirmedRosterPanel({
                     <>
                       <button
                         type="button"
-                        disabled={submitting}
+                        disabled={submitting || !isBoardingOpen}
                         onClick={() => onScanIdentifier(p.ticketCode)}
-                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 sm:flex-none"
+                        className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
                       >
                         <UserCheck className="h-3.5 w-3.5" />
                         <span>Lên xe</span>
@@ -160,14 +160,14 @@ export function ConfirmedRosterPanel({
                         disabled={submitting || !isBoardingOpen}
                         title={
                           isBoardingOpen
-                            ? "Đánh dấu vắng mặt (+1 Strike)"
-                            : "Chỉ tick No-show khi đã mở Boarding"
+                            ? "Đánh dấu vắng mặt (+1 vi phạm)"
+                            : "Chỉ thao tác trong khung giờ điểm danh"
                         }
                         onClick={() => onNoShow(p)}
-                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 sm:flex-none"
+                        className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
                       >
                         <UserX className="h-3.5 w-3.5" />
-                        <span>No-show</span>
+                        <span>Vắng mặt</span>
                       </button>
                     </>
                   )}
@@ -175,12 +175,12 @@ export function ConfirmedRosterPanel({
                   {p.status === "NO_SHOW" && (
                     <button
                       type="button"
-                      disabled={submitting || availableSeats <= 0}
+                      disabled={submitting || !isBoardingOpen || availableSeats <= 0}
                       onClick={() => onUndoNoShow(p)}
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-700 hover:bg-sky-100 disabled:opacity-50 sm:flex-none"
+                      className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-xs font-bold text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
                     >
                       <Undo2 className="h-3.5 w-3.5" />
-                      <span>Hoàn tác No-show</span>
+                      <span>Hoàn tác vắng mặt</span>
                     </button>
                   )}
                 </div>
