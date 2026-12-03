@@ -79,7 +79,7 @@ export function TeamSection({ onBackToTop }: TeamSectionProps) {
         <div className="mx-auto mb-10 max-w-xl text-center">
           <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-[#F37021]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#F37021]" aria-hidden="true" />
-            05 · TEAM
+            04 · TEAM
           </span>
           <h2 className="mt-1.5 text-3xl font-extrabold text-slate-900 sm:text-4xl">
             5 Thành Viên F-BUS

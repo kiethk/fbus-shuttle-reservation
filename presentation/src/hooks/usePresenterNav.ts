@@ -4,9 +4,8 @@ import type { ChapterId, ChapterMeta } from "../types/presentation";
 export const CHAPTERS: ChapterMeta[] = [
   { id: "context", index: 1, shortLabel: "Context & Scope", title: "Tổng quan & Phạm vi" },
   { id: "architecture", index: 2, shortLabel: "Architecture", title: "Kiến trúc & DFD-0" },
-  { id: "flows", index: 3, shortLabel: "Swimlanes", title: "Luồng nghiệp vụ" },
-  { id: "demo", index: 4, shortLabel: "Live Demo", title: "Demo trực tiếp" },
-  { id: "team", index: 5, shortLabel: "Team", title: "5 Thành viên" },
+  { id: "demo", index: 3, shortLabel: "Live Demo", title: "Demo trực tiếp" },
+  { id: "team", index: 4, shortLabel: "Team", title: "5 Thành viên" },
 ];
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -123,7 +122,7 @@ export function usePresenterNav() {
         return;
       }
 
-      if (event.key >= "1" && event.key <= "5") {
+      if (event.key >= "1" && event.key <= "4") {
         const idx = Number(event.key) - 1;
         const chapter = CHAPTERS[idx];
         if (chapter) {

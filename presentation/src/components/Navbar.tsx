@@ -31,7 +31,7 @@ export function Navbar({
           />
         </button>
 
-        {/* 5 Chapter Pills */}
+        {/* 4 Chapter Pills */}
         <nav
           aria-label="Điều hướng chương"
           className="hidden items-center gap-1 rounded-full border border-slate-200/90 bg-slate-100/80 p-1 md:flex"
@@ -67,12 +67,12 @@ export function Navbar({
         <div className="flex shrink-0 items-center gap-2.5">
           <div
             className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-500 xl:flex"
-            title="Phím mũi tên Trái/Phải hoặc 1–5 để chuyển chương"
+            title="Phím mũi tên Trái/Phải hoặc 1–4 để chuyển chương"
           >
             <Keyboard className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             <span className="whitespace-nowrap font-mono text-slate-700">← →</span>
             <span className="text-slate-300">·</span>
-            <span className="whitespace-nowrap font-mono text-slate-700">1–5</span>
+            <span className="whitespace-nowrap font-mono text-slate-700">1–4</span>
           </div>
 
           <button

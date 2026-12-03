@@ -4,7 +4,6 @@ import { Navbar } from "./components/Navbar";
 import { ChapterRail } from "./components/ChapterRail";
 import { HeroContextSection } from "./components/HeroContextSection";
 import { ArchitectureSection } from "./components/ArchitectureSection";
-import { SwimlaneSection } from "./components/SwimlaneSection";
 import { DemoLaunchpadSection } from "./components/DemoLaunchpadSection";
 import { TeamSection } from "./components/TeamSection";
 
@@ -50,14 +49,13 @@ export function App() {
             onSelectChapter={scrollToChapter}
           />
 
-          {/* 5 Airy Keynote Chapters */}
+          {/* 4 Airy Keynote Chapters */}
           <main className="relative flex flex-col">
             <HeroContextSection
               onStartPresentation={() => scrollToChapter("architecture")}
               onJumpToDemo={() => scrollToChapter("demo")}
             />
             <ArchitectureSection />
-            <SwimlaneSection />
             <DemoLaunchpadSection />
             <TeamSection onBackToTop={() => scrollToChapter("context")} />
           </main>

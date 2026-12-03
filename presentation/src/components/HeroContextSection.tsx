@@ -112,10 +112,6 @@ export function HeroContextSection({
             <span>{HERO_CONTENT.brandSuffix}</span>
           </h1>
 
-          <p className="mt-5 max-w-3xl text-base font-medium leading-relaxed text-slate-500 sm:text-xl">
-            {HERO_CONTENT.tagline}
-          </p>
-
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"

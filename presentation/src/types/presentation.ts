@@ -1,4 +1,4 @@
-export type ChapterId = "context" | "architecture" | "flows" | "demo" | "team";
+export type ChapterId = "context" | "architecture" | "demo" | "team";
 
 export interface ChapterMeta {
   id: ChapterId;

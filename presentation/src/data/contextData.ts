@@ -26,7 +26,6 @@ export const HERO_CONTENT = {
   eyebrow: "FPT UNIVERSITY · FINAL PROJECT DEFENSE",
   brandPrefix: "F-BUS",
   brandSuffix: "Shuttle Reservation",
-  tagline: "20 tuyến đa trạm · 14 ga Metro · Giữ chỗ theo chặng & Đội xe 2D/3D",
   primaryCta: "Xem kiến trúc",
   secondaryCta: "Live Demo",
 } as const;
@@ -104,7 +103,6 @@ export const IN_SCOPE_CHIPS: string[] = [
 ];
 
 export const OUT_OF_SCOPE_CHIPS: string[] = [
-  "Giữ chỗ ảo chưa thanh toán",
   "Hoàn tiền ra ngân hàng ngoài",
   "Chọn số ghế vật lý (1A, 1B)",
   "Chuyển nhượng vé giữa SV",

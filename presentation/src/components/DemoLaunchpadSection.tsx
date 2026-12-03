@@ -173,7 +173,7 @@ export function DemoLaunchpadSection() {
           <div>
             <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-[#F37021]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#F37021]" aria-hidden="true" />
-              04 · LIVE DEMO
+              03 · LIVE DEMO
             </span>
             <h2 className="mt-1.5 text-3xl font-extrabold text-slate-900 sm:text-4xl">
               Chuyển Sang Demo Trực Tiếp
