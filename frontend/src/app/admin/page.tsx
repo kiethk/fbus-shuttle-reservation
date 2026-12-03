@@ -1,32 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Bus,
   CheckCircle2,
-  CreditCard,
-  Gavel,
   History,
   LayoutDashboard,
-  MapPin,
   Receipt,
   Settings,
   ShieldCheck,
-  UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { OpsNavItem, OpsShell } from "@/components/layout/OpsShell";
-import { LiveFleetPanel } from "@/components/ops/LiveFleetPanel";
 import { AdminAppealsTab } from "@/components/admin/AdminAppealsTab";
 import { AdminAuditLogsTab } from "@/components/admin/AdminAuditLogsTab";
 import { AdminConfigsTab } from "@/components/admin/AdminConfigsTab";
-import { AdminCoordinatorsTab } from "@/components/admin/AdminCoordinatorsTab";
-import { AdminLocationsTab } from "@/components/admin/AdminLocationsTab";
+import {
+  AdminCoordinatorsTab,
+  type AdminCoordinatorItem,
+} from "@/components/admin/AdminCoordinatorsTab";
 import { AdminStatsSection } from "@/components/admin/AdminStatsSection";
 import { AdminTransactionsTab } from "@/components/admin/AdminTransactionsTab";
+import { AdminTripsTab } from "@/components/admin/AdminTripsTab";
 import { CreateCoordinatorModal } from "@/components/admin/CreateCoordinatorModal";
 import { RejectAppealModal } from "@/components/admin/RejectAppealModal";
 import { apiFetch, AuthUser } from "@/lib/api";
@@ -54,15 +52,25 @@ import type {
 } from "@/types/admin";
 import type { LocationItem } from "@/types/coordinator";
 
+const VALID_TABS: AdminTab[] = ["overview", "trips", "coordinators", "finance", "governance"];
+
+const TAB_META: Record<AdminTab, { title: string; crumb: string }> = {
+  overview: { title: "Tổng quan & Đội xe trực tuyến", crumb: "Tổng quan" },
+  trips: { title: "Lịch chuyến & Điểm dừng", crumb: "Lịch chuyến" },
+  coordinators: { title: "Điều phối viên & Phân công xe", crumb: "Điều phối viên" },
+  finance: { title: "Tài chính & Giao dịch vé", crumb: "Tài chính" },
+  governance: { title: "Khiếu nại, Cấu hình & Nhật ký", crumb: "Khiếu nại & Cài đặt" },
+};
+
 export default function AdminPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [demoMode, setDemoMode] = useState(false);
-  const [activeTab, setActiveTab] = useState<AdminTab>("appeals");
+  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
+  const [govSubTab, setGovSubTab] = useState<"appeals" | "configs" | "audit">("appeals");
 
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<{ kind: "success" | "error"; text: string } | null>(null);
-  const [t14Fallback, setT14Fallback] = useState(false);
 
   const [stats, setStats] = useState<AdminStatsResponse>({
     totalRevenuePaid: 0,
@@ -79,14 +87,13 @@ export default function AdminPage() {
   const [rejectingAppeal, setRejectingAppeal] = useState<AdminAppealRow | null>(null);
   const [rejectNote, setRejectNote] = useState("");
 
-  const [coordinators, setCoordinators] = useState<AuthUser[]>([]);
+  const [coordinators, setCoordinators] = useState<AdminCoordinatorItem[]>([]);
   const [createCoordOpen, setCreateCoordOpen] = useState(false);
   const [coordEmail, setCoordEmail] = useState("");
   const [coordName, setCoordName] = useState("");
   const [coordPassword, setCoordPassword] = useState("");
 
   const [txStatus, setTxStatus] = useState<string>("");
-  const [quickTxFilter, setQuickTxFilter] = useState<"" | "PAID" | "PENDING">("");
   const [txPage, setTxPage] = useState(0);
   const [txData, setTxData] = useState<PagedResponse<TransactionRow>>({
     items: [],
@@ -111,6 +118,14 @@ export default function AdminPage() {
 
   const [configs, setConfigs] = useState<SystemConfigMap>(DEFAULT_SYSTEM_CONFIGS);
   const [serverConfigKeys, setServerConfigKeys] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raw = new URLSearchParams(window.location.search).get("tab");
+    if (raw && VALID_TABS.includes(raw as AdminTab)) {
+      setActiveTab(raw as AdminTab);
+    }
+  }, []);
 
   const loadStats = useCallback(async () => {
     try {
@@ -140,11 +155,6 @@ export default function AdminPage() {
             ? DEMO_ADMIN_APPEALS.filter((a) => a.status === appealStatus)
             : DEMO_ADMIN_APPEALS,
         );
-      } else {
-        setBanner({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Không tải được danh sách đơn mở khóa",
-        });
       }
     }
   }, [appealStatus]);
@@ -163,17 +173,12 @@ export default function AdminPage() {
 
   const loadCoordinators = useCallback(async () => {
     try {
-      const list = await apiFetch<AuthUser[]>("/api/admin/coordinators");
+      const list = await apiFetch<AdminCoordinatorItem[]>("/api/admin/coordinators");
       setCoordinators(list);
     } catch (err) {
       if (isBackendOfflineError(err)) {
         setDemoMode(true);
         setCoordinators(DEMO_ADMIN_COORDINATORS);
-      } else {
-        setBanner({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Không tải được danh sách điều phối viên",
-        });
       }
     }
   }, []);
@@ -216,8 +221,7 @@ export default function AdminPage() {
     }
   }, [auditPage, auditEntity]);
 
-  const loadT14Modules = useCallback(async () => {
-    let fallback = false;
+  const loadDirectoryModules = useCallback(async () => {
     try {
       const locRes = await apiFetch<LocationItem[] | { locations: LocationItem[] }>(
         "/api/admin/locations",
@@ -225,7 +229,6 @@ export default function AdminPage() {
       const list = Array.isArray(locRes) ? locRes : locRes.locations ?? [];
       if (list.length > 0) setLocations(list);
     } catch {
-      fallback = true;
       setLocations(DEMO_LOCATIONS);
     }
 
@@ -242,9 +245,8 @@ export default function AdminPage() {
         setConfigs({ ...DEFAULT_SYSTEM_CONFIGS, ...map });
       }
     } catch {
-      fallback = true;
+      // keep defaults
     }
-    setT14Fallback(fallback);
   }, []);
 
   useEffect(() => {
@@ -268,25 +270,25 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!user) return;
-    loadStats();
-    loadStrikes();
-    loadCoordinators();
-    loadT14Modules();
-  }, [user, loadStats, loadStrikes, loadCoordinators, loadT14Modules]);
+    void loadStats();
+    void loadStrikes();
+    void loadCoordinators();
+    void loadDirectoryModules();
+  }, [user, loadStats, loadStrikes, loadCoordinators, loadDirectoryModules]);
 
   useEffect(() => {
     if (!user) return;
-    loadAppeals();
+    void loadAppeals();
   }, [user, loadAppeals]);
 
   useEffect(() => {
     if (!user) return;
-    loadTransactions();
+    void loadTransactions();
   }, [user, loadTransactions]);
 
   useEffect(() => {
     if (!user) return;
-    loadAuditLogs();
+    void loadAuditLogs();
   }, [user, loadAuditLogs]);
 
   const avgFillRate = useMemo(() => {
@@ -306,12 +308,13 @@ export default function AdminPage() {
     );
   }, [appeals, appealSearch]);
 
-  const quickTransactions = useMemo(() => {
-    const list = quickTxFilter
-      ? txData.items.filter((t) => t.status === quickTxFilter)
-      : txData.items;
-    return list.slice(0, 3);
-  }, [txData.items, quickTxFilter]);
+  function switchTab(nextTab: AdminTab) {
+    setActiveTab(nextTab);
+    if (typeof window !== "undefined") {
+      const nextUrl = nextTab === "overview" ? "/admin" : `/admin?tab=${nextTab}`;
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }
 
   async function handleReviewAppeal(
     appeal: AdminAppealRow,
@@ -338,48 +341,15 @@ export default function AdminPage() {
         kind: "success",
         text:
           action === "APPROVE"
-            ? `Đã duyệt mở khóa cho ${appeal.fullName} (locked_until = NULL, strike = 0).`
+            ? `Đã duyệt mở khóa cho ${appeal.fullName}.`
             : `Đã từ chối đơn của ${appeal.fullName} và gửi thông báo lý do.`,
       });
       await Promise.all([loadAppeals(), loadStrikes(), loadStats(), loadAuditLogs()]);
     } catch (err) {
-      if (demoMode) {
-        const nextStatus = action === "APPROVE" ? ("APPROVED" as const) : ("REJECTED" as const);
-        setAppeals((prev) =>
-          prev
-            .map((a) =>
-              a.id === appeal.id
-                ? {
-                    ...a,
-                    status: nextStatus,
-                    adminNote: note?.trim() || null,
-                    reviewedAt: new Date().toISOString(),
-                  }
-                : a,
-            )
-            .filter((a) => !appealStatus || a.status === appealStatus),
-        );
-        setStats((prev) => ({
-          ...prev,
-          pendingAppealsCount: Math.max(0, prev.pendingAppealsCount - 1),
-          lockedUsersCount:
-            action === "APPROVE" ? Math.max(0, prev.lockedUsersCount - 1) : prev.lockedUsersCount,
-        }));
-        setRejectingAppeal(null);
-        setRejectNote("");
-        setBanner({
-          kind: "success",
-          text:
-            action === "APPROVE"
-              ? `Đã duyệt mở khóa cho ${appeal.fullName} (demo cục bộ).`
-              : `Đã từ chối đơn của ${appeal.fullName} (demo cục bộ).`,
-        });
-      } else {
-        setBanner({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Xử lý đơn mở khóa thất bại",
-        });
-      }
+      setBanner({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Xử lý đơn mở khóa thất bại.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -391,30 +361,18 @@ export default function AdminPage() {
     try {
       await apiFetch<StrikeUserRow>(`/api/admin/strikes/${student.id}/reset`, {
         method: "POST",
-        body: JSON.stringify({ reason: reason || "Admin mở khóa Strike thủ công" }),
+        body: JSON.stringify({ reason: reason || "Admin mở khóa thủ công" }),
       });
       setBanner({
         kind: "success",
-        text: `Đã mở khóa & reset Strike về 0 cho ${student.fullName} (${student.studentId ?? "SV"}).`,
+        text: `Đã mở khóa và đặt lại vi phạm về 0 cho ${student.fullName}.`,
       });
       await Promise.all([loadStrikes(), loadStats(), loadAuditLogs()]);
     } catch (err) {
-      if (demoMode) {
-        setStrikes((prev) => prev.filter((s) => s.id !== student.id));
-        setStats((prev) => ({
-          ...prev,
-          lockedUsersCount: Math.max(0, prev.lockedUsersCount - 1),
-        }));
-        setBanner({
-          kind: "success",
-          text: `Đã mở khóa Strike cho ${student.fullName} (demo cục bộ).`,
-        });
-      } else {
-        setBanner({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Mở khóa Strike thất bại",
-        });
-      }
+      setBanner({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Mở khóa thất bại.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -440,29 +398,10 @@ export default function AdminPage() {
       setBanner({ kind: "success", text: "Đã tạo tài khoản Điều phối viên mới." });
       await loadCoordinators();
     } catch (err) {
-      if (demoMode) {
-        const created: AuthUser = {
-          id: `demo-coord-${Date.now()}`,
-          studentId: null,
-          email: coordEmail.trim(),
-          fullName: coordName.trim(),
-          role: "COORDINATOR",
-          strikeCount: 0,
-          lockedUntil: null,
-          active: true,
-        };
-        setCoordinators((prev) => [created, ...prev]);
-        setCoordEmail("");
-        setCoordName("");
-        setCoordPassword("");
-        setCreateCoordOpen(false);
-        setBanner({ kind: "success", text: "Đã tạo tài khoản Điều phối viên (demo cục bộ)." });
-      } else {
-        setBanner({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Tạo Điều phối viên thất bại",
-        });
-      }
+      setBanner({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Tạo Điều phối viên thất bại.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -478,16 +417,10 @@ export default function AdminPage() {
       });
       await loadCoordinators();
     } catch (err) {
-      if (demoMode) {
-        setCoordinators((prev) =>
-          prev.map((c) => (c.id === coord.id ? { ...c, active: !c.active } : c)),
-        );
-      } else {
-        setBanner({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Cập nhật trạng thái ĐPV thất bại",
-        });
-      }
+      setBanner({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Cập nhật trạng thái ĐPV thất bại.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -530,48 +463,21 @@ export default function AdminPage() {
           method: "PATCH",
           body: JSON.stringify(payload),
         });
-        setBanner({ kind: "success", text: `Đã cập nhật địa điểm "${payload.name}".` });
+        setBanner({ kind: "success", text: `Đã cập nhật điểm dừng "${payload.name}".` });
       } else {
         await apiFetch<LocationItem>("/api/admin/locations", {
           method: "POST",
           body: JSON.stringify(payload),
         });
-        setBanner({ kind: "success", text: "Đã thêm địa điểm chuẩn mới." });
+        setBanner({ kind: "success", text: `Đã thêm điểm dừng "${payload.name}".` });
       }
       resetLocationForm();
-      await loadT14Modules();
+      await loadDirectoryModules();
     } catch (err) {
-      if (t14Fallback) {
-        if (editingLocation) {
-          setLocations((prev) =>
-            prev.map((l) => (l.id === editingLocation.id ? { ...l, ...payload } : l)),
-          );
-          setBanner({
-            kind: "success",
-            text: "Đã cập nhật địa điểm cục bộ (chờ API BE T-14).",
-          });
-        } else {
-          setLocations((prev) => [
-            { id: `loc-${Date.now()}`, ...payload, active: true },
-            ...prev,
-          ]);
-          setBanner({
-            kind: "success",
-            text: "Đã thêm địa điểm vào danh sách cục bộ (chờ API BE T-14).",
-          });
-        }
-        resetLocationForm();
-      } else {
-        setBanner({
-          kind: "error",
-          text:
-            err instanceof Error
-              ? err.message
-              : editingLocation
-                ? "Cập nhật địa điểm thất bại"
-                : "Thêm địa điểm thất bại",
-        });
-      }
+      setBanner({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Lưu điểm dừng thất bại.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -584,18 +490,12 @@ export default function AdminPage() {
         method: "PATCH",
         body: JSON.stringify({ active: !loc.active }),
       });
-      await loadT14Modules();
+      await loadDirectoryModules();
     } catch (err) {
-      if (t14Fallback) {
-        setLocations((prev) =>
-          prev.map((l) => (l.id === loc.id ? { ...l, active: !l.active } : l)),
-        );
-      } else {
-        setBanner({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Cập nhật địa điểm thất bại",
-        });
-      }
+      setBanner({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Cập nhật điểm dừng thất bại.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -614,7 +514,7 @@ export default function AdminPage() {
       if (!Number.isInteger(num) || num <= 0) {
         setBanner({
           kind: "error",
-          text: `Giá trị cấu hình '${key}' phải là số nguyên dương.`,
+          text: `Giá trị cấu hình "${key}" phải là số nguyên dương.`,
         });
         return;
       }
@@ -630,20 +530,13 @@ export default function AdminPage() {
       if (res?.configs) {
         setConfigs((prev) => ({ ...prev, ...res.configs }));
       }
-      setBanner({ kind: "success", text: "Đã lưu cấu hình hệ thống & ghi Audit Log." });
+      setBanner({ kind: "success", text: "Đã lưu cấu hình vận hành và ghi nhật ký hệ thống." });
       await loadAuditLogs();
     } catch (err) {
-      if (t14Fallback) {
-        setBanner({
-          kind: "success",
-          text: "Đã cập nhật cấu hình cục bộ (chờ API BE T-14 để lưu DB).",
-        });
-      } else {
-        setBanner({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Lưu cấu hình thất bại",
-        });
-      }
+      setBanner({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Lưu cấu hình thất bại.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -651,161 +544,90 @@ export default function AdminPage() {
 
   if (!user) {
     return (
-      <main className="fbus-ambient-bg flex min-h-screen items-center justify-center p-6 text-sm text-slate-500">
-        Đang tải bảng quản trị Admin...
+      <main className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6 text-sm text-slate-500">
+        Đang tải bảng quản trị F-BUS...
       </main>
     );
   }
 
   const navItems: OpsNavItem[] = [
     {
-      key: "stats",
-      section: "Quản trị cốt lõi",
-      label: "Tổng quan & Thống kê",
+      key: "overview",
+      label: "Tổng quan & Live Fleet",
       icon: LayoutDashboard,
-      active: activeTab === "stats",
-      onClick: () => setActiveTab("stats"),
+      active: activeTab === "overview",
+      onClick: () => switchTab("overview"),
     },
     {
-      key: "live-map",
-      section: "Quản trị cốt lõi",
-      label: "Bản đồ Live Fleet",
-      icon: MapPin,
-      active: activeTab === "live-map",
-      onClick: () => setActiveTab("live-map"),
-    },
-    {
-      key: "locations",
-      section: "Quản trị cốt lõi",
-      label: "Điểm đón & Campus",
-      icon: MapPin,
-      active: activeTab === "locations",
-      onClick: () => setActiveTab("locations"),
+      key: "trips",
+      label: "Lịch chuyến",
+      icon: Bus,
+      active: activeTab === "trips",
+      onClick: () => switchTab("trips"),
     },
     {
       key: "coordinators",
-      section: "Quản trị cốt lõi",
-      label: "Điều phối viên",
+      label: "Điều phối viên & Xe",
       icon: Users,
       active: activeTab === "coordinators",
-      onClick: () => setActiveTab("coordinators"),
+      onClick: () => switchTab("coordinators"),
     },
     {
-      key: "transactions",
-      section: "Quản trị cốt lõi",
-      label: "Giao dịch PayOS",
+      key: "finance",
+      label: "Tài chính & Vé",
       icon: Receipt,
-      active: activeTab === "transactions",
-      onClick: () => setActiveTab("transactions"),
+      active: activeTab === "finance",
+      onClick: () => switchTab("finance"),
     },
     {
-      key: "appeals",
-      section: "Hệ thống & An toàn",
-      label: "Đơn mở khóa Strike",
+      key: "governance",
+      label: "Khiếu nại & Cài đặt",
       icon: ShieldCheck,
-      active: activeTab === "appeals",
-      badge: stats.pendingAppealsCount,
-      onClick: () => setActiveTab("appeals"),
-    },
-    {
-      key: "audit-logs",
-      section: "Hệ thống & An toàn",
-      label: "Audit Log",
-      icon: History,
-      active: activeTab === "audit-logs",
-      onClick: () => setActiveTab("audit-logs"),
-    },
-    {
-      key: "configs",
-      section: "Hệ thống & An toàn",
-      label: "Cấu hình hệ thống",
-      icon: Settings,
-      active: activeTab === "configs",
-      onClick: () => setActiveTab("configs"),
+      active: activeTab === "governance",
+      badge: stats.pendingAppealsCount > 0 ? stats.pendingAppealsCount : undefined,
+      onClick: () => switchTab("governance"),
     },
   ];
+
+  const pageMeta = TAB_META[activeTab];
 
   return (
     <OpsShell
       user={user}
       roleLabel="SYSTEM ADMIN"
       navItems={navItems}
-      breadcrumb={["F-BUS Transit", "Quản trị Hệ thống"]}
-      title="Bảng điều khiển Quản trị (/admin)"
+      breadcrumb={["F-BUS Transit", "Quản trị", pageMeta.crumb]}
+      title={pageMeta.title}
       statusWidget={
-        <div className="space-y-2.5 pt-1">
-          <p className="px-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-            Trạng thái hệ thống
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="flex items-center justify-between text-[11px] font-bold text-[#0F172A]">
+            <span>Vận hành hôm nay</span>
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          </div>
+          <p className="mt-1 text-[11px] text-slate-600">
+            <strong className="text-[#0F172A]">{stats.activePassesCount}</strong> thẻ hoạt động |{" "}
+            <strong className={stats.pendingAppealsCount > 0 ? "text-rose-600" : "text-[#0F172A]"}>
+              {stats.pendingAppealsCount}
+            </strong>{" "}
+            đơn chờ
           </p>
-          <div className="liquid-glass-subtle flex items-center gap-2.5 rounded-xl border border-sky-200/60 bg-sky-50/40 p-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
-              <CreditCard className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-sky-800">Hệ thống PayOS</p>
-              <p className="truncate text-[11px] text-slate-600">
-                <strong className="text-slate-900">{stats.activePassesCount}</strong> thẻ SV hoạt
-                động
-              </p>
-            </div>
-          </div>
-
-          <div className="liquid-glass-subtle rounded-xl border border-rose-200/60 bg-rose-50/40 p-3">
-            <div className="flex items-center justify-between gap-1.5">
-              <span className="flex items-center gap-1.5 text-[11px] font-bold text-rose-700">
-                <Gavel className="h-3.5 w-3.5" />
-                <span>{stats.pendingAppealsCount} đơn Strike chờ</span>
-              </span>
-              {stats.pendingAppealsCount > 0 && (
-                <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-rose-700">
-                  Khẩn
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-[11px] text-slate-600">
-              {stats.lockedUsersCount} tài khoản đang bị khóa đặt chỗ
-            </p>
-          </div>
         </div>
       }
-      headerActions={
-        <button
-          type="button"
-          onClick={() => setCreateCoordOpen(true)}
-          className="liquid-glass-orange liquid-shine inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white transition hover:-translate-y-0.5 active:translate-y-0"
-        >
-          <UserPlus className="h-4 w-4" />
-          <span>Tạo Điều phối viên</span>
-        </button>
-      }
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
         {demoMode && (
-          <div className="liquid-glass-subtle flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/60 px-4 py-2.5 text-xs text-amber-800">
-            <span className="font-medium">
-              Chế độ xem trước Frontend (Backend 8080 chưa bật) — dữ liệu tương tác cục bộ.
-            </span>
-            <div className="flex flex-wrap items-center gap-3 font-bold">
-              <Link href="/coordinator" className="text-slate-900 underline-offset-2 hover:underline">
-                Xem màn /coordinator →
-              </Link>
-              <Link
-                href="/coordinator/trips/demo-trip-0700/boarding"
-                className="text-[#F37021] underline-offset-2 hover:underline"
-              >
-                Xem màn /boarding →
-              </Link>
-            </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800">
+            Đang xem ở chế độ dữ liệu mẫu vì máy chủ chưa phản hồi.
           </div>
         )}
 
         {banner && (
           <div
             role="alert"
-            className={`liquid-glass flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs font-semibold ${
+            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-semibold ${
               banner.kind === "success"
-                ? "border-emerald-200 bg-emerald-50/85 text-emerald-800"
-                : "border-rose-200 bg-rose-50/85 text-rose-800"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-rose-200 bg-rose-50 text-rose-800"
             }`}
           >
             <div className="flex items-center gap-2">
@@ -820,47 +642,24 @@ export default function AdminPage() {
               type="button"
               onClick={() => setBanner(null)}
               aria-label="Đóng thông báo"
-              className="rounded-lg p-1 hover:bg-black/5"
+              className="cursor-pointer rounded-lg p-1 hover:bg-black/5"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
 
-        {activeTab === "live-map" && <LiveFleetPanel />}
-
-        {activeTab === "stats" && <AdminStatsSection stats={stats} avgFillRate={avgFillRate} />}
-
-        {activeTab === "appeals" && (
-          <AdminAppealsTab
-            filteredAppeals={filteredAppeals}
-            appealSearch={appealSearch}
-            onAppealSearchChange={setAppealSearch}
-            appealStatus={appealStatus}
-            onAppealStatusChange={setAppealStatus}
-            strikes={strikes}
-            quickTransactions={quickTransactions}
-            quickTxFilter={quickTxFilter}
-            onQuickTxFilterChange={setQuickTxFilter}
-            configs={configs}
-            onConfigChange={(key, value) => setConfigs((p) => ({ ...p, [key]: value }))}
-            auditItems={auditData.items}
-            submitting={submitting}
-            onReviewAppeal={handleReviewAppeal}
-            onStartReject={(a) => {
-              setRejectingAppeal(a);
-              setRejectNote("");
-            }}
-            onResetStrike={handleResetStrike}
-            onSaveConfigs={() => handleSaveConfigs()}
-            onNavigateTab={setActiveTab}
+        {activeTab === "overview" && (
+          <AdminStatsSection
+            stats={stats}
+            avgFillRate={avgFillRate}
+            onNavigateTab={switchTab}
           />
         )}
 
-        {activeTab === "locations" && (
-          <AdminLocationsTab
+        {activeTab === "trips" && (
+          <AdminTripsTab
             locations={locations}
-            t14Fallback={t14Fallback}
             submitting={submitting}
             editingLocation={editingLocation}
             locName={locName}
@@ -871,10 +670,12 @@ export default function AdminPage() {
             onLocNoteChange={setLocNote}
             locMapsUrl={locMapsUrl}
             onLocMapsUrlChange={setLocMapsUrl}
-            onSubmit={handleSubmitLocation}
-            onStartEdit={handleStartEditLocation}
-            onCancelEdit={resetLocationForm}
+            onSubmitLocation={handleSubmitLocation}
+            onStartEditLocation={handleStartEditLocation}
+            onCancelEditLocation={resetLocationForm}
             onToggleLocation={handleToggleLocation}
+            onBanner={setBanner}
+            onRefreshStats={() => void loadStats()}
           />
         )}
 
@@ -887,11 +688,13 @@ export default function AdminPage() {
           />
         )}
 
-        {activeTab === "transactions" && (
+        {activeTab === "finance" && (
           <AdminTransactionsTab
             txData={txData}
             txStatus={txStatus}
             txPage={txPage}
+            totalRevenuePaid={stats.totalRevenuePaid}
+            activePassesCount={stats.activePassesCount}
             onStatusChange={(st) => {
               setTxPage(0);
               setTxStatus(st);
@@ -900,28 +703,102 @@ export default function AdminPage() {
           />
         )}
 
-        {activeTab === "audit-logs" && (
-          <AdminAuditLogsTab
-            auditData={auditData}
-            auditEntity={auditEntity}
-            auditPage={auditPage}
-            onEntityChange={(ent) => {
-              setAuditPage(0);
-              setAuditEntity(ent);
-            }}
-            onPageChange={setAuditPage}
-          />
-        )}
+        {activeTab === "governance" && (
+          <div className="space-y-5">
+            <div
+              role="tablist"
+              className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100/80 p-1 text-xs font-semibold"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={govSubTab === "appeals"}
+                onClick={() => setGovSubTab("appeals")}
+                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 transition ${
+                  govSubTab === "appeals"
+                    ? "bg-white font-bold text-[#0F172A] shadow-2xs"
+                    : "text-slate-600 hover:text-[#0F172A]"
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[#EA580C]" />
+                <span>Đơn mở khóa & Vi phạm</span>
+                {stats.pendingAppealsCount > 0 && (
+                  <span className="rounded-full bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700">
+                    {stats.pendingAppealsCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={govSubTab === "configs"}
+                onClick={() => setGovSubTab("configs")}
+                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 transition ${
+                  govSubTab === "configs"
+                    ? "bg-white font-bold text-[#0F172A] shadow-2xs"
+                    : "text-slate-600 hover:text-[#0F172A]"
+                }`}
+              >
+                <Settings className="h-3.5 w-3.5 text-[#2563EB]" />
+                <span>Cấu hình vận hành</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={govSubTab === "audit"}
+                onClick={() => setGovSubTab("audit")}
+                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 transition ${
+                  govSubTab === "audit"
+                    ? "bg-white font-bold text-[#0F172A] shadow-2xs"
+                    : "text-slate-600 hover:text-[#0F172A]"
+                }`}
+              >
+                <History className="h-3.5 w-3.5 text-slate-600" />
+                <span>Nhật ký hệ thống</span>
+              </button>
+            </div>
 
-        {activeTab === "configs" && (
-          <AdminConfigsTab
-            configs={configs}
-            serverConfigKeys={serverConfigKeys}
-            t14Fallback={t14Fallback}
-            submitting={submitting}
-            onConfigChange={(key, value) => setConfigs((prev) => ({ ...prev, [key]: value }))}
-            onSubmit={handleSaveConfigs}
-          />
+            {govSubTab === "appeals" && (
+              <AdminAppealsTab
+                filteredAppeals={filteredAppeals}
+                appealSearch={appealSearch}
+                onAppealSearchChange={setAppealSearch}
+                appealStatus={appealStatus}
+                onAppealStatusChange={setAppealStatus}
+                strikes={strikes}
+                submitting={submitting}
+                onReviewAppeal={handleReviewAppeal}
+                onStartReject={(a) => {
+                  setRejectingAppeal(a);
+                  setRejectNote("");
+                }}
+                onResetStrike={handleResetStrike}
+              />
+            )}
+
+            {govSubTab === "configs" && (
+              <AdminConfigsTab
+                configs={configs}
+                serverConfigKeys={serverConfigKeys}
+                submitting={submitting}
+                onConfigChange={(key, value) => setConfigs((prev) => ({ ...prev, [key]: value }))}
+                onSubmit={handleSaveConfigs}
+              />
+            )}
+
+            {govSubTab === "audit" && (
+              <AdminAuditLogsTab
+                auditData={auditData}
+                auditEntity={auditEntity}
+                auditPage={auditPage}
+                onEntityChange={(ent) => {
+                  setAuditPage(0);
+                  setAuditEntity(ent);
+                }}
+                onPageChange={setAuditPage}
+              />
+            )}
+          </div>
         )}
       </div>
 
@@ -934,7 +811,7 @@ export default function AdminPage() {
         onSubmit={(e) => {
           e.preventDefault();
           if (rejectingAppeal) {
-            handleReviewAppeal(rejectingAppeal, "REJECT", rejectNote);
+            void handleReviewAppeal(rejectingAppeal, "REJECT", rejectNote);
           }
         }}
       />

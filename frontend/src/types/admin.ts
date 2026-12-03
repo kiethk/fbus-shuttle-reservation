@@ -1,12 +1,9 @@
 export type AdminTab =
-  | "stats"
-  | "live-map"
-  | "locations"
+  | "overview"
+  | "trips"
   | "coordinators"
-  | "transactions"
-  | "appeals"
-  | "audit-logs"
-  | "configs";
+  | "finance"
+  | "governance";
 
 export interface TripStatRow {
   tripId: string;
@@ -91,14 +88,15 @@ export const ADMIN_CONFIG_LABELS: ConfigLabelMeta[] = [
   { key: "weekly_pass_price", label: "Giá thẻ tuần", unit: "VNĐ" },
   { key: "weekly_pass_duration_days", label: "Thời hạn thẻ tuần", unit: "ngày" },
   { key: "single_trip_price", label: "Giá vé lượt lẻ", unit: "VNĐ" },
-  { key: "single_trip_window_hours", label: "Cửa sổ đặt vé lẻ", unit: "giờ" },
-  { key: "pending_payment_mins", label: "Giữ chỗ thanh toán vé lẻ", unit: "phút" },
-  { key: "cutoff_warn_mins", label: "Cảnh báo Waitlist", unit: "phút (T-)" },
-  { key: "cutoff_cancel_mins", label: "Hạn hủy miễn phạt", unit: "phút (T-)" },
-  { key: "boarding_open_mins", label: "Mở Boarding tự động", unit: "phút (T-)" },
-  { key: "max_strikes", label: "Ngưỡng khóa Strike", unit: "lần" },
+  { key: "single_trip_window_hours", label: "Cửa sổ mở đặt vé lẻ", unit: "giờ" },
+  { key: "pending_payment_mins", label: "Thời gian giữ chỗ chờ chuyển khoản", unit: "phút" },
+  { key: "cutoff_warn_mins", label: "Nhắc lịch hàng chờ trước giờ chạy", unit: "phút" },
+  { key: "cutoff_cancel_mins", label: "Hạn hủy vé miễn phạt trước giờ chạy", unit: "phút" },
+  { key: "boarding_open_mins", label: "Mở điểm danh trước giờ chạy", unit: "phút" },
+  { key: "boarding_close_after_mins", label: "Đóng điểm danh sau giờ chạy", unit: "phút" },
+  { key: "max_strikes", label: "Số lần vi phạm tối đa trước khi khóa", unit: "lần" },
   { key: "lock_duration_days", label: "Thời gian khóa đặt chỗ", unit: "ngày" },
-  { key: "max_cancel_per_trip", label: "Giới hạn hủy / chuyến", unit: "lần" },
-  { key: "overlap_window_mins", label: "Khoảng chống trùng giờ", unit: "phút" },
-  { key: "backup_trigger_waitlist_count", label: "Ngưỡng hàng chờ mở xe dự phòng", unit: "SV" },
+  { key: "max_cancel_per_trip", label: "Giới hạn hủy trên cùng chuyến", unit: "lần" },
+  { key: "overlap_window_mins", label: "Khoảng cách chống đặt trùng giờ", unit: "phút" },
+  { key: "backup_trigger_waitlist_count", label: "Ngưỡng hàng chờ mở xe tăng cường", unit: "SV" },
 ];
