@@ -6,7 +6,7 @@ import { AlertCircle, Bus, Radio, RefreshCw } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { DynamicFbusMap } from "@/components/map/DynamicFbusMap";
 import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
-import { BookTripModal } from "@/components/trips/BookTripModal";
+import { BookTripModal, type BookTripSegment } from "@/components/trips/BookTripModal";
 import { RouteFinderPanel, type PinTarget } from "@/components/trips/RouteFinderPanel";
 import { TripCard } from "@/components/trips/TripCard";
 import type { TimePeriod } from "@/components/trips/TripFilterBar";
@@ -57,6 +57,7 @@ export default function TripsPage() {
   const [loadingTrips, setLoadingTrips] = useState(true);
   const [pageError, setPageError] = useState("");
   const [selectedTrip, setSelectedTrip] = useState<TripItem | null>(null);
+  const [selectedSegment, setSelectedSegment] = useState<BookTripSegment | null>(null);
   const [payingTripId, setPayingTripId] = useState<string | null>(null);
   const [liveTrips, setLiveTrips] = useState<LiveFleetTripItem[]>([]);
   const [selectedOption, setSelectedOption] = useState<RoutingOptionItem | null>(null);
@@ -409,6 +410,39 @@ export default function TripsPage() {
                 setDestPin(prevUser);
               }}
               onSelectOption={handleSelectOption}
+              onRequestBookLeg={(leg) => {
+                if (!leg.tripId) return;
+                const existingTrip = trips.find((t) => t.id === leg.tripId);
+                const fallbackTrip: TripItem = existingTrip ?? {
+                  id: leg.tripId,
+                  origin: {
+                    id: leg.fromLocationId ?? "",
+                    name: leg.fromName,
+                    kind: "PICKUP_POINT",
+                  },
+                  destination: {
+                    id: leg.toLocationId ?? "",
+                    name: leg.toName,
+                    kind: "CAMPUS",
+                  },
+                  departureTime: leg.departureTime ?? new Date().toISOString(),
+                  capacity: leg.vehicleCapacity ?? 45,
+                  confirmedCount: 0,
+                  availableSeats: leg.vehicleCapacity ?? 45,
+                  waitlistCount: 0,
+                  status: "OPEN",
+                  myReservation: null,
+                };
+                setSelectedSegment({
+                  fromName: leg.fromName,
+                  toName: leg.toName,
+                  boardingStopOrder: leg.boardingStopOrder,
+                  alightingStopOrder: leg.alightingStopOrder,
+                  departureTime: leg.departureTime,
+                  vehicleCode: leg.vehicleCode,
+                });
+                setSelectedTrip(fallbackTrip);
+              }}
               onSearchTrips={async (targetDate) => {
                 await fetchTrips(targetDate, "", false);
               }}
@@ -485,7 +519,10 @@ export default function TripsPage() {
                         ? () => setPreviewTripId((cur) => (cur === trip.id ? null : trip.id))
                         : undefined
                     }
-                    onBook={setSelectedTrip}
+                    onBook={(t) => {
+                      setSelectedSegment(null);
+                      setSelectedTrip(t);
+                    }}
                     onPayPending={handlePayPending}
                   />
                 ))}
@@ -555,10 +592,14 @@ export default function TripsPage() {
 
       <BookTripModal
         trip={selectedTrip}
+        segment={selectedSegment}
         passInfo={pass}
         walletBalance={walletBalance}
-        onClose={() => setSelectedTrip(null)}
-        onBooked={() => fetchTrips(date, originId, true)}
+        onClose={() => {
+          setSelectedTrip(null);
+          setSelectedSegment(null);
+        }}
+        onBooked={() => fetchTrips(date, "", true)}
       />
     </StudentShell>
   );

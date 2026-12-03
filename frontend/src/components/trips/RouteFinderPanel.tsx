@@ -1,32 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeftRight,
   Bus,
   Calendar,
-  CheckCircle2,
   ChevronRight,
   Clock,
-  CreditCard,
   Footprints,
   Loader2,
   Navigation,
-  QrCode,
   TrainFront,
   Wallet,
   Zap,
 } from "lucide-react";
 import { LocationCombobox } from "@/components/trips/LocationCombobox";
 import { ApiError, apiFetch } from "@/lib/api";
-import { saveCheckoutSession } from "@/lib/checkoutStorage";
 import { formatTimeVN, todayIsoVN } from "@/lib/format";
 import type {
-  BookedReservationResult,
-  CheckoutResponse,
   LocationItem,
   RoutingLegItem,
   RoutingOptionItem,
@@ -50,6 +42,7 @@ interface RouteFinderPanelProps {
   onClearPin: (target: "origin" | "destination") => void;
   onSwapPins: () => void;
   onSelectOption: (option: RoutingOptionItem | null) => void;
+  onRequestBookLeg: (leg: RoutingLegItem) => void;
   onSearchTrips: (targetDate: string, targetOrigin: string) => Promise<void>;
 }
 
@@ -68,6 +61,7 @@ export function RouteFinderPanel({
   onClearPin,
   onSwapPins,
   onSelectOption,
+  onRequestBookLeg,
   onSearchTrips,
 }: RouteFinderPanelProps) {
   const campusLoc = locations.find(
@@ -78,20 +72,11 @@ export function RouteFinderPanel({
     ? [campusLoc, ...locations.filter((l) => l.id !== campusLoc.id)]
     : locations;
 
-  const router = useRouter();
   const [toLocationId, setToLocationId] = useState("");
   const [departureTime, setDepartureTime] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<RoutingSuggestResponse | null>(null);
-  const [bookingLegKey, setBookingLegKey] = useState<string | null>(null);
-  const [payingReservationId, setPayingReservationId] = useState<string | null>(null);
-  const [bookedLeg, setBookedLeg] = useState<{
-    reservation: BookedReservationResult;
-    routeLabel: string;
-    vehicleCode: string | null;
-    departureTime: string | null;
-  } | null>(null);
 
   const effectiveToId = toLocationId || defaultDest;
 
@@ -120,7 +105,6 @@ export function RouteFinderPanel({
       targetToPin: { lat: number; lng: number } | null,
     ) => {
       setError("");
-      setBookedLeg(null);
       if (!targetFromPin && !targetOriginId) {
         setResult(null);
         onSelectOptionRef.current(null);
@@ -184,68 +168,6 @@ export function RouteFinderPanel({
     onOriginChange(destPin ? "" : prevToId);
     setToLocationId(userPin ? "" : prevFromId);
     onSwapPins();
-  }
-
-  async function handleBookLeg(leg: RoutingLegItem) {
-    if (!leg.tripId || !leg.bookableInApp) return;
-    const key = `${leg.tripId}-${leg.boardingStopOrder}-${leg.alightingStopOrder}`;
-    setBookingLegKey(key);
-    setBookedLeg(null);
-    setError("");
-    try {
-      const res = await apiFetch<{ reservation: BookedReservationResult }>("/api/reservations", {
-        method: "POST",
-        body: JSON.stringify({
-          tripId: leg.tripId,
-          boardingStopOrder: leg.boardingStopOrder,
-          alightingStopOrder: leg.alightingStopOrder,
-        }),
-      });
-      if (res.reservation.status === "CONFIRMED") {
-        window.dispatchEvent(new Event("fbus:wallet-updated"));
-      }
-      setBookedLeg({
-        reservation: res.reservation,
-        routeLabel: `${leg.fromName} → ${leg.toName}`,
-        vehicleCode: leg.vehicleCode,
-        departureTime: leg.departureTime,
-      });
-      await onSearchTrips(date, "");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Đặt chặng thất bại.");
-    } finally {
-      setBookingLegKey(null);
-    }
-  }
-
-  async function handlePayBookedLeg() {
-    if (!bookedLeg) return;
-    const resId = bookedLeg.reservation.id;
-    setPayingReservationId(resId);
-    setError("");
-    try {
-      const res = await apiFetch<CheckoutResponse>(`/api/reservations/${resId}/pay`, {
-        method: "POST",
-      });
-      saveCheckoutSession({
-        orderCode: res.orderCode,
-        purpose: "ticket",
-        reservationId: resId,
-        ticketCode: bookedLeg.reservation.ticketCode,
-        routeLabel: bookedLeg.routeLabel,
-        departureTime: bookedLeg.departureTime ?? undefined,
-        amount: res.amount,
-        checkoutUrl: res.checkoutUrl,
-        qrCode: res.qrCode,
-        mockMode: res.mockMode,
-        paymentExpiresAt: null,
-        createdAt: new Date().toISOString(),
-      });
-      router.push(`/pass/checkout?orderCode=${res.orderCode}&purpose=ticket`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể mở cổng thanh toán PayOS.");
-      setPayingReservationId(null);
-    }
   }
 
   return (
@@ -378,50 +300,6 @@ export function RouteFinderPanel({
         </div>
       )}
 
-      {bookedLeg && (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
-            bookedLeg.reservation.status === "PENDING_PAYMENT"
-              ? "border-amber-200 bg-amber-50 text-amber-900"
-              : "border-emerald-200 bg-emerald-50 text-emerald-800"
-          }`}
-        >
-          <div className="flex items-start gap-2">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              Đã giữ chỗ {bookedLeg.routeLabel}
-              {bookedLeg.vehicleCode ? ` (Xe ${bookedLeg.vehicleCode})` : ""} · Mã vé:{" "}
-              <strong className="font-mono">{bookedLeg.reservation.ticketCode}</strong>
-              {bookedLeg.reservation.status === "WAITLISTED" && " (Hàng chờ FIFO)"}
-            </span>
-          </div>
-
-          {bookedLeg.reservation.status === "PENDING_PAYMENT" ? (
-            <button
-              type="button"
-              disabled={payingReservationId === bookedLeg.reservation.id}
-              onClick={() => void handlePayBookedLeg()}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[#EA580C] px-3 text-xs font-bold text-white transition hover:bg-[#DC5F14] disabled:opacity-60"
-            >
-              {payingReservationId === bookedLeg.reservation.id ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <CreditCard className="h-3.5 w-3.5" />
-              )}
-              <span>Thanh toán PayOS ngay</span>
-            </button>
-          ) : (
-            <Link
-              href="/my-tickets"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white transition hover:bg-emerald-800"
-            >
-              <QrCode className="h-3.5 w-3.5" />
-              <span>Xem mã QR vé</span>
-            </Link>
-          )}
-        </div>
-      )}
-
       {result?.outOfServiceArea && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs font-semibold text-amber-800">
           {result.message}
@@ -522,8 +400,6 @@ export function RouteFinderPanel({
               <div className="space-y-2">
                 {selectedOption.legs.map((leg, idx) => {
                   const legKey = `${leg.tripId ?? leg.mode}-${idx}`;
-                  const isBooking =
-                    bookingLegKey === `${leg.tripId}-${leg.boardingStopOrder}-${leg.alightingStopOrder}`;
                   return (
                     <div
                       key={legKey}
@@ -584,11 +460,9 @@ export function RouteFinderPanel({
                       {leg.bookableInApp && leg.tripId ? (
                         <button
                           type="button"
-                          disabled={isBooking}
-                          onClick={() => void handleBookLeg(leg)}
-                          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#2563EB] px-3 text-xs font-bold text-white transition hover:bg-blue-700 disabled:opacity-60"
+                          onClick={() => onRequestBookLeg(leg)}
+                          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#2563EB] px-3 text-xs font-bold text-white transition hover:bg-blue-700"
                         >
-                          {isBooking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                           <span>Đặt chặng này</span>
                         </button>
                       ) : (

@@ -84,11 +84,21 @@ public class ReservationService {
 
     @Transactional
     public ReservationResponse book(User authUser, UUID tripId) {
-        return book(authUser, tripId, null, null);
+        return book(authUser, tripId, null, null, null);
     }
 
     @Transactional
     public ReservationResponse book(User authUser, UUID tripId, Integer boardingStopOrderReq, Integer alightingStopOrderReq) {
+        return book(authUser, tripId, boardingStopOrderReq, alightingStopOrderReq, null);
+    }
+
+    @Transactional
+    public ReservationResponse book(
+            User authUser,
+            UUID tripId,
+            Integer boardingStopOrderReq,
+            Integer alightingStopOrderReq,
+            String paymentMethodReq) {
         Instant now = Instant.now();
 
         // 1. Lock user row to prevent concurrent strike/overlap race
@@ -197,12 +207,15 @@ public class ReservationService {
         List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
         int maxOccupiedOnSegment = SegmentOccupancyHelper.maxOccupiedOnRange(occupied, boardingOrder, alightingOrder);
 
+        String normalizedPayMethod = paymentMethodReq != null ? paymentMethodReq.trim().toUpperCase() : "";
+        boolean usePass = hasValidPass && !"WALLET".equals(normalizedPayMethod) && !"PAYOS".equals(normalizedPayMethod);
+
         Reservation reservation = new Reservation();
         reservation.setTrip(trip);
         reservation.setUser(user);
         reservation.setTicketCode(ticketCode);
         reservation.setEntryType(EntryType.BOOKED);
-        reservation.setBookingType(hasValidPass ? "PASS" : "SINGLE_TRIP");
+        reservation.setBookingType(usePass ? "PASS" : "SINGLE_TRIP");
         reservation.setBoardingLocation(boardingLoc);
         reservation.setAlightingLocation(alightingLoc);
         reservation.setBoardingStopOrder(boardingOrder);
@@ -210,11 +223,16 @@ public class ReservationService {
 
         Integer waitlistPosition = null;
         if (maxOccupiedOnSegment < trip.getCapacity()) {
-            if (hasValidPass) {
+            if (usePass) {
                 reservation.setStatus(ReservationStatus.CONFIRMED);
             } else {
                 int singleTripPrice = configService.getInt("single_trip_price", 7000);
-                if (user.getWalletBalance() >= singleTripPrice) {
+                boolean forcePayos = "PAYOS".equals(normalizedPayMethod);
+                boolean forceWallet = "WALLET".equals(normalizedPayMethod);
+                if (forceWallet && user.getWalletBalance() < singleTripPrice) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "Số dư Ví F-BUS không đủ 7.000đ");
+                }
+                if (!forcePayos && user.getWalletBalance() >= singleTripPrice) {
                     user.setWalletBalance(user.getWalletBalance() - singleTripPrice);
                     userRepo.save(user);
                     reservation.setStatus(ReservationStatus.CONFIRMED);
