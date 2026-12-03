@@ -71,14 +71,15 @@ BEGIN
        );
 
     IF COALESCE(array_length(v_demo_trip_ids, 1), 0) > 0 THEN
+        PERFORM 1 FROM trips WHERE id = ANY(v_demo_trip_ids) FOR UPDATE;
         UPDATE trips SET parent_trip_id = NULL WHERE parent_trip_id = ANY(v_demo_trip_ids);
         UPDATE payment_transactions
         SET reservation_id = NULL
         WHERE reservation_id IN (SELECT id FROM reservations WHERE trip_id = ANY(v_demo_trip_ids));
-        DELETE FROM notifications WHERE trip_id = ANY(v_demo_trip_ids);
         DELETE FROM trip_telemetry WHERE trip_id = ANY(v_demo_trip_ids);
         DELETE FROM reservations WHERE trip_id = ANY(v_demo_trip_ids);
         DELETE FROM audit_logs WHERE entity_type = 'trip' AND (entity_id = ANY(v_demo_trip_ids) OR action = 'PREPARE_DEMO');
+        DELETE FROM notifications WHERE trip_id = ANY(v_demo_trip_ids);
         DELETE FROM trips WHERE id = ANY(v_demo_trip_ids);
     END IF;
 
@@ -220,9 +221,10 @@ BEGIN
     SELECT location_id INTO v_fb01_orig FROM route_stops WHERE route_id = v_fb01_route ORDER BY stop_order ASC LIMIT 1;
     SELECT location_id INTO v_fb01_dest FROM route_stops WHERE route_id = v_fb01_route ORDER BY stop_order DESC LIMIT 1;
 
-    DELETE FROM notifications WHERE trip_id IN (v_fb04_trip_id, v_fb01_trip_id);
+    PERFORM 1 FROM trips WHERE id IN (v_fb04_trip_id, v_fb01_trip_id) FOR UPDATE;
     DELETE FROM trip_telemetry WHERE trip_id IN (v_fb04_trip_id, v_fb01_trip_id);
     DELETE FROM reservations WHERE trip_id IN (v_fb04_trip_id, v_fb01_trip_id);
+    DELETE FROM notifications WHERE trip_id IN (v_fb04_trip_id, v_fb01_trip_id);
     DELETE FROM trips WHERE id IN (v_fb04_trip_id, v_fb01_trip_id);
 
     -- 6. Insert live upcoming FB-04-IN demo trip (NOW + 5 mins, 16 seats: 4 BOARDED + 6 CONFIRMED + 2 WAITLISTED)
