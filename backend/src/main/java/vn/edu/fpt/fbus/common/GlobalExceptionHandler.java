@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
 import java.util.Map;
 
@@ -29,6 +30,11 @@ public class GlobalExceptionHandler {
                 .orElse("Dữ liệu không hợp lệ");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(Map.of("error", msg));
+    }
+
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleClientAbort(AsyncRequestNotUsableException ex) {
+        log.debug("Client closed connection early: {}", ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)
