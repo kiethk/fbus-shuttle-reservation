@@ -98,4 +98,20 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
             @Param("status") TripStatus status,
             @Param("windowStart") Instant windowStart,
             @Param("windowEnd") Instant windowEnd);
+
+    @Query("""
+            SELECT t FROM Trip t
+            JOIN FETCH t.origin
+            JOIN FETCH t.destination
+            LEFT JOIN FETCH t.route
+            LEFT JOIN FETCH t.vehicle
+            WHERE t.status IN :statuses
+              AND t.departureTime >= :windowStart
+              AND t.departureTime <= :windowEnd
+            ORDER BY t.departureTime ASC
+            """)
+    List<Trip> findTripsInWindowByStatuses(
+            @Param("statuses") List<TripStatus> statuses,
+            @Param("windowStart") Instant windowStart,
+            @Param("windowEnd") Instant windowEnd);
 }

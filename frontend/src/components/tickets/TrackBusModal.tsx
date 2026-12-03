@@ -12,8 +12,15 @@ export function TrackBusModal({
   ticket: MyTicketItem | null;
   onClose: () => void;
 }) {
+  const statusLabel =
+    ticket?.status === "BOARDED"
+      ? "Đã lên xe"
+      : ticket?.status === "CONFIRMED"
+        ? "Đã đặt chỗ"
+        : null;
+
   const subtitle = ticket
-    ? `${ticket.tripInfo.origin} → ${ticket.tripInfo.destination} · ${formatTimeVN(ticket.tripInfo.departureTime)} (${formatDateVN(ticket.tripInfo.departureTime)})`
+    ? `${ticket.tripInfo.origin} → ${ticket.tripInfo.destination} · ${formatTimeVN(ticket.tripInfo.departureTime)} (${formatDateVN(ticket.tripInfo.departureTime)})${statusLabel ? ` · ${statusLabel}` : ""}`
     : undefined;
 
   return (
@@ -34,13 +41,17 @@ export function TrackBusModal({
           <GpsBusEmbedFrame
             tripId={ticket.tripInfo.id}
             vehicleCode={ticket.tripInfo.vehicleCode ?? undefined}
+            boardStop={ticket.boardingStopOrder ?? null}
+            alightStop={ticket.alightingStopOrder ?? null}
+            ticketStatus={ticket.status}
+            source="live"
             theme="light"
             view="3d"
             follow
             heightClass="h-[64dvh] min-h-[380px] sm:h-[500px]"
           />
           <p className="text-xs text-slate-500">
-            Vị trí xe được cập nhật liên tục theo tuyến. Bạn có thể bấm nút 2D/3D hoặc góc nhìn theo xe ngay trên bản đồ.
+            Bản đồ 3D đồng bộ trực tiếp tuyến xe, chặng Lên → Xuống và trạng thái vé của bạn. Bạn có thể bấm nút 2D/3D hoặc góc nhìn theo xe ngay trên bản đồ.
           </p>
         </div>
       )}

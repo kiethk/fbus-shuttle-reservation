@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Box, Layers } from "lucide-react";
 import * as maplibregl from "maplibre-gl";
 import { applyVietnamMapOverlay } from "@/lib/vietnamMapOverlay";
 import type { LiveFleetTripItem, LocationItem, RoutingOptionItem } from "@/types/student";
@@ -13,6 +14,7 @@ const HCMC_MAX_BOUNDS: [[number, number], [number, number]] = [
 ];
 const OPENFREEMAP_POSITRON_STYLE = "https://tiles.openfreemap.org/styles/positron";
 
+const BUILDINGS_3D_LAYER_ID = "fbus-buildings-3d";
 const ROUTE_FULL_SOURCE_ID = "fbus-route-full-source";
 const ROUTE_ACTIVE_SOURCE_ID = "fbus-route-active-source";
 const ROUTE_WALK_SOURCE_ID = "fbus-route-walk-source";
@@ -271,6 +273,7 @@ export function FbusMapLibreMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [styleReady, setStyleReady] = useState(false);
+  const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
 
   const stopMarkersRef = useRef<maplibregl.Marker[]>([]);
   const routeMarkersRef = useRef<maplibregl.Marker[]>([]);
@@ -305,13 +308,14 @@ export function FbusMapLibreMap({
       maxBounds: HCMC_MAX_BOUNDS,
       pitch: 0,
       bearing: 0,
-      dragRotate: false,
-      pitchWithRotate: false,
+      maxPitch: 64,
+      dragRotate: true,
+      pitchWithRotate: true,
       attributionControl: { compact: true },
     });
 
     map.addControl(
-      new maplibregl.NavigationControl({ showCompass: false, showZoom: true }),
+      new maplibregl.NavigationControl({ showCompass: true, showZoom: true, visualizePitch: true }),
       "top-left",
     );
 
@@ -710,6 +714,63 @@ export function FbusMapLibreMap({
     }
   }, [userPin, destPin, styleReady]);
 
+  // Toggle 2D <-> 3D buildings & camera tilt right on the Dijkstra route finder map
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady) return;
+
+    if (viewMode === "3d") {
+      if (map.getSource("openmaptiles") && !map.getLayer(BUILDINGS_3D_LAYER_ID)) {
+        const beforeId = map.getLayer(ROUTE_FULL_LAYER_ID) ? ROUTE_FULL_LAYER_ID : undefined;
+        map.addLayer(
+          {
+            id: BUILDINGS_3D_LAYER_ID,
+            type: "fill-extrusion",
+            source: "openmaptiles",
+            "source-layer": "building",
+            minzoom: 13.5,
+            paint: {
+              "fill-extrusion-color": [
+                "interpolate",
+                ["linear"],
+                ["coalesce", ["get", "render_height"], ["get", "height"], 10],
+                0,
+                "#e2e8f0",
+                24,
+                "#cbd5e1",
+                60,
+                "#94a3b8",
+              ],
+              "fill-extrusion-height": [
+                "coalesce",
+                ["get", "render_height"],
+                ["get", "height"],
+                10,
+              ],
+              "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+              "fill-extrusion-opacity": 0.72,
+            },
+          },
+          beforeId,
+        );
+      }
+      map.easeTo({
+        pitch: 52,
+        zoom: Math.max(map.getZoom(), 14.2),
+        duration: 500,
+      });
+    } else {
+      if (map.getLayer(BUILDINGS_3D_LAYER_ID)) {
+        map.removeLayer(BUILDINGS_3D_LAYER_ID);
+      }
+      map.easeTo({
+        pitch: 0,
+        bearing: 0,
+        duration: 450,
+      });
+    }
+  }, [viewMode, styleReady]);
+
   // Toggle crosshair cursor when dropping origin/destination pins
   useEffect(() => {
     const map = mapRef.current;
@@ -738,6 +799,24 @@ export function FbusMapLibreMap({
         className={`w-full ${heightClass}`}
         aria-label="Bản đồ tuyến và trạm F-BUS TP. Thủ Đức"
       />
+      <button
+        type="button"
+        onClick={() => setViewMode((prev) => (prev === "2d" ? "3d" : "2d"))}
+        aria-pressed={viewMode === "3d"}
+        title={viewMode === "3d" ? "Chuyển về góc nhìn 2D" : "Xem tuyến & tòa nhà 3D"}
+        className={`absolute right-3 top-3 z-10 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold shadow-md backdrop-blur-md transition ${
+          viewMode === "3d"
+            ? "border-[#F37021] bg-[#F37021] text-white hover:bg-[#DC5F14]"
+            : "border-slate-200 bg-white/95 text-[#0F172A] hover:border-[#F37021] hover:text-[#F37021]"
+        }`}
+      >
+        {viewMode === "3d" ? (
+          <Box className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <Layers className="h-3.5 w-3.5 text-[#F37021]" aria-hidden="true" />
+        )}
+        <span>{viewMode === "3d" ? "Đang xem 3D" : "Xem 3D"}</span>
+      </button>
     </div>
   );
 }

@@ -67,6 +67,8 @@ export default function TripsPage() {
   const [pinTarget, setPinTarget] = useState<PinTarget>(null);
   const [mobileView, setMobileView] = useState<"list" | "map">("list");
   const [mapPanelMode, setMapPanelMode] = useState<"route" | "live3d">("route");
+  const [live3dScope, setLive3dScope] = useState<"focus" | "all">("focus");
+  const [activeBookedTickets, setActiveBookedTickets] = useState<MyTicketItem[]>([]);
 
   useEffect(() => {
     if (pinTarget) {
@@ -167,6 +169,18 @@ export default function TripsPage() {
         const activeTickets = Array.isArray(activeRes)
           ? activeRes
           : (activeRes.reservations ?? []);
+
+        const bookedForLive = activeTickets.filter(
+          (t) => t.status === "CONFIRMED" || t.status === "BOARDED",
+        );
+        bookedForLive.sort((a, b) => {
+          if (a.status === "BOARDED" && b.status !== "BOARDED") return -1;
+          if (b.status === "BOARDED" && a.status !== "BOARDED") return 1;
+          return (
+            Date.parse(a.tripInfo.departureTime) - Date.parse(b.tripInfo.departureTime)
+          );
+        });
+        setActiveBookedTickets(bookedForLive);
 
         const activeByTripId = new Map<string, MyTicketItem>();
         for (const ticket of activeTickets) {
@@ -719,16 +733,134 @@ export default function TripsPage() {
                 </div>
               </div>
 
-              {mapPanelMode === "live3d" ? (
-                <GpsBusEmbedFrame
-                  tripId={previewTrip?.tripId ?? null}
-                  vehicleCode={previewTrip?.vehicleCode ?? null}
-                  theme="light"
-                  view="3d"
-                  follow={Boolean(previewTrip)}
-                  heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
-                />
-              ) : (
+              {mapPanelMode === "live3d" ? (() => {
+                const primaryBooked = activeBookedTickets[0] ?? null;
+                const selectedFbusLeg =
+                  selectedOption?.legs.find(
+                    (leg) => leg.mode === "FBUS" && (leg.tripId || leg.vehicleCode),
+                  ) ?? null;
+
+                const hasFocusTarget = Boolean(previewTrip || selectedOption || primaryBooked);
+                const useFocus = live3dScope === "focus" && hasFocusTarget;
+
+                const embedTripId = !useFocus
+                  ? null
+                  : previewTrip
+                    ? previewTrip.tripId
+                    : selectedFbusLeg
+                      ? selectedFbusLeg.tripId
+                      : primaryBooked
+                        ? primaryBooked.tripInfo.id
+                        : null;
+                const embedVehicleCode = !useFocus
+                  ? null
+                  : previewTrip
+                    ? previewTrip.vehicleCode
+                    : selectedFbusLeg
+                      ? selectedFbusLeg.vehicleCode
+                      : primaryBooked
+                        ? (primaryBooked.tripInfo.vehicleCode ?? null)
+                        : null;
+                const embedBoardStop = !useFocus
+                  ? null
+                  : previewTrip
+                    ? null
+                    : selectedFbusLeg
+                      ? selectedFbusLeg.boardingStopOrder
+                      : primaryBooked
+                        ? (primaryBooked.boardingStopOrder ?? null)
+                        : null;
+                const embedAlightStop = !useFocus
+                  ? null
+                  : previewTrip
+                    ? null
+                    : selectedFbusLeg
+                      ? selectedFbusLeg.alightingStopOrder
+                      : primaryBooked
+                        ? (primaryBooked.alightingStopOrder ?? null)
+                        : null;
+                const embedTicketStatus = !useFocus
+                  ? null
+                  : !previewTrip && !selectedOption && primaryBooked
+                    ? primaryBooked.status
+                    : null;
+
+                const focusLabel = previewTrip
+                  ? `Chuyến đang xem (Xe ${previewTrip.vehicleCode})`
+                  : selectedOption
+                    ? `${selectedOption.label}${selectedFbusLeg?.vehicleCode ? ` · Xe ${selectedFbusLeg.vehicleCode}` : ""}`
+                    : primaryBooked
+                      ? `Chuyến đã đặt${primaryBooked.tripInfo.vehicleCode ? ` · Xe ${primaryBooked.tripInfo.vehicleCode}` : ""}${primaryBooked.status === "BOARDED" ? " · Đã lên xe" : ""}`
+                      : null;
+
+                return (
+                  <div className="space-y-2.5">
+                    {hasFocusTarget && focusLabel && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]">
+                        <span className="truncate font-semibold text-slate-700">
+                          {useFocus ? focusLabel : "Đang hiển thị toàn bộ đoàn xe"}
+                        </span>
+                        <div className="inline-flex shrink-0 rounded-lg border border-slate-200 bg-white p-0.5 font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setLive3dScope("focus")}
+                            className={`cursor-pointer rounded-md px-2 py-1 transition ${
+                              useFocus
+                                ? "bg-[#F37021] text-white"
+                                : "text-slate-600 hover:text-[#0F172A]"
+                            }`}
+                          >
+                            {selectedOption
+                              ? "Tuyến đang tìm"
+                              : previewTrip
+                                ? "Chuyến đang xem"
+                                : "Chuyến đã đặt"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLive3dScope("all")}
+                            className={`cursor-pointer rounded-md px-2 py-1 transition ${
+                              !useFocus
+                                ? "bg-[#0F172A] text-white"
+                                : "text-slate-600 hover:text-[#0F172A]"
+                            }`}
+                          >
+                            Toàn đoàn xe
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <GpsBusEmbedFrame
+                      tripId={embedTripId}
+                      vehicleCode={embedVehicleCode}
+                      boardStop={embedBoardStop}
+                      alightStop={embedAlightStop}
+                      ticketStatus={embedTicketStatus}
+                      syncedOption={useFocus && !previewTrip ? selectedOption : null}
+                      source="live"
+                      theme="light"
+                      view="3d"
+                      follow={Boolean(useFocus && (embedTripId || embedVehicleCode) && !selectedOption)}
+                      heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
+                      onSelectStopFromEmbed={(locId, stopName) => {
+                        const matched =
+                          locations.find((l) => l.id === locId) ??
+                          locations.find(
+                            (l) =>
+                              l.name.trim().toLowerCase() === stopName.trim().toLowerCase(),
+                          );
+                        if (matched) {
+                          setPreviewTripId(null);
+                          setOriginId(matched.id);
+                          setMapStopTrigger((c) => c + 1);
+                          setLive3dScope("focus");
+                        }
+                      }}
+                    />
+                  </div>
+                );
+              })() : (
                 <DynamicFbusMap
                   locations={locations}
                   liveTrips={liveTrips}

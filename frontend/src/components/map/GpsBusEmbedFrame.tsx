@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, Gauge, Radio } from "lucide-react";
+import type { RoutingOptionItem } from "@/types/student";
 
 export interface GpsBusTelemetryVehicle {
   tripId: string;
@@ -22,6 +23,13 @@ interface GpsBusTelemetryMessage {
   vehicles: GpsBusTelemetryVehicle[];
 }
 
+interface GpsBusStopSelectedMessage {
+  source: "gps-bus-embed";
+  type: "GPS_BUS_STOP_SELECTED";
+  locationId: string;
+  name: string;
+}
+
 export const DEFAULT_GPS_BUS_URL = "https://gps-bus-xi.vercel.app";
 
 export function getGpsBusBaseUrl(): string {
@@ -38,6 +46,11 @@ function formatArrivalMinutes(seconds: number | null): string | null {
 export interface GpsBusEmbedFrameProps {
   tripId?: string | null;
   vehicleCode?: string | null;
+  boardStop?: number | null;
+  alightStop?: number | null;
+  ticketStatus?: string | null;
+  syncedOption?: RoutingOptionItem | null;
+  source?: "live" | "auto";
   theme?: "light" | "dark";
   view?: "3d" | "2d";
   follow?: boolean;
@@ -45,11 +58,17 @@ export interface GpsBusEmbedFrameProps {
   showTelemetryBar?: boolean;
   showExternalLink?: boolean;
   onTelemetryUpdate?: (vehicle: GpsBusTelemetryVehicle | null) => void;
+  onSelectStopFromEmbed?: (locationId: string, name: string) => void;
 }
 
 export function GpsBusEmbedFrame({
   tripId,
   vehicleCode,
+  boardStop,
+  alightStop,
+  ticketStatus,
+  syncedOption = null,
+  source = "live",
   theme = "light",
   view = "3d",
   follow,
@@ -57,11 +76,25 @@ export function GpsBusEmbedFrame({
   showTelemetryBar = true,
   showExternalLink = false,
   onTelemetryUpdate,
+  onSelectStopFromEmbed,
 }: GpsBusEmbedFrameProps) {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [latest, setLatest] = useState<GpsBusTelemetryVehicle | null>(null);
   const [vehicleCount, setVehicleCount] = useState<number>(0);
 
+  const onTelemetryRef = useRef(onTelemetryUpdate);
+  const onSelectStopRef = useRef(onSelectStopFromEmbed);
+  onTelemetryRef.current = onTelemetryUpdate;
+  onSelectStopRef.current = onSelectStopFromEmbed;
+
   const baseUrl = useMemo(() => getGpsBusBaseUrl(), []);
+  const targetOrigin = useMemo(() => {
+    try {
+      return new URL(baseUrl).origin;
+    } catch {
+      return "*";
+    }
+  }, [baseUrl]);
 
   const iframeSrc = useMemo(() => {
     const params = new URLSearchParams({
@@ -69,10 +102,48 @@ export function GpsBusEmbedFrame({
       view,
       follow: String(follow ?? Boolean(tripId || vehicleCode)),
     });
+    if (source === "live") params.set("source", "live");
     if (tripId?.trim()) params.set("tripId", tripId.trim());
     if (vehicleCode?.trim()) params.set("vehicleCode", vehicleCode.trim());
+    if (boardStop != null && boardStop >= 1) params.set("boardStop", String(boardStop));
+    if (alightStop != null && alightStop >= 1) params.set("alightStop", String(alightStop));
+    if (ticketStatus?.trim()) params.set("ticketStatus", ticketStatus.trim());
     return `${baseUrl}/embed?${params.toString()}`;
-  }, [baseUrl, theme, view, follow, tripId, vehicleCode]);
+  }, [baseUrl, source, theme, view, follow, tripId, vehicleCode, boardStop, alightStop, ticketStatus]);
+
+  const pushRouteSyncToIframe = useCallback(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage(
+        {
+          source: "fbus-parent",
+          type: "FBUS_ROUTE_SYNC",
+          optionLabel: syncedOption?.label ?? null,
+          badge: syncedOption?.badge ?? null,
+          boardingStopOrder: boardStop ?? null,
+          alightingStopOrder: alightStop ?? null,
+          ticketStatus: ticketStatus ?? null,
+          legs: (syncedOption?.legs ?? []).map((leg) => ({
+            mode: leg.mode,
+            routeName: leg.routeName,
+            fromName: leg.fromName,
+            toName: leg.toName,
+            boardingStopOrder: leg.boardingStopOrder,
+            alightingStopOrder: leg.alightingStopOrder,
+            durationMins: leg.durationMins,
+            distanceKm: leg.distanceKm,
+            path: leg.path ?? [],
+            fullRoutePath: leg.fullRoutePath ?? null,
+            fullRouteStops: leg.fullRouteStops ?? null,
+          })),
+        },
+        targetOrigin,
+      );
+    } catch {
+      // Ignore cross-origin timing error before iframe is ready
+    }
+  }, [syncedOption, boardStop, alightStop, ticketStatus, targetOrigin]);
 
   useEffect(() => {
     setLatest(null);
@@ -80,33 +151,39 @@ export function GpsBusEmbedFrame({
   }, [iframeSrc]);
 
   useEffect(() => {
-    let allowedOrigin: string;
-    try {
-      allowedOrigin = new URL(baseUrl).origin;
-    } catch {
-      return;
-    }
+    pushRouteSyncToIframe();
+    // Re-send once shortly after mount in case iframe finished hydration slightly after load
+    const timer = window.setTimeout(pushRouteSyncToIframe, 900);
+    return () => window.clearTimeout(timer);
+  }, [pushRouteSyncToIframe, iframeSrc]);
+
+  useEffect(() => {
+    if (targetOrigin === "*") return;
 
     const handleMessage = (event: MessageEvent<unknown>) => {
-      if (event.origin !== allowedOrigin) return;
-      const data = event.data as Partial<GpsBusTelemetryMessage> | null;
-      if (
-        !data ||
-        data.source !== "gps-bus-embed" ||
-        data.type !== "GPS_BUS_TELEMETRY_UPDATE" ||
-        !Array.isArray(data.vehicles)
+      if (event.origin !== targetOrigin) return;
+      if (!event.data || typeof event.data !== "object") return;
+      const raw = event.data as Record<string, unknown>;
+      if (raw.source !== "gps-bus-embed") return;
+
+      if (raw.type === "GPS_BUS_TELEMETRY_UPDATE" && Array.isArray(raw.vehicles)) {
+        const vehicles = raw.vehicles as GpsBusTelemetryVehicle[];
+        const primary = vehicles[0] ?? null;
+        setLatest(primary);
+        setVehicleCount(vehicles.length);
+        onTelemetryRef.current?.(primary);
+      } else if (
+        raw.type === "GPS_BUS_STOP_SELECTED" &&
+        typeof raw.locationId === "string" &&
+        typeof raw.name === "string"
       ) {
-        return;
+        onSelectStopRef.current?.(raw.locationId, raw.name);
       }
-      const primary = data.vehicles[0] ?? null;
-      setLatest(primary);
-      setVehicleCount(data.vehicles.length);
-      onTelemetryUpdate?.(primary);
     };
 
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [baseUrl, onTelemetryUpdate]);
+  }, [targetOrigin]);
 
   const arrivalText = formatArrivalMinutes(latest?.etaToNextStopSec ?? null);
 
@@ -114,8 +191,10 @@ export function GpsBusEmbedFrame({
     <div className="space-y-2">
       <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
         <iframe
+          ref={iframeRef}
           key={iframeSrc}
           src={iframeSrc}
+          onLoad={pushRouteSyncToIframe}
           title="Bản đồ 3D theo dõi xe F-BUS trực tuyến"
           className={`block w-full border-0 ${heightClass}`}
           loading="lazy"
@@ -158,7 +237,7 @@ export function GpsBusEmbedFrame({
           ) : (
             <span className="inline-flex items-center gap-1.5 text-slate-500">
               <Radio className="h-3 w-3 text-[#F37021]" aria-hidden="true" />
-              Đang kết nối tín hiệu vị trí xe trực tuyến...
+              Đang đồng bộ vị trí xe trực tuyến...
             </span>
           )}
 
