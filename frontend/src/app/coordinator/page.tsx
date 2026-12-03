@@ -598,13 +598,13 @@ export default function CoordinatorPage() {
     );
   }
 
-  const switchView = useCallback((nextView: CoordinatorView) => {
+  function switchView(nextView: CoordinatorView) {
     setViewMode(nextView);
     if (typeof window !== "undefined") {
       const nextUrl = nextView === "manage" ? "/coordinator" : `/coordinator?view=${nextView}`;
       window.history.replaceState(null, "", nextUrl);
     }
-  }, []);
+  }
 
   const navItems: OpsNavItem[] = [
     {
