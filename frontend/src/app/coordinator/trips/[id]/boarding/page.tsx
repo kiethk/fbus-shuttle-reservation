@@ -720,7 +720,10 @@ export default function BoardingPage() {
         tripId={tripId}
         prompt={walkInPrompt}
         currentStopOrder={roster.trip.currentBoardingStopOrder ?? 1}
-        onClose={() => setWalkInPrompt(null)}
+        onClose={() => {
+          setWalkInPrompt(null);
+          void loadRoster();
+        }}
         onPaidCash={(ticketCode, fullName, studentId, amount) => {
           setWalkInPrompt(null);
           playScanBeep("success");

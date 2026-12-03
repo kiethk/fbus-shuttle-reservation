@@ -144,7 +144,10 @@ public class BoardingService {
                     noShowCount++;
                     confirmed.add(toConfirmedItem(r, stopNameByOrder, trip));
                 }
-                case PENDING_PAYMENT -> occupiedCount++;
+                case PENDING_PAYMENT -> {
+                    occupiedCount++;
+                    confirmed.add(toConfirmedItem(r, stopNameByOrder, trip));
+                }
                 case WAITLISTED -> waitlistedRaw.add(r);
                 case CANCELLED, EXPIRED -> { }
             }
@@ -257,7 +260,14 @@ public class BoardingService {
                 action = "WAITLIST_BOARDED";
             }
             case BOARDED -> throw new ApiException(HttpStatus.CONFLICT, "Sinh viên đã lên xe");
-            case PENDING_PAYMENT -> throw new ApiException(HttpStatus.CONFLICT, "Vé chưa hoàn tất thanh toán");
+            case PENDING_PAYMENT -> {
+                User stu = locked.getUser();
+                int price = configService.getInt("single_trip_price", 7000);
+                return new BoardingScanResponse(
+                        locked.getId(), "PAYMENT_REQUIRED", locked.getTicketCode(),
+                        stu.getStudentId(), stu.getFullName(), "PAYMENT_REQUIRED",
+                        stu.getWalletBalance(), price);
+            }
             case CANCELLED, NO_SHOW, EXPIRED -> throw new ApiException(HttpStatus.CONFLICT, "Vé không còn hiệu lực");
             default -> throw new ApiException(HttpStatus.CONFLICT, "Trạng thái vé không hợp lệ");
         }
@@ -441,7 +451,14 @@ public class BoardingService {
         User student = userRepo.findByStudentIdIgnoreCase(studentId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên " + studentId));
 
-        if (reservationRepo.existsByTripIdAndUserIdAndStatusIn(tripId, student.getId(), ACTIVE_STATUSES)) {
+        List<Reservation> existingActive = reservationRepo.findByTripAndStudentIdAndStatusIn(
+                tripId, student.getStudentId(), ACTIVE_STATUSES);
+        Reservation existingPending = existingActive.stream()
+                .filter(r -> r.getStatus() == ReservationStatus.PENDING_PAYMENT)
+                .findFirst()
+                .orElse(null);
+
+        if (!existingActive.isEmpty() && existingPending == null) {
             throw new ApiException(HttpStatus.CONFLICT, "Sinh viên đã có vé trên chuyến này");
         }
 
@@ -454,16 +471,27 @@ public class BoardingService {
                 : Math.max(1, Math.min(trip.getCurrentBoardingStopOrder(), lastStopOrder - 1));
         int alightingOrder = req.alightingStopOrder() != null ? req.alightingStopOrder() : lastStopOrder;
 
-        List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
-        if (SegmentOccupancyHelper.maxOccupiedOnRange(occupied, boardingOrder, alightingOrder) >= trip.getCapacity()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ trên chặng này");
+        if (existingPending == null) {
+            List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
+            if (SegmentOccupancyHelper.maxOccupiedOnRange(occupied, boardingOrder, alightingOrder) >= trip.getCapacity()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ trên chặng này");
+            }
         }
 
         int price = configService.getInt("single_trip_price", 7000);
         if ("CASH".equals(method)) {
-            Reservation created = createWalkInReservation(
-                    trip, student, stops, boardingOrder, alightingOrder,
-                    ReservationStatus.BOARDED, "SINGLE_TRIP", price, now);
+            Reservation created;
+            if (existingPending != null) {
+                existingPending.setStatus(ReservationStatus.BOARDED);
+                existingPending.setPaidAmount(price);
+                existingPending.setPaymentExpiresAt(null);
+                existingPending.setBoardedAt(now);
+                created = reservationRepo.save(existingPending);
+            } else {
+                created = createWalkInReservation(
+                        trip, student, stops, boardingOrder, alightingOrder,
+                        ReservationStatus.BOARDED, "SINGLE_TRIP", price, now);
+            }
             Map<String, Object> resp = new java.util.LinkedHashMap<>();
             resp.put("action", "WALK_IN_CASH");
             resp.put("reservationId", created.getId());
@@ -475,11 +503,17 @@ public class BoardingService {
         }
 
         if ("QR".equals(method)) {
-            Reservation pending = createWalkInReservation(
-                    trip, student, stops, boardingOrder, alightingOrder,
-                    ReservationStatus.PENDING_PAYMENT, "SINGLE_TRIP", 0, now);
-            pending.setPaymentExpiresAt(now.plus(Duration.ofMinutes(5)));
-            pending = reservationRepo.saveAndFlush(pending);
+            Reservation pending;
+            if (existingPending != null) {
+                existingPending.setPaymentExpiresAt(now.plus(Duration.ofMinutes(5)));
+                pending = reservationRepo.saveAndFlush(existingPending);
+            } else {
+                pending = createWalkInReservation(
+                        trip, student, stops, boardingOrder, alightingOrder,
+                        ReservationStatus.PENDING_PAYMENT, "SINGLE_TRIP", 0, now);
+                pending.setPaymentExpiresAt(now.plus(Duration.ofMinutes(5)));
+                pending = reservationRepo.saveAndFlush(pending);
+            }
 
             CheckoutResponse checkout = passService.checkoutSingleTrip(student, pending.getId());
             Map<String, Object> resp = new java.util.LinkedHashMap<>();

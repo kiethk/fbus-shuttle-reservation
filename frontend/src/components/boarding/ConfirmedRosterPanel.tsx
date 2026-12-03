@@ -134,6 +134,11 @@ export function ConfirmedRosterPanel({
                       Đón: <strong className="text-slate-700">{p.boardingStopName}</strong>
                     </span>
                   )}
+                  {p.status === "PENDING_PAYMENT" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-[#EA580C]">
+                      Chờ chuyển khoản 7.000₫
+                    </span>
+                  )}
                   {p.status === "NO_SHOW" && (
                     <span className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
                       Vắng mặt (+1 vi phạm)
@@ -170,6 +175,18 @@ export function ConfirmedRosterPanel({
                         <span>Vắng mặt</span>
                       </button>
                     </>
+                  )}
+
+                  {p.status === "PENDING_PAYMENT" && (
+                    <button
+                      type="button"
+                      disabled={submitting || !isBoardingOpen}
+                      onClick={() => onScanIdentifier(p.studentId)}
+                      className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-[#EA580C] px-3.5 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
+                    >
+                      <UserCheck className="h-3.5 w-3.5" />
+                      <span>Mở lại QR / Thu tiền</span>
+                    </button>
                   )}
 
                   {p.status === "NO_SHOW" && (

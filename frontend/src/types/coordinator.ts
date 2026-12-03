@@ -93,7 +93,7 @@ export interface RosterPassenger {
   studentId: string;
   fullName: string;
   ticketCode: string;
-  status: "CONFIRMED" | "BOARDED" | "NO_SHOW";
+  status: "CONFIRMED" | "BOARDED" | "NO_SHOW" | "PENDING_PAYMENT";
   entryType?: "BOOKED" | "WALK_IN";
   boardedAt?: string | null;
   noShowAt?: string | null;
