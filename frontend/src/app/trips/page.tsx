@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Bus, Radio, RefreshCw } from "lucide-react";
+import { AlertCircle, Bus, List, Map as MapIcon, Radio, RefreshCw } from "lucide-react";
 import { StudentShell } from "@/components/layout/StudentShell";
 import { DynamicFbusMap } from "@/components/map/DynamicFbusMap";
 import { StrikeAppealBanner } from "@/components/notifications/StrikeAppealBanner";
@@ -64,6 +64,7 @@ export default function TripsPage() {
   const [userPin, setUserPin] = useState<{ lat: number; lng: number } | null>(null);
   const [destPin, setDestPin] = useState<{ lat: number; lng: number } | null>(null);
   const [pinTarget, setPinTarget] = useState<PinTarget>(null);
+  const [mobileView, setMobileView] = useState<"list" | "map">("list");
 
   const handleSelectOption = useCallback((opt: RoutingOptionItem | null) => {
     setPreviewTripId(null);
@@ -396,8 +397,8 @@ export default function TripsPage() {
         )}
 
         {/* 2-Column Unified Transit Search + Locked-Bounds Live Leaflet Map */}
-        <div className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
-          <div className="space-y-6">
+        <div className="grid gap-4 sm:gap-6 xl:grid-cols-[1.08fr_0.92fr]">
+          <div className="space-y-4 sm:space-y-6">
             <RouteFinderPanel
               locations={locations}
               date={date}
@@ -410,7 +411,10 @@ export default function TripsPage() {
               selectedOption={selectedOption}
               onDateChange={setDate}
               onOriginChange={setOriginId}
-              onStartPinMode={(target) => setPinTarget(target)}
+              onStartPinMode={(target) => {
+                setPinTarget(target);
+                setMobileView("map");
+              }}
               onUseCurrentGps={handleUseCurrentGps}
               onClearPin={(target) => {
                 if (target === "destination") setDestPin(null);
@@ -464,23 +468,67 @@ export default function TripsPage() {
               }}
             />
 
-            <div className="space-y-2.5">
-              <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-end">
-                <div>
-                  <h2 className="font-display text-lg font-extrabold tracking-tight text-[#0F172A] sm:text-xl">
-                    Lịch chạy xe buýt F-BUS
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {filteredTrips.length} chuyến phù hợp
-                    {minTimeFilter ? ` | Từ ${minTimeFilter} trở đi` : ""}
-                  </p>
-                </div>
+            {/* Mobile-only (< xl) segmented switcher: Danh sách chuyến | Bản đồ tuyến */}
+            <div
+              role="tablist"
+              aria-label="Chế độ xem trên di động"
+              className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 xl:hidden"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileView === "list"}
+                onClick={() => setMobileView("list")}
+                className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl text-xs font-bold transition ${
+                  mobileView === "list"
+                    ? "bg-[#0F172A] text-white"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <List className="h-4 w-4" aria-hidden="true" />
+                <span>Danh sách ({filteredTrips.length})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileView === "map"}
+                onClick={() => setMobileView("map")}
+                className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl text-xs font-bold transition ${
+                  mobileView === "map"
+                    ? "bg-[#0F172A] text-white"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <MapIcon className="h-4 w-4" aria-hidden="true" />
+                <span>Bản đồ tuyến</span>
+                {(previewTrip || selectedOption || pinTarget) && (
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      mobileView === "map" ? "bg-[#EA580C]" : "bg-[#2563EB]"
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+            <div className={mobileView === "map" ? "hidden space-y-4 xl:block" : "space-y-4"}>
+              <div className="space-y-2.5">
+                <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-end">
+                  <div>
+                    <h2 className="font-display text-lg font-extrabold tracking-tight text-[#0F172A] sm:text-xl">
+                      Lịch chạy xe buýt F-BUS
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {filteredTrips.length} chuyến phù hợp
+                      {minTimeFilter ? ` | Từ ${minTimeFilter} trở đi` : ""}
+                    </p>
+                  </div>
+
                   <div
                     role="tablist"
                     aria-label="Lọc theo chiều đi"
-                    className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold"
+                    className="grid w-full grid-cols-3 rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold sm:inline-flex sm:w-auto sm:shrink-0"
                   >
                     {(
                       [
@@ -498,7 +546,7 @@ export default function TripsPage() {
                           setDirectionFilter(opt.id);
                           setCurrentPage(1);
                         }}
-                        className={`min-h-8 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
+                        className={`min-h-9 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 transition sm:min-h-8 ${
                           directionFilter === opt.id
                             ? "bg-[#0F172A] text-white"
                             : "text-slate-600 hover:bg-slate-50 hover:text-[#0F172A]"
@@ -510,82 +558,93 @@ export default function TripsPage() {
                   </div>
                 </div>
               </div>
+
+              {loadingTrips ? (
+                <div className="space-y-4">
+                  {[1, 2, 3].map((i) => (
+                    <TripCardSkeleton key={i} />
+                  ))}
+                </div>
+              ) : filteredTrips.length === 0 ? (
+                <div className="fbus-card rounded-3xl p-10 text-center">
+                  <Bus className="mx-auto h-10 w-10 text-slate-300" aria-hidden="true" />
+                  <p className="mt-3 font-display text-base font-bold text-[#0F172A]">
+                    Chưa có chuyến mở đăng ký phù hợp bộ lọc
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Thử chuyển sang mục &ldquo;Tất cả&rdquo; hoặc chọn ngày / giờ đi khác.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {paginatedTrips.map(({ trip, matchBadge }) => (
+                    <TripCard
+                      key={trip.id}
+                      trip={trip}
+                      payingTripId={payingTripId}
+                      disabled={Boolean(selectedTrip)}
+                      matchBadge={matchBadge}
+                      isPreviewed={
+                        previewTripId
+                          ? previewTripId === trip.id
+                          : suggestedTripIds.has(trip.id)
+                      }
+                      onPreviewOnMap={
+                        liveByTripId.has(trip.id)
+                          ? () => {
+                              const willOpen = previewTripId !== trip.id;
+                              setPreviewTripId(willOpen ? trip.id : null);
+                              if (willOpen && typeof window !== "undefined" && window.innerWidth < 1280) {
+                                setMobileView("map");
+                                window.scrollTo({ top: 0, behavior: "smooth" });
+                              }
+                            }
+                          : undefined
+                      }
+                      onBook={(t) => {
+                        setSelectedSegment(null);
+                        setSelectedTrip(t);
+                      }}
+                      onPayPending={handlePayPending}
+                    />
+                  ))}
+
+                  {totalPages > 1 && (
+                    <div className="flex items-center justify-between gap-2 pt-2">
+                      <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:h-9"
+                      >
+                        ← Trang trước
+                      </button>
+
+                      <span className="font-mono text-xs font-semibold text-slate-600">
+                        Trang {safePage} / {totalPages}
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:h-9"
+                      >
+                        Trang sau →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-
-            {loadingTrips ? (
-              <div className="space-y-4">
-                {[1, 2, 3].map((i) => (
-                  <TripCardSkeleton key={i} />
-                ))}
-              </div>
-            ) : filteredTrips.length === 0 ? (
-              <div className="fbus-card rounded-3xl p-10 text-center">
-                <Bus className="mx-auto h-10 w-10 text-slate-300" aria-hidden="true" />
-                <p className="mt-3 font-display text-base font-bold text-[#0F172A]">
-                  Chưa có chuyến mở đăng ký phù hợp bộ lọc
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Thử chuyển sang mục &ldquo;Tất cả&rdquo; hoặc chọn ngày / giờ đi khác.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3.5">
-                {paginatedTrips.map(({ trip, matchBadge }) => (
-                  <TripCard
-                    key={trip.id}
-                    trip={trip}
-                    payingTripId={payingTripId}
-                    disabled={Boolean(selectedTrip)}
-                    matchBadge={matchBadge}
-                    isPreviewed={
-                      previewTripId
-                        ? previewTripId === trip.id
-                        : suggestedTripIds.has(trip.id)
-                    }
-                    onPreviewOnMap={
-                      liveByTripId.has(trip.id)
-                        ? () => setPreviewTripId((cur) => (cur === trip.id ? null : trip.id))
-                        : undefined
-                    }
-                    onBook={(t) => {
-                      setSelectedSegment(null);
-                      setSelectedTrip(t);
-                    }}
-                    onPayPending={handlePayPending}
-                  />
-                ))}
-
-                {totalPages > 1 && (
-                  <div className="flex items-center justify-between gap-2 pt-2">
-                    <button
-                      type="button"
-                      disabled={safePage <= 1}
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      ← Trang trước
-                    </button>
-
-                    <span className="font-mono text-xs font-semibold text-slate-600">
-                      Trang {safePage} / {totalPages}
-                    </span>
-
-                    <button
-                      type="button"
-                      disabled={safePage >= totalPages}
-                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                      className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      Trang sau →
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
 
-          <aside className="xl:sticky xl:top-6 xl:self-start space-y-3">
-            <div className="fbus-card rounded-2xl p-4 space-y-3">
+          <aside
+            className={`${
+              mobileView === "list" ? "hidden xl:block" : "block"
+            } xl:sticky xl:top-6 xl:self-start space-y-3`}
+          >
+            <div className="fbus-card rounded-2xl p-3.5 sm:p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display text-sm font-extrabold text-[#0F172A]">
@@ -623,6 +682,7 @@ export default function TripsPage() {
                     setUserPin({ lat, lng });
                   }
                   setPinTarget(null);
+                  setMobileView("list");
                 }}
                 onDragOriginPin={(lat, lng) => {
                   setPreviewTripId(null);
@@ -643,8 +703,9 @@ export default function TripsPage() {
                   setPreviewTripId(null);
                   setOriginId(locId);
                   setMapStopTrigger((c) => c + 1);
+                  setMobileView("list");
                 }}
-                heightClass="h-[540px]"
+                heightClass="h-[62vh] min-h-[380px] max-h-[540px] xl:h-[540px]"
               />
             </div>
           </aside>

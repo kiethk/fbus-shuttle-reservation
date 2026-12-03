@@ -201,16 +201,16 @@ export function RouteFinderPanel({
   }
 
   return (
-    <section className="fbus-card rounded-2xl p-5 space-y-4">
+    <section className="fbus-card rounded-2xl p-4 sm:p-5 space-y-3.5 sm:space-y-4">
       <div>
-        <h2 className="font-display text-lg font-extrabold text-[#0F172A]">
+        <h2 className="font-display text-base font-extrabold text-[#0F172A] sm:text-lg">
           Tìm lộ trình &amp; Chuyến xe F-BUS
         </h2>
       </div>
 
       {/* ONE Unified Search Form */}
       <form onSubmit={handleUnifiedSubmit} className="space-y-3">
-        <div className="grid items-end gap-2.5 sm:grid-cols-[1fr_auto_1fr]">
+        <div className="relative grid items-end gap-2.5 sm:grid-cols-[1fr_auto_1fr]">
           <LocationCombobox
             label="Điểm xuất phát"
             placeholder="Gõ tìm trạm, KTX, ga Metro..."
@@ -236,6 +236,19 @@ export function RouteFinderPanel({
             <ArrowLeftRight className="h-4 w-4" />
           </button>
 
+          {/* Compact mobile swap trigger positioned between origin & destination */}
+          <div className="flex items-center justify-end -my-1.5 sm:hidden">
+            <button
+              type="button"
+              onClick={handleSwap}
+              aria-label="Đảo chiều điểm xuất phát và điểm đến"
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-bold text-slate-600 active:bg-blue-50 active:text-[#2563EB]"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5 rotate-90" />
+              <span>Đảo chiều</span>
+            </button>
+          </div>
+
           <LocationCombobox
             label="Điểm đến"
             placeholder="Mặc định FPTU Campus..."
@@ -252,8 +265,8 @@ export function RouteFinderPanel({
           />
         </div>
 
-        <div className="flex flex-wrap items-end gap-2.5">
-          <div className="w-full sm:w-44">
+        <div className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap">
+          <div className="sm:w-44">
             <label
               htmlFor="unified-trip-date"
               className="mb-1.5 block whitespace-nowrap px-0.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase"
@@ -269,12 +282,12 @@ export function RouteFinderPanel({
                 min={todayIsoVN()}
                 value={date}
                 onChange={(e) => onDateChange(e.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-2.5 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
+                className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-2 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
               />
             </div>
           </div>
 
-          <div className="w-full sm:w-40">
+          <div className="sm:w-40">
             <label
               htmlFor="unified-trip-time"
               className="mb-1.5 flex items-center justify-between whitespace-nowrap px-0.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase"
@@ -297,7 +310,7 @@ export function RouteFinderPanel({
                 type="time"
                 value={departureTime}
                 onChange={(e) => setDepartureTime(e.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-2.5 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
+                className="h-10 w-full rounded-xl border border-slate-300 bg-white pr-2 pl-9 font-mono text-xs font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
               />
             </div>
           </div>
@@ -305,7 +318,7 @@ export function RouteFinderPanel({
           <button
             type="submit"
             disabled={loading}
-            className="ml-auto inline-flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:opacity-60"
+            className="col-span-2 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:opacity-60 sm:ml-auto sm:h-10 sm:w-auto"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" />

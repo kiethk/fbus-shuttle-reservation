@@ -478,6 +478,20 @@ export function FbusLeafletMap({
     containerRef.current.style.cursor = pinSelectMode ? "crosshair" : "";
   }, [pinSelectMode]);
 
+  // Re-measure Leaflet canvas whenever container switches from hidden -> visible (e.g. mobile Map tab)
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect && rect.width > 0 && rect.height > 0) {
+        mapRef.current?.invalidateSize();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
     <div className="fbus-multigo-map relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
       <div
