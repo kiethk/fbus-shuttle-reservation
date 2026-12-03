@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   Bus,
+  Clock,
   Eye,
   Fuel,
   Gauge,
@@ -23,9 +24,38 @@ const GPS_BUS_URL = (process.env.NEXT_PUBLIC_GPS_BUS_URL ?? "https://gps-bus-xi.
   "",
 );
 
+interface GpsBusVehiclePayload {
+  tripId?: string;
+  vehicleCode?: string;
+  routeCode?: string;
+  lat?: number;
+  lng?: number;
+  speedKmh?: number;
+  fuelLevelPct?: number;
+  currentStopOrder?: number;
+  headingDeg?: number;
+  nextStopName?: string | null;
+  status?: string;
+  manualTrafficJam?: boolean;
+  inRushHourHotspotId?: string | null;
+  lowFuelWarning?: boolean;
+  etaToNextStopSec?: number | null;
+  updatedAtMs?: number;
+}
+
+interface MergedFleetTripItem extends LiveFleetTripItem {
+  etaToNextStopSec?: number | null;
+  nextStopName?: string | null;
+}
+
 interface LiveFleetPanelProps {
   allowDepartStop?: boolean;
   allowedVehicleCodes?: string[];
+}
+
+function formatEtaLabel(sec: number): string {
+  if (sec < 60) return "Còn <1 phút";
+  return `Còn ~${Math.round(sec / 60)} phút`;
 }
 
 export function LiveFleetPanel({
@@ -34,6 +64,7 @@ export function LiveFleetPanel({
 }: LiveFleetPanelProps) {
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [liveTrips, setLiveTrips] = useState<LiveFleetTripItem[]>([]);
+  const [gpsVehicles, setGpsVehicles] = useState<GpsBusVehiclePayload[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyTripId, setBusyTripId] = useState<string | null>(null);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
@@ -45,9 +76,12 @@ export function LiveFleetPanel({
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [locRes, fleetRes] = await Promise.all([
+      const [locRes, fleetRes, gpsRes] = await Promise.all([
         apiFetch<{ locations?: LocationItem[] } | LocationItem[]>("/api/locations"),
         apiFetch<{ trips?: LiveFleetTripItem[] }>("/api/trips/live"),
+        fetch("/api/gps-proxy", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null) as Promise<{ ok?: boolean; vehicles?: GpsBusVehiclePayload[] } | null>,
       ]);
       setLocations(Array.isArray(locRes) ? locRes : (locRes.locations ?? []));
       const rawTrips = fleetRes.trips ?? [];
@@ -56,6 +90,9 @@ export function LiveFleetPanel({
         setLiveTrips(rawTrips.filter((t) => Boolean(t.vehicleCode && allowSet.has(t.vehicleCode))));
       } else {
         setLiveTrips(rawTrips);
+      }
+      if (gpsRes?.ok && Array.isArray(gpsRes.vehicles) && gpsRes.vehicles.length > 0) {
+        setGpsVehicles(gpsRes.vehicles);
       }
     } catch (err) {
       if (!silent) {
@@ -74,10 +111,128 @@ export function LiveFleetPanel({
     return () => window.clearInterval(timer);
   }, [loadData]);
 
+  // Real-time postMessage sync when the 3D map iframe is active
+  useEffect(() => {
+    let allowedOrigin = "";
+    try {
+      allowedOrigin = new URL(GPS_BUS_URL).origin;
+    } catch {
+      return;
+    }
+
+    function handleMessage(event: MessageEvent<unknown>) {
+      if (event.origin !== allowedOrigin) return;
+      const data = event.data as {
+        source?: string;
+        type?: string;
+        vehicles?: GpsBusVehiclePayload[];
+      } | null;
+      if (
+        !data ||
+        data.source !== "gps-bus-embed" ||
+        data.type !== "GPS_BUS_TELEMETRY_UPDATE" ||
+        !Array.isArray(data.vehicles) ||
+        data.vehicles.length === 0
+      ) {
+        return;
+      }
+
+      setGpsVehicles((prev) => {
+        const byKey = new Map<string, GpsBusVehiclePayload>();
+        for (const item of prev) {
+          const k = item.tripId || item.vehicleCode;
+          if (k) byKey.set(k, item);
+        }
+        for (const incoming of data.vehicles ?? []) {
+          const k = incoming.tripId || incoming.vehicleCode;
+          if (k) byKey.set(k, { ...byKey.get(k), ...incoming });
+        }
+        return Array.from(byKey.values());
+      });
+    }
+
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, []);
+
   const todayIso = todayIsoVN();
 
+  // Merge GPS-Bus external telemetry onto F-BUS trips (tripId match first, then nearest trip by vehicleCode)
+  const mergedTrips = useMemo<MergedFleetTripItem[]>(() => {
+    if (gpsVehicles.length === 0) return liveTrips;
+
+    const byTripId = new Map<string, GpsBusVehiclePayload>();
+    const fallbackByVehicle = new Map<string, GpsBusVehiclePayload>();
+    for (const v of gpsVehicles) {
+      if (v.tripId) byTripId.set(v.tripId, v);
+      if (v.vehicleCode && (v.status === "RUNNING" || v.status === "PAUSED")) {
+        fallbackByVehicle.set(v.vehicleCode, v);
+      }
+    }
+
+    // Pick at most one best-matching trip per vehicleCode when tripIds differ across environments
+    const bestTripForVehicle = new Map<string, string>();
+    const nowMs = Date.now();
+    for (const [vehicleCode, gv] of fallbackByVehicle.entries()) {
+      const candidates = liveTrips.filter((t) => t.vehicleCode === vehicleCode);
+      if (candidates.length === 0) continue;
+      candidates.sort((a, b) => {
+        const routeMatchA = gv.routeCode && a.routeCode === gv.routeCode ? 0 : 1;
+        const routeMatchB = gv.routeCode && b.routeCode === gv.routeCode ? 0 : 1;
+        if (routeMatchA !== routeMatchB) return routeMatchA - routeMatchB;
+        const distA = Math.abs(new Date(a.departureTime).getTime() - nowMs);
+        const distB = Math.abs(new Date(b.departureTime).getTime() - nowMs);
+        return distA - distB;
+      });
+      bestTripForVehicle.set(vehicleCode, candidates[0].tripId);
+    }
+
+    return liveTrips.map((trip) => {
+      const direct = byTripId.get(trip.tripId);
+      const fallback =
+        !direct && bestTripForVehicle.get(trip.vehicleCode) === trip.tripId
+          ? fallbackByVehicle.get(trip.vehicleCode)
+          : undefined;
+      const gps = direct ?? fallback;
+      if (!gps) return trip;
+
+      const isActiveSim =
+        gps.status === "RUNNING" || gps.status === "PAUSED" || (gps.speedKmh ?? 0) > 0;
+      const backendMs = trip.telemetryUpdatedAt ? new Date(trip.telemetryUpdatedAt).getTime() : 0;
+      const gpsMs = gps.updatedAtMs ?? 0;
+
+      if (!isActiveSim && trip.hasLiveTelemetry) return trip;
+      if (trip.hasLiveTelemetry && backendMs > gpsMs && gpsMs > 0) return trip;
+      if (!isActiveSim) return trip;
+
+      const speed = gps.speedKmh ?? trip.speedKmh;
+      const fuel = gps.fuelLevelPct ?? trip.fuelLevelPct;
+      const isTrafficJam = Boolean(
+        gps.manualTrafficJam ||
+          gps.inRushHourHotspotId ||
+          (speed != null && speed > 0 && speed < 12),
+      );
+      const isLowFuel = Boolean(gps.lowFuelWarning || (fuel != null && fuel <= 15));
+
+      return {
+        ...trip,
+        lat: gps.lat ?? trip.lat,
+        lng: gps.lng ?? trip.lng,
+        speedKmh: speed,
+        fuelLevelPct: fuel,
+        currentStopOrder: gps.currentStopOrder ?? trip.currentStopOrder,
+        headingDeg: gps.headingDeg ?? trip.headingDeg,
+        hasLiveTelemetry: true,
+        trafficJam: isTrafficJam,
+        lowFuel: isLowFuel,
+        etaToNextStopSec: gps.etaToNextStopSec ?? null,
+        nextStopName: gps.nextStopName ?? null,
+      };
+    });
+  }, [liveTrips, gpsVehicles]);
+
   const displayedTrips = useMemo(() => {
-    const filtered = liveTrips.filter((t) => {
+    const filtered = mergedTrips.filter((t) => {
       if (scopeWindow === "ALL") return true;
       const tripDateVN = new Intl.DateTimeFormat("sv-SE", {
         timeZone: "Asia/Ho_Chi_Minh",
@@ -97,11 +252,11 @@ export function LiveFleetPanel({
       if (liveA !== liveB) return liveA - liveB;
       return new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime();
     });
-  }, [liveTrips, scopeWindow, todayIso]);
+  }, [mergedTrips, scopeWindow, todayIso]);
 
   const previewTrip = useMemo(
-    () => liveTrips.find((t) => t.tripId === selectedTripId) ?? null,
-    [liveTrips, selectedTripId],
+    () => mergedTrips.find((t) => t.tripId === selectedTripId) ?? null,
+    [mergedTrips, selectedTripId],
   );
 
   async function handleDepartStop(trip: LiveFleetTripItem) {
@@ -343,19 +498,26 @@ export function LiveFleetPanel({
                     </p>
 
                     <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-700">
-                      <span className="inline-flex items-center gap-1">
+                      <span className="inline-flex items-center gap-1 font-mono">
                         <Gauge className="h-3.5 w-3.5 text-slate-400" />
                         {trip.speedKmh != null
                           ? `${Math.round(trip.speedKmh)} km/h`
                           : `${Math.round(trip.avgSpeedKmh)} km/h (TB)`}
                       </span>
-                      <span className="inline-flex items-center gap-1">
+                      <span className="inline-flex items-center gap-1 font-mono">
                         <Fuel className="h-3.5 w-3.5 text-slate-400" />
                         {trip.fuelLevelPct != null ? `${Math.round(trip.fuelLevelPct)}%` : "--"}
                       </span>
                       <span>
                         Trạm {trip.currentStopOrder ?? 1}/{trip.stops.length}
                       </span>
+                      {trip.etaToNextStopSec != null && trip.etaToNextStopSec > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[#2563EB]">
+                          <Clock className="h-3 w-3" />
+                          {formatEtaLabel(trip.etaToNextStopSec)}
+                          {trip.nextStopName ? ` tới ${trip.nextStopName}` : ""}
+                        </span>
+                      )}
                     </div>
 
                     {(trip.trafficJam || trip.lowFuel) && (
