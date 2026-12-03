@@ -2,19 +2,15 @@
 
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { QrScannerBox } from "@/components/boarding/QrScannerBox";
-import type { MobileTab, ScanResultBanner } from "@/types/coordinator";
+import type { ScanResultBanner } from "@/types/coordinator";
 
 interface BoardingInputColumnProps {
   canScan: boolean;
   submitting: boolean;
   availableSeats: number;
-  confirmedCountTotal: number;
-  waitlistCountTotal: number;
   scanBanner: ScanResultBanner | null;
   manualIdentifier: string;
   onManualIdentifierChange: (val: string) => void;
-  mobileTab: MobileTab;
-  onMobileTabChange: (tab: MobileTab) => void;
   onScanIdentifier: (identifier: string) => void;
 }
 
@@ -22,13 +18,9 @@ export function BoardingInputColumn({
   canScan,
   submitting,
   availableSeats,
-  confirmedCountTotal,
-  waitlistCountTotal,
   scanBanner,
   manualIdentifier,
   onManualIdentifierChange,
-  mobileTab,
-  onMobileTabChange,
   onScanIdentifier,
 }: BoardingInputColumnProps) {
   return (
@@ -58,7 +50,7 @@ export function BoardingInputColumn({
         </div>
       )}
 
-      {/* Unified 4-tier Check-in Input: Booked -> Waitlist -> F-BUS Pass -> Wallet 7k -> Cash/QR */}
+      {/* Unified 4-tier Check-in Input */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -96,32 +88,6 @@ export function BoardingInputColumn({
           </button>
         </div>
       </form>
-
-      {/* Mobile Tabs Switcher (2 clean tabs) */}
-      <div className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1 lg:hidden">
-        <button
-          type="button"
-          onClick={() => onMobileTabChange("CONFIRMED")}
-          className={`h-9 cursor-pointer rounded-xl text-xs font-bold transition ${
-            mobileTab === "CONFIRMED"
-              ? "bg-[#0F172A] text-white"
-              : "text-slate-600 hover:bg-slate-50"
-          }`}
-        >
-          Có chỗ ({confirmedCountTotal})
-        </button>
-        <button
-          type="button"
-          onClick={() => onMobileTabChange("WAITLIST")}
-          className={`h-9 cursor-pointer rounded-xl text-xs font-bold transition ${
-            mobileTab === "WAITLIST"
-              ? "bg-[#0F172A] text-white"
-              : "text-slate-600 hover:bg-slate-50"
-          }`}
-        >
-          Hàng chờ ({waitlistCountTotal})
-        </button>
-      </div>
     </div>
   );
 }

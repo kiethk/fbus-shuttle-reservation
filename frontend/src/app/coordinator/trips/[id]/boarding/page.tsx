@@ -503,20 +503,38 @@ export default function BoardingPage() {
     }
   }
 
-  const filteredConfirmed = useMemo(() => {
+  const isDeparted = roster ? roster.trip.status !== "OPEN" : false;
+
+  const displayedPassengers = useMemo(() => {
     if (!roster) return [];
     const q = searchQuery.trim().toLowerCase();
-    return roster.confirmed.filter((p) => {
-      if (passengerFilter !== "ALL" && p.status !== passengerFilter) return false;
-      if (stopFilterOrder !== null && (p.boardingStopOrder ?? 1) !== stopFilterOrder) return false;
-      if (!q) return true;
-      return (
-        p.studentId.toLowerCase().includes(q) ||
-        p.fullName.toLowerCase().includes(q) ||
-        p.ticketCode.toLowerCase().includes(q)
-      );
-    });
-  }, [roster, searchQuery, passengerFilter, stopFilterOrder]);
+    return roster.confirmed
+      .filter((p) => {
+        if (isDeparted) {
+          if (p.status !== "BOARDED" && p.status !== "NO_SHOW") return false;
+          if (passengerFilter !== "ALL" && p.status !== passengerFilter) return false;
+        } else {
+          // Live boarding: show ONLY students who boarded + pending walk-in QR payments
+          if (p.status !== "BOARDED" && p.status !== "PENDING_PAYMENT") return false;
+        }
+        if (stopFilterOrder !== null && (p.boardingStopOrder ?? 1) !== stopFilterOrder) return false;
+        if (!q) return true;
+        return (
+          p.studentId.toLowerCase().includes(q) ||
+          p.fullName.toLowerCase().includes(q) ||
+          p.ticketCode.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        // Pin PENDING_PAYMENT at top so coordinator never loses an open QR
+        if (a.status === "PENDING_PAYMENT" && b.status !== "PENDING_PAYMENT") return -1;
+        if (b.status === "PENDING_PAYMENT" && a.status !== "PENDING_PAYMENT") return 1;
+        // Newest boarded student at the very top
+        const ta = a.boardedAt ? new Date(a.boardedAt).getTime() : 0;
+        const tb = b.boardedAt ? new Date(b.boardedAt).getTime() : 0;
+        return tb - ta;
+      });
+  }, [roster, isDeparted, searchQuery, passengerFilter, stopFilterOrder]);
 
   if (!user || loading || !roster) {
     return (
@@ -544,7 +562,6 @@ export default function BoardingPage() {
     { key: "history", label: "Lịch sử vận hành", icon: History, href: "/coordinator?view=history" },
   ];
 
-  const isDeparted = roster.trip.status !== "OPEN";
   const pendingCount = Math.max(0, roster.stats.confirmedCount - roster.stats.boardedCount);
   const boardedPct = Math.min(
     100,
@@ -652,24 +669,17 @@ export default function BoardingPage() {
               canScan={!isDeparted && isBoardingOpen}
               submitting={submitting}
               availableSeats={roster.stats.availableSeats}
-              confirmedCountTotal={roster.confirmed.length}
-              waitlistCountTotal={roster.waitlist.length}
               scanBanner={scanBanner}
               manualIdentifier={manualIdentifier}
               onManualIdentifierChange={setManualIdentifier}
-              mobileTab={mobileTab}
-              onMobileTabChange={setMobileTab}
               onScanIdentifier={handleScanIdentifier}
             />
           )}
 
           <div className={`space-y-4 ${isDeparted ? "lg:col-span-12" : "lg:col-span-7"}`}>
             <ConfirmedRosterPanel
-              mobileTab={isDeparted ? "CONFIRMED" : mobileTab}
-              totalConfirmed={roster.confirmed.length}
-              filteredConfirmed={filteredConfirmed}
-              waitlist={roster.waitlist}
-              availableSeats={roster.stats.availableSeats}
+              totalShown={displayedPassengers.length}
+              filteredPassengers={displayedPassengers}
               isBoardingOpen={isBoardingOpen}
               isDeparted={isDeparted}
               submitting={submitting}
@@ -677,22 +687,8 @@ export default function BoardingPage() {
               onSearchChange={setSearchQuery}
               passengerFilter={passengerFilter}
               onFilterChange={setPassengerFilter}
-              onScanIdentifier={handleScanIdentifier}
-              onNoShow={handleNoShow}
-              onUndoNoShow={handleUndoNoShow}
+              onReopenPayment={(studentId) => void handleScanIdentifier(studentId)}
             />
-
-            {(!isDeparted || roster.waitlist.length > 0) && (
-              <WaitlistPanel
-                mobileTab={isDeparted ? "WAITLIST" : mobileTab}
-                waitlist={roster.waitlist}
-                availableSeats={roster.stats.availableSeats}
-                isBoardingOpen={isBoardingOpen}
-                isDeparted={isDeparted}
-                submitting={submitting}
-                onScanIdentifier={handleScanIdentifier}
-              />
-            )}
           </div>
         </div>
       </div>
