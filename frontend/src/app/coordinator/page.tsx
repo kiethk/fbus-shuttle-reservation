@@ -239,7 +239,10 @@ export default function CoordinatorPage() {
   }, [selectedTrip]);
 
   const activeLocations = useMemo(
-    () => locations.filter((l) => l.active).sort((a, b) => a.name.localeCompare(b.name, "vi")),
+    () =>
+      locations
+        .filter((l) => l.active !== false)
+        .sort((a, b) => a.name.localeCompare(b.name, "vi")),
     [locations],
   );
 
