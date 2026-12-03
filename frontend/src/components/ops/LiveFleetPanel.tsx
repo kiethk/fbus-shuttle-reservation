@@ -100,13 +100,15 @@ export function LiveFleetPanel({
       } else {
         setLiveTrips(rawTrips);
       }
-      if (gpsRes?.ok && Array.isArray(gpsRes.vehicles)) {
+      if (gpsRes?.ok && Array.isArray(gpsRes.vehicles) && gpsRes.vehicles.length > 0) {
         const allowSet =
           allowedVehicleCodes !== undefined ? new Set(allowedVehicleCodes) : null;
         const filteredGps = allowSet
           ? gpsRes.vehicles.filter((v) => Boolean(v.vehicleCode && allowSet.has(v.vehicleCode)))
           : gpsRes.vehicles;
-        setGpsVehicles(filteredGps);
+        if (filteredGps.length > 0) {
+          setGpsVehicles(filteredGps);
+        }
       }
     } catch (err) {
       if (!silent) {
@@ -306,7 +308,9 @@ export function LiveFleetPanel({
 
   const followVehicleCode =
     previewTrip?.vehicleCode ??
-    (allowedVehicleCodes && allowedVehicleCodes.length === 1 ? allowedVehicleCodes[0] : null);
+    (allowedVehicleCodes && allowedVehicleCodes.length > 0
+      ? (displayedTrips[0]?.vehicleCode ?? allowedVehicleCodes[0])
+      : null);
 
   async function handleDepartStop(trip: LiveFleetTripItem) {
     const currentStop = trip.currentStopOrder ?? 1;
