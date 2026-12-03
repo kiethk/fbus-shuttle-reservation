@@ -77,7 +77,7 @@ export function TripFilterBar({
               onChange={(e) => onOriginChange(e.target.value)}
               className="h-11 w-full rounded-xl border border-slate-300 bg-white pr-3 pl-10 text-sm font-semibold text-[#0F172A] outline-none transition focus:border-[#F37021] focus:ring-3 focus:ring-[#F37021]/15"
             >
-              <option value="">Tất cả điểm đón KTX &amp; Thủ Đức</option>
+              <option value="">Tất cả điểm đón</option>
               {locations.map((loc) => (
                 <option key={loc.id} value={loc.id}>
                   {loc.name}

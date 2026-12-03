@@ -122,7 +122,7 @@ export default function CoordinatorPage() {
       const qs = new URLSearchParams({ date: dateFilter });
       if (originFilter) qs.set("origin_id", originFilter);
       const tripRes = await apiFetch<CoordinatorTrip[] | { trips: CoordinatorTrip[] }>(
-        `/api/trips?${qs.toString()}`,
+        `/api/coordinator/trips?${qs.toString()}`,
       );
       const list = Array.isArray(tripRes) ? tripRes : tripRes.trips ?? [];
       setTrips(list);
@@ -205,10 +205,10 @@ export default function CoordinatorPage() {
   }, [selectedTrip]);
 
   const pickupLocations = useMemo(
-    () => locations.filter((l) => l.active && l.kind === "PICKUP_POINT"),
+    () => locations.filter((l) => l.active !== false && l.kind === "PICKUP_POINT"),
     [locations],
   );
-  const activeLocations = useMemo(() => locations.filter((l) => l.active), [locations]);
+  const activeLocations = useMemo(() => locations.filter((l) => l.active !== false), [locations]);
 
   const filteredTrips = useMemo(() => {
     return trips.filter((t) => {
@@ -552,12 +552,6 @@ export default function CoordinatorPage() {
       icon: ClipboardList,
       active: viewMode === "manage",
       onClick: () => setViewMode("manage"),
-    },
-    {
-      key: "boarding",
-      label: "Điểm danh Boarding",
-      icon: QrCode,
-      href: `/coordinator/trips/${firstBoardingTripId}/boarding`,
     },
     {
       key: "history",
@@ -1208,7 +1202,14 @@ export default function CoordinatorPage() {
                 <select
                   required
                   value={newOriginId}
-                  onChange={(e) => setNewOriginId(e.target.value)}
+                  onChange={(e) => {
+                    const nextOrigin = e.target.value;
+                    setNewOriginId(nextOrigin);
+                    if (nextOrigin === newDestId) {
+                      const fallbackDest = activeLocations.find((l) => l.id !== nextOrigin)?.id ?? "";
+                      setNewDestId(fallbackDest);
+                    }
+                  }}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium"
                 >
                   {pickupLocations.map((loc) => (
@@ -1227,11 +1228,13 @@ export default function CoordinatorPage() {
                   onChange={(e) => setNewDestId(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium"
                 >
-                  {activeLocations.map((loc) => (
-                    <option key={loc.id} value={loc.id}>
-                      {loc.name}
-                    </option>
-                  ))}
+                  {activeLocations
+                    .filter((loc) => loc.id !== newOriginId)
+                    .map((loc) => (
+                      <option key={loc.id} value={loc.id}>
+                        {loc.name}
+                      </option>
+                    ))}
                 </select>
               </label>
 

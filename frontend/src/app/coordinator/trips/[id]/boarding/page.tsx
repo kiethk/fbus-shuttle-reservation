@@ -562,13 +562,6 @@ export default function BoardingPage() {
       href: "/coordinator",
     },
     {
-      key: "boarding",
-      label: "Điểm danh Boarding",
-      icon: QrCode,
-      active: true,
-      href: `/coordinator/trips/${tripId}/boarding`,
-    },
-    {
       key: "history",
       label: "Lịch sử vận hành",
       icon: History,
@@ -604,17 +597,6 @@ export default function BoardingPage() {
         `${formatTimeVN(roster.trip.departureTime)} ${roster.trip.origin}`,
       ]}
       title={`${formatTimeVN(roster.trip.departureTime)} · ${roster.trip.origin} → ${roster.trip.destination}`}
-      statusWidget={
-        <div className="liquid-glass-subtle rounded-xl border border-orange-200/70 bg-orange-50/40 p-3">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#F37021]">
-            <QrCode className="h-3.5 w-3.5" />
-            <span>{isBoardingOpen ? "Đang mở Boarding" : "Chưa tới giờ Boarding"}</span>
-          </div>
-          <p className="mt-1 text-[11px] text-[#565E74]">
-            {formatDateTimeVN(roster.trip.departureTime)}
-          </p>
-        </div>
-      }
       headerActions={
         <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:justify-start">
           <Link
@@ -793,7 +775,7 @@ export default function BoardingPage() {
               className="liquid-glass rounded-2xl p-4"
             >
               <label className="block text-xs font-bold text-[#191c1e]">
-                Nhập mã vé / MSSV dự phòng
+                Nhập mã vé dự phòng
               </label>
               <p className="mt-0.5 text-[11px] text-[#565E74]">
                 Dùng chung cho cả vé Có chỗ & vớt vé Hàng chờ khi còn ghế trống.
@@ -801,7 +783,7 @@ export default function BoardingPage() {
               <div className="mt-2.5 flex gap-2">
                 <input
                   type="text"
-                  placeholder="Vd: SE180002 hoặc FBUS-8421"
+                  placeholder="Vd: FBUS-8421"
                   disabled={isDeparted || submitting}
                   value={manualIdentifier}
                   onChange={(e) => setManualIdentifier(e.target.value)}
