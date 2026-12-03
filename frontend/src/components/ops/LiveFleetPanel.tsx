@@ -26,6 +26,7 @@ interface GpsBusVehiclePayload {
   tripId?: string;
   vehicleCode?: string;
   routeCode?: string;
+  routeName?: string;
   lat?: number;
   lng?: number;
   speedKmh?: number;
@@ -44,6 +45,7 @@ interface GpsBusVehiclePayload {
 interface MergedFleetTripItem extends LiveFleetTripItem {
   etaToNextStopSec?: number | null;
   nextStopName?: string | null;
+  isStandbyOnly?: boolean;
 }
 
 interface LiveFleetPanelProps {
@@ -66,21 +68,14 @@ export function LiveFleetPanel({
   const [loading, setLoading] = useState(true);
   const [busyTripId, setBusyTripId] = useState<string | null>(null);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
+  const [selectedVehicleCode, setSelectedVehicleCode] = useState<string | null>(null);
   const [scopeWindow, setScopeWindow] = useState<"TODAY" | "ALL">("TODAY");
+  const [userPickedScope, setUserPickedScope] = useState(false);
   const [mapMode, setMapMode] = useState<"live3d" | "map2d">("live3d");
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
-  const [todayOnly, setTodayOnly] = useState(true);
 
-  const visibleTrips = useMemo(() => {
-    const todayPrefix = todayIsoVN();
-    const list = todayOnly
-      ? liveTrips.filter((t) => t.departureTime.startsWith(todayPrefix))
-      : liveTrips;
-    return [...list].sort(
-      (a, b) => new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime(),
-    );
-  }, [liveTrips, todayOnly]);
+  const isCoordinatorScoped = allowedVehicleCodes !== undefined;
 
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -241,13 +236,9 @@ export function LiveFleetPanel({
           ? fallbackByVehicle.get(trip.vehicleCode)
           : undefined;
       const gps = direct ?? fallback;
-      if (!gps || gps.lat == null || gps.lng == null) return trip;
+      if (gps == null || gps.lat == null || gps.lng == null) return trip;
 
-      const backendMs = trip.telemetryUpdatedAt ? new Date(trip.telemetryUpdatedAt).getTime() : 0;
       const gpsMs = gps.updatedAtMs ?? 0;
-
-      // Keep backend telemetry only when backend ping is strictly newer than gps-bus-xi by > 5s
-      if (trip.hasLiveTelemetry && gpsMs > 0 && backendMs - gpsMs > 5000) return trip;
 
       const speed = gps.speedKmh ?? trip.speedKmh;
       const fuel = gps.fuelLevelPct ?? trip.fuelLevelPct;
@@ -278,6 +269,22 @@ export function LiveFleetPanel({
     });
   }, [liveTrips, gpsVehicles]);
 
+  useEffect(() => {
+    if (loading || userPickedScope || scopeWindow !== "TODAY") return;
+    const hasTodayTrip = mergedTrips.some((t) => {
+      const tripDateVN = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date(t.departureTime));
+      return tripDateVN === todayIso || t.hasLiveTelemetry;
+    });
+    if (!hasTodayTrip && mergedTrips.length > 0) {
+      setScopeWindow("ALL");
+    }
+  }, [loading, userPickedScope, scopeWindow, mergedTrips, todayIso]);
+
   const displayedTrips = useMemo(() => {
     const filtered = mergedTrips.filter((t) => {
       if (scopeWindow === "ALL") return true;
@@ -290,7 +297,54 @@ export function LiveFleetPanel({
       return tripDateVN === todayIso || t.hasLiveTelemetry;
     });
 
-    return [...filtered].sort((a, b) => {
+    // Ensure every active GPS vehicle in scope (e.g. standby Xe 19/20 or off-hours)
+    // still shows on 2D & right-hand list using live gps-bus-xi telemetry.
+    const presentVehicles = new Set(filtered.map((t) => t.vehicleCode));
+    const syntheticStandby: MergedFleetTripItem[] = [];
+    for (const gv of gpsVehicles) {
+      const code = gv.vehicleCode?.trim();
+      if (!code || presentVehicles.has(code) || gv.lat == null || gv.lng == null) continue;
+      if (allowedVehicleCodes !== undefined && !allowedVehicleCodes.includes(code)) continue;
+      presentVehicles.add(code);
+      const speed = gv.speedKmh ?? 0;
+      const fuel = gv.fuelLevelPct ?? 98;
+      syntheticStandby.push({
+        tripId: `gps-only-${code}`,
+        routeCode: gv.routeCode || "FPTU-DEPOT",
+        routeName: gv.routeName || `Xe ${code} · Trực tuyến từ GPS`,
+        serviceType: "STANDARD",
+        vehicleCode: code,
+        capacity: 45,
+        avgSpeedKmh: 38,
+        fuelCostPerKm: 3500,
+        lat: gv.lat,
+        lng: gv.lng,
+        speedKmh: speed,
+        fuelLevelPct: fuel,
+        currentStopOrder: gv.currentStopOrder ?? 1,
+        headingDeg: gv.headingDeg ?? 0,
+        hasLiveTelemetry: true,
+        trafficJam: Boolean(
+          gv.manualTrafficJam || gv.inRushHourHotspotId || (speed > 0 && speed < 12),
+        ),
+        lowFuel: Boolean(gv.lowFuelWarning || fuel <= 15),
+        departureTime: gv.updatedAtMs
+          ? new Date(gv.updatedAtMs).toISOString()
+          : new Date().toISOString(),
+        telemetryUpdatedAt: gv.updatedAtMs
+          ? new Date(gv.updatedAtMs).toISOString()
+          : null,
+        stops: [],
+        etaToNextStopSec: gv.etaToNextStopSec ?? null,
+        nextStopName: gv.nextStopName ?? null,
+        isStandbyOnly: true,
+      });
+    }
+
+    return [...filtered, ...syntheticStandby].sort((a, b) => {
+      if (Boolean(a.isStandbyOnly) !== Boolean(b.isStandbyOnly)) {
+        return a.isStandbyOnly ? 1 : -1;
+      }
       const alertA = a.trafficJam || a.lowFuel ? 0 : 1;
       const alertB = b.trafficJam || b.lowFuel ? 0 : 1;
       if (alertA !== alertB) return alertA - alertB;
@@ -299,17 +353,19 @@ export function LiveFleetPanel({
       if (liveA !== liveB) return liveA - liveB;
       return new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime();
     });
-  }, [mergedTrips, scopeWindow, todayIso]);
+  }, [mergedTrips, gpsVehicles, scopeWindow, todayIso, allowedVehicleCodes]);
 
   const previewTrip = useMemo(
-    () => mergedTrips.find((t) => t.tripId === selectedTripId) ?? null,
-    [mergedTrips, selectedTripId],
+    () => displayedTrips.find((t) => t.tripId === selectedTripId) ?? null,
+    [displayedTrips, selectedTripId],
   );
 
   const followVehicleCode =
     previewTrip?.vehicleCode ??
-    (allowedVehicleCodes && allowedVehicleCodes.length > 0
-      ? (displayedTrips[0]?.vehicleCode ?? allowedVehicleCodes[0])
+    (isCoordinatorScoped
+      ? (selectedVehicleCode && allowedVehicleCodes.includes(selectedVehicleCode)
+          ? selectedVehicleCode
+          : (displayedTrips[0]?.vehicleCode ?? allowedVehicleCodes[0] ?? null))
       : null);
 
   async function handleDepartStop(trip: LiveFleetTripItem) {
@@ -404,7 +460,36 @@ export function LiveFleetPanel({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {previewTrip && (
+              {isCoordinatorScoped && allowedVehicleCodes.length > 1 && (
+                <div
+                  role="group"
+                  aria-label="Chọn nhanh xe được phân công"
+                  className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold"
+                >
+                  {allowedVehicleCodes.map((code) => {
+                    const active = followVehicleCode === code;
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTripId(null);
+                          setSelectedVehicleCode(code);
+                        }}
+                        className={`inline-flex h-8 cursor-pointer items-center rounded-lg px-2.5 transition ${
+                          active
+                            ? "bg-[#0F172A] text-white"
+                            : "text-slate-600 hover:text-[#0F172A]"
+                        }`}
+                      >
+                        Xe {code}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {previewTrip && !isCoordinatorScoped && (
                 <button
                   type="button"
                   onClick={() => setSelectedTripId(null)}
@@ -462,13 +547,13 @@ export function LiveFleetPanel({
 
           {mapMode === "live3d" ? (
             <GpsBusEmbedFrame
-              tripId={previewTrip?.tripId ?? null}
+              tripId={previewTrip?.isStandbyOnly ? null : (previewTrip?.tripId ?? null)}
               vehicleCode={followVehicleCode}
               theme="light"
               view="3d"
               follow={Boolean(followVehicleCode)}
               heightClass="h-[520px]"
-              showExternalLink
+              showExternalLink={!isCoordinatorScoped}
             />
           ) : (
             <DynamicFbusMap
@@ -489,7 +574,10 @@ export function LiveFleetPanel({
             <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
               <button
                 type="button"
-                onClick={() => setScopeWindow("TODAY")}
+                onClick={() => {
+                  setUserPickedScope(true);
+                  setScopeWindow("TODAY");
+                }}
                 className={`cursor-pointer rounded-lg px-2.5 py-1 transition ${
                   scopeWindow === "TODAY"
                     ? "bg-white text-[#0F172A] shadow-2xs"
@@ -500,7 +588,10 @@ export function LiveFleetPanel({
               </button>
               <button
                 type="button"
-                onClick={() => setScopeWindow("ALL")}
+                onClick={() => {
+                  setUserPickedScope(true);
+                  setScopeWindow("ALL");
+                }}
                 className={`cursor-pointer rounded-lg px-2.5 py-1 transition ${
                   scopeWindow === "ALL"
                     ? "bg-white text-[#0F172A] shadow-2xs"
@@ -537,7 +628,9 @@ export function LiveFleetPanel({
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-extrabold text-[#0F172A]">
                         <Bus className="h-3.5 w-3.5 text-[#2563EB]" />
-                        {formatTimeVN(trip.departureTime)} | Xe {trip.vehicleCode} | {trip.routeCode}
+                        {trip.isStandbyOnly
+                          ? `Xe ${trip.vehicleCode} | ${trip.routeCode}`
+                          : `${formatTimeVN(trip.departureTime)} | Xe ${trip.vehicleCode} | ${trip.routeCode}`}
                       </span>
                       <span
                         className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
@@ -546,7 +639,11 @@ export function LiveFleetPanel({
                             : "bg-slate-100 text-slate-600"
                         }`}
                       >
-                        {trip.hasLiveTelemetry ? "LIVE GPS" : "CHỜ CHẠY"}
+                        {trip.isStandbyOnly
+                          ? "GPS DỰ PHÒNG"
+                          : trip.hasLiveTelemetry
+                            ? "LIVE GPS"
+                            : "CHỜ CHẠY"}
                       </span>
                     </div>
 
@@ -566,7 +663,9 @@ export function LiveFleetPanel({
                         {trip.fuelLevelPct != null ? `${Math.round(trip.fuelLevelPct)}%` : "--"}
                       </span>
                       <span>
-                        Trạm {trip.currentStopOrder ?? 1}/{trip.stops.length}
+                        {trip.stops.length > 0
+                          ? `Trạm ${trip.currentStopOrder ?? 1}/${trip.stops.length}`
+                          : "Tại bãi / Dự phòng"}
                       </span>
                       {trip.etaToNextStopSec != null && trip.etaToNextStopSec > 0 && (
                         <span className="inline-flex items-center gap-1 text-[#2563EB]">
@@ -595,9 +694,10 @@ export function LiveFleetPanel({
                     <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5">
                       <button
                         type="button"
-                        onClick={() =>
-                          setSelectedTripId((cur) => (cur === trip.tripId ? null : trip.tripId))
-                        }
+                        onClick={() => {
+                          setSelectedVehicleCode(trip.vehicleCode);
+                          setSelectedTripId((cur) => (cur === trip.tripId ? null : trip.tripId));
+                        }}
                         className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition ${
                           isSelected
                             ? "border-[#2563EB] bg-blue-50 text-[#2563EB]"
@@ -608,7 +708,7 @@ export function LiveFleetPanel({
                         <span>{isSelected ? "Đang xem" : "Xem xe"}</span>
                       </button>
 
-                      {allowDepartStop && (
+                      {allowDepartStop && !trip.isStandbyOnly && (
                         <>
                           <Link
                             href={`/coordinator/trips/${trip.tripId}/boarding`}
