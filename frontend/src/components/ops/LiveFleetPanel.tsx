@@ -1,17 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Bus,
+  Eye,
   Fuel,
   Gauge,
   Navigation,
+  QrCode,
   Radio,
   RefreshCw,
 } from "lucide-react";
 import { DynamicFbusMap } from "@/components/map/DynamicFbusMap";
 import { ApiError, apiFetch } from "@/lib/api";
+import { formatTimeVN, todayIsoVN } from "@/lib/format";
 import type { LiveFleetTripItem, LocationItem } from "@/types/student";
 
 interface LiveFleetPanelProps {
@@ -27,6 +31,8 @@ export function LiveFleetPanel({
   const [liveTrips, setLiveTrips] = useState<LiveFleetTripItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyTripId, setBusyTripId] = useState<string | null>(null);
+  const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
+  const [scopeWindow, setScopeWindow] = useState<"TODAY" | "ALL">("TODAY");
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
 
@@ -62,6 +68,36 @@ export function LiveFleetPanel({
     return () => window.clearInterval(timer);
   }, [loadData]);
 
+  const todayIso = todayIsoVN();
+
+  const displayedTrips = useMemo(() => {
+    const filtered = liveTrips.filter((t) => {
+      if (scopeWindow === "ALL") return true;
+      const tripDateVN = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date(t.departureTime));
+      return tripDateVN === todayIso || t.hasLiveTelemetry;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const alertA = a.trafficJam || a.lowFuel ? 0 : 1;
+      const alertB = b.trafficJam || b.lowFuel ? 0 : 1;
+      if (alertA !== alertB) return alertA - alertB;
+      const liveA = a.hasLiveTelemetry ? 0 : 1;
+      const liveB = b.hasLiveTelemetry ? 0 : 1;
+      if (liveA !== liveB) return liveA - liveB;
+      return new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime();
+    });
+  }, [liveTrips, scopeWindow, todayIso]);
+
+  const previewTrip = useMemo(
+    () => liveTrips.find((t) => t.tripId === selectedTripId) ?? null,
+    [liveTrips, selectedTripId],
+  );
+
   async function handleDepartStop(trip: LiveFleetTripItem) {
     const currentStop = trip.currentStopOrder ?? 1;
     setBusyTripId(trip.tripId);
@@ -79,7 +115,7 @@ export function LiveFleetPanel({
         body: JSON.stringify({ stopOrder: currentStop }),
       });
       setFeedback(
-        `Xe ${trip.vehicleCode} (${trip.routeCode}) đã chốt rời trạm ${res.departedStopOrder}/${res.totalStops} · No-show: ${res.noShowCount} · Trạng thái: ${res.tripStatus}`,
+        `Xe ${trip.vehicleCode} (${trip.routeCode}) đã chốt rời trạm ${res.departedStopOrder}/${res.totalStops} | No-show: ${res.noShowCount} | Trạng thái: ${res.tripStatus}`,
       );
       await loadData(true);
     } catch (err) {
@@ -89,28 +125,38 @@ export function LiveFleetPanel({
     }
   }
 
-  const liveCount = liveTrips.filter((t) => t.hasLiveTelemetry).length;
-  const alertCount = liveTrips.filter((t) => t.trafficJam || t.lowFuel).length;
+  const liveCount = displayedTrips.filter((t) => t.hasLiveTelemetry).length;
+  const alertCount = displayedTrips.filter((t) => t.trafficJam || t.lowFuel).length;
 
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="fbus-card rounded-2xl p-4">
-          <p className="text-xs font-bold text-slate-500">Chuyến OPEN (48h)</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Chuyến đang mở ({scopeWindow === "TODAY" ? "hôm nay" : "48 giờ"})
+          </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[#0F172A]">
-            {liveTrips.length}
+            {displayedTrips.length}
           </p>
         </div>
         <div className="fbus-card rounded-2xl p-4">
-          <p className="text-xs font-bold text-slate-500">Xe đang phát GPS Live</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Xe đang phát GPS trực tuyến
+          </p>
           <p className="mt-1 flex items-center gap-2 font-display text-2xl font-extrabold text-emerald-700">
             <Radio className="h-5 w-5 animate-pulse" />
             {liveCount}
           </p>
         </div>
         <div className="fbus-card rounded-2xl p-4">
-          <p className="text-xs font-bold text-slate-500">Cảnh báo (Kẹt xe / Hết xăng)</p>
-          <p className={`mt-1 font-display text-2xl font-extrabold ${alertCount > 0 ? "text-[#DC2626]" : "text-slate-700"}`}>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Cảnh báo (Kẹt xe | Sắp hết xăng)
+          </p>
+          <p
+            className={`mt-1 font-display text-2xl font-extrabold ${
+              alertCount > 0 ? "text-[#DC2626]" : "text-slate-700"
+            }`}
+          >
             {alertCount}
           </p>
         </div>
@@ -129,110 +175,199 @@ export function LiveFleetPanel({
 
       <div className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
         <div className="fbus-card rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-base font-extrabold text-[#0F172A]">
-                Live Fleet Map (TP.HCM · bán kính 20km quanh FPTU)
+                Bản đồ đội xe trực tuyến
+                {allowedRouteCodes && allowedRouteCodes.length > 0
+                  ? ` (${allowedRouteCodes.join(" | ")})`
+                  : ""}
               </h3>
               <p className="text-xs text-slate-500">
-                Nhận dữ liệu từ GPS Simulator qua POST /api/telemetry/ping mỗi 2 giây
+                Cập nhật vị trí GPS và cảnh báo vận hành tự động mỗi 2 giây
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => void loadData(false)}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              <span>Làm mới</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {previewTrip && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedTripId(null)}
+                  className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-[#2563EB] hover:bg-blue-100"
+                >
+                  Bỏ chọn xe
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void loadData(false)}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+                <span>Làm mới</span>
+              </button>
+            </div>
           </div>
           <DynamicFbusMap
             locations={locations}
-            liveTrips={liveTrips}
+            liveTrips={displayedTrips}
+            previewTrip={previewTrip}
             heightClass="h-[520px]"
           />
         </div>
 
-        <div className="fbus-card rounded-2xl p-4 space-y-3 max-h-[600px] overflow-y-auto">
-          <h3 className="font-display text-sm font-extrabold text-[#0F172A]">
-            Trạng thái đội xe ({liveTrips.length})
-          </h3>
-          {liveTrips.length === 0 ? (
-            <p className="text-xs text-slate-500">Chưa có chuyến OPEN trong 48 giờ tới.</p>
-          ) : (
-            <div className="space-y-2.5">
-              {liveTrips.map((trip) => (
-                <div
-                  key={trip.tripId}
-                  className={`rounded-xl border p-3 text-xs ${
-                    trip.trafficJam || trip.lowFuel
-                      ? "border-rose-200 bg-rose-50/60"
-                      : "border-slate-200 bg-white"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-extrabold text-[#0F172A]">
-                      <Bus className="h-3.5 w-3.5 text-[#2563EB]" />
-                      Xe {trip.vehicleCode} · {trip.routeCode}
-                    </span>
-                    <span
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                        trip.hasLiveTelemetry
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {trip.hasLiveTelemetry ? "LIVE GPS" : "CHỜ CHẠY"}
-                    </span>
-                  </div>
-                  <p className="mt-1 truncate text-[11px] font-medium text-slate-600">
-                    {trip.routeName}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-700">
-                    <span className="inline-flex items-center gap-1">
-                      <Gauge className="h-3.5 w-3.5 text-slate-400" />
-                      {trip.speedKmh != null ? `${Math.round(trip.speedKmh)} km/h` : `${Math.round(trip.avgSpeedKmh)} km/h (TB)`}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Fuel className="h-3.5 w-3.5 text-slate-400" />
-                      {trip.fuelLevelPct != null ? `${Math.round(trip.fuelLevelPct)}%` : "--"}
-                    </span>
-                    <span>Trạm {trip.currentStopOrder ?? 1}/{trip.stops.length}</span>
-                  </div>
+        <div className="fbus-card flex max-h-[612px] flex-col rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-sm font-extrabold text-[#0F172A]">
+              Danh sách xe ({displayedTrips.length})
+            </h3>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setScopeWindow("TODAY")}
+                className={`cursor-pointer rounded-lg px-2.5 py-1 transition ${
+                  scopeWindow === "TODAY"
+                    ? "bg-white text-[#0F172A] shadow-2xs"
+                    : "text-slate-500 hover:text-[#0F172A]"
+                }`}
+              >
+                Hôm nay
+              </button>
+              <button
+                type="button"
+                onClick={() => setScopeWindow("ALL")}
+                className={`cursor-pointer rounded-lg px-2.5 py-1 transition ${
+                  scopeWindow === "ALL"
+                    ? "bg-white text-[#0F172A] shadow-2xs"
+                    : "text-slate-500 hover:text-[#0F172A]"
+                }`}
+              >
+                48 giờ
+              </button>
+            </div>
+          </div>
 
-                  {(trip.trafficJam || trip.lowFuel) && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {trip.trafficJam && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
-                          <AlertTriangle className="h-3 w-3" /> Kẹt xe (&lt;12 km/h)
-                        </span>
-                      )}
-                      {trip.lowFuel && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          <Fuel className="h-3 w-3" /> Sắp hết xăng (&le;15%)
-                        </span>
-                      )}
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
+            {displayedTrips.length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-500">
+                Chưa có chuyến đang mở trong khung thời gian này.
+              </p>
+            ) : (
+              displayedTrips.map((trip) => {
+                const isSelected = selectedTripId === trip.tripId;
+                const diffMins = (new Date(trip.departureTime).getTime() - Date.now()) / 60000;
+                const canOperateNow = diffMins >= -60 && diffMins <= 15;
+
+                return (
+                  <div
+                    key={trip.tripId}
+                    className={`rounded-xl border p-3 text-xs transition ${
+                      isSelected
+                        ? "border-[#2563EB] bg-blue-50/40 ring-2 ring-[#2563EB]/15"
+                        : trip.trafficJam || trip.lowFuel
+                          ? "border-rose-200 bg-rose-50/60"
+                          : "border-slate-200 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-extrabold text-[#0F172A]">
+                        <Bus className="h-3.5 w-3.5 text-[#2563EB]" />
+                        {formatTimeVN(trip.departureTime)} | Xe {trip.vehicleCode} | {trip.routeCode}
+                      </span>
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                          trip.hasLiveTelemetry
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {trip.hasLiveTelemetry ? "LIVE GPS" : "CHỜ CHẠY"}
+                      </span>
                     </div>
-                  )}
 
-                  {allowDepartStop && (
-                    <div className="mt-2.5 flex justify-end">
+                    <p className="mt-1 truncate text-[11px] font-medium text-slate-600">
+                      {trip.routeName}
+                    </p>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-700">
+                      <span className="inline-flex items-center gap-1">
+                        <Gauge className="h-3.5 w-3.5 text-slate-400" />
+                        {trip.speedKmh != null
+                          ? `${Math.round(trip.speedKmh)} km/h`
+                          : `${Math.round(trip.avgSpeedKmh)} km/h (TB)`}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Fuel className="h-3.5 w-3.5 text-slate-400" />
+                        {trip.fuelLevelPct != null ? `${Math.round(trip.fuelLevelPct)}%` : "--"}
+                      </span>
+                      <span>
+                        Trạm {trip.currentStopOrder ?? 1}/{trip.stops.length}
+                      </span>
+                    </div>
+
+                    {(trip.trafficJam || trip.lowFuel) && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {trip.trafficJam && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                            <AlertTriangle className="h-3 w-3" /> Kẹt xe (&lt;12 km/h)
+                          </span>
+                        )}
+                        {trip.lowFuel && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                            <Fuel className="h-3 w-3" /> Sắp hết xăng (&le;15%)
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5">
                       <button
                         type="button"
-                        disabled={busyTripId === trip.tripId}
-                        onClick={() => void handleDepartStop(trip)}
-                        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-[#0F172A] px-2.5 text-[11px] font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                        onClick={() =>
+                          setSelectedTripId((cur) => (cur === trip.tripId ? null : trip.tripId))
+                        }
+                        className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition ${
+                          isSelected
+                            ? "border-[#2563EB] bg-blue-50 text-[#2563EB]"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
                       >
-                        <Navigation className="h-3 w-3" />
-                        <span>Chốt rời trạm {trip.currentStopOrder ?? 1}</span>
+                        <Eye className="h-3 w-3" />
+                        <span>{isSelected ? "Đang xem" : "Xem xe"}</span>
                       </button>
+
+                      {allowDepartStop && (
+                        <>
+                          <Link
+                            href={`/coordinator/trips/${trip.tripId}/boarding`}
+                            className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition ${
+                              canOperateNow
+                                ? "bg-[#EA580C] text-white hover:bg-[#DC5F14]"
+                                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            <QrCode className="h-3 w-3" />
+                            <span>Điểm danh</span>
+                          </Link>
+
+                          {canOperateNow && (
+                            <button
+                              type="button"
+                              disabled={busyTripId === trip.tripId}
+                              onClick={() => void handleDepartStop(trip)}
+                              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-[#0F172A] px-2.5 text-[11px] font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                            >
+                              <Navigation className="h-3 w-3" />
+                              <span>Chốt rời trạm {trip.currentStopOrder ?? 1}</span>
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       </div>
     </div>
