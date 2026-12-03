@@ -416,92 +416,117 @@ export function RouteFinderPanel({
           </div>
 
           {selectedOption && (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
-              <p className="text-xs font-bold text-[#0F172A]">
-                Chi tiết hành trình ({selectedOption.totalEtaMins} phút · {selectedOption.totalDistanceKm} km)
-              </p>
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+              {selectedOption.legs.map((leg, idx) => {
+                const legKey = `${leg.tripId ?? leg.mode}-${idx}`;
+                const depTime = leg.departureTime ? formatTimeVN(leg.departureTime) : null;
+                const arrTime = leg.departureTime
+                  ? formatTimeVN(
+                      new Date(
+                        new Date(leg.departureTime).getTime() + leg.durationMins * 60_000,
+                      ).toISOString(),
+                    )
+                  : null;
+                const isMetro = leg.mode === "METRO";
+                const isWalk = leg.mode === "WALK";
+                const lineBorder = isMetro
+                  ? "border-[#0891B2]"
+                  : isWalk
+                    ? "border-dashed border-slate-300"
+                    : "border-[#2563EB]";
+                const startDot = isMetro
+                  ? "bg-[#0891B2]"
+                  : isWalk
+                    ? "bg-slate-400"
+                    : "bg-[#2563EB]";
 
-              <div className="space-y-2">
-                {selectedOption.legs.map((leg, idx) => {
-                  const legKey = `${leg.tripId ?? leg.mode}-${idx}`;
-                  return (
-                    <div
-                      key={legKey}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5"
-                    >
-                      <div className="flex items-start gap-2.5">
-                        <span
-                          className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white ${
-                            leg.mode === "METRO"
-                              ? "bg-[#0891B2]"
-                              : leg.mode === "WALK"
-                                ? "bg-slate-500"
-                                : leg.mode === "ACCESS"
-                                  ? "bg-[#EA580C]"
-                                  : "bg-[#2563EB]"
-                          }`}
-                        >
-                          {leg.mode === "METRO" ? (
-                            <TrainFront className="h-4 w-4" />
-                          ) : leg.mode === "WALK" ? (
-                            <Footprints className="h-4 w-4" />
-                          ) : leg.mode === "ACCESS" ? (
-                            <Navigation className="h-4 w-4" />
-                          ) : (
-                            <Bus className="h-4 w-4" />
-                          )}
+                const metaParts: string[] = [];
+                if (leg.mode === "FBUS") {
+                  metaParts.push(`Xe ${leg.vehicleCode}`);
+                  if (leg.vehicleCapacity) metaParts.push(`${leg.vehicleCapacity} chỗ`);
+                } else if (isMetro) {
+                  metaParts.push("Metro Tuyến 1");
+                } else {
+                  metaParts.push("Đi bộ chuyển trạm");
+                  metaParts.push(`${leg.durationMins} phút`);
+                }
+                if (leg.ticketCostVnd > 0) {
+                  metaParts.push(`${leg.ticketCostVnd.toLocaleString("vi-VN")}đ`);
+                } else if (leg.mode === "FBUS") {
+                  metaParts.push("Miễn phí (Thẻ)");
+                }
+
+                return (
+                  <div
+                    key={legKey}
+                    className="flex items-center justify-between gap-4 px-4 py-3.5"
+                  >
+                    {/* Vertical MultiGo / Google Maps Transit Timeline */}
+                    <div className="min-w-0 flex-1">
+                      {/* Origin stop row */}
+                      <div className="flex items-center gap-2.5">
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${startDot}`} />
+                        {depTime && (
+                          <span className="w-11 shrink-0 font-mono text-xs font-extrabold text-[#0F172A]">
+                            {depTime}
+                          </span>
+                        )}
+                        <span className="truncate text-sm font-bold text-[#0F172A]">
+                          {cleanStopLabel(leg.fromName)}
                         </span>
-                        <div className="text-xs">
-                          <p className="font-bold text-[#0F172A]">
-                            {cleanStopLabel(leg.fromName)} → {cleanStopLabel(leg.toName)}
-                          </p>
-                          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                            <span className="font-semibold text-slate-700">
-                              {leg.mode === "FBUS"
-                                ? `Xe F-BUS ${leg.vehicleCode}${leg.vehicleCapacity ? ` (${leg.vehicleCapacity} chỗ)` : ""}`
-                                : leg.mode === "METRO"
-                                  ? "Metro Tuyến 1 (trả thẻ/ví giảm 1.000đ)"
-                                  : "Đi bộ chuyển trạm"}
-                            </span>
-                            {leg.departureTime && (
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-slate-800">
-                                Đón ~{formatTimeVN(leg.departureTime)}
-                              </span>
-                            )}
-                            <span className="inline-flex items-center gap-0.5">
-                              <Clock className="h-3 w-3" /> {leg.durationMins}p
-                            </span>
-                            <span>{leg.distanceKm} km</span>
-                            {leg.ticketCostVnd > 0 && (
-                              <span className="font-semibold text-slate-700">
-                                {leg.ticketCostVnd.toLocaleString("vi-VN")}đ
-                              </span>
-                            )}
-                          </p>
-                        </div>
                       </div>
 
+                      {/* Vertical connector + clean single-line leg metadata */}
+                      <div className={`ml-[4px] border-l-2 py-2 pl-4 ${lineBorder}`}>
+                        <p className="text-xs font-medium text-slate-500">
+                          {metaParts.join(" | ")}
+                          {isMetro && (
+                            <span className="ml-1.5 text-[11px] text-slate-400">
+                              (trả thẻ/ví giảm 1.000đ)
+                            </span>
+                          )}
+                        </p>
+                      </div>
+
+                      {/* Destination stop row */}
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                            idx === selectedOption.legs.length - 1
+                              ? "bg-[#EA580C]"
+                              : "bg-slate-400"
+                          }`}
+                        />
+                        {arrTime && (
+                          <span className="w-11 shrink-0 font-mono text-xs font-bold text-slate-500">
+                            {arrTime}
+                          </span>
+                        )}
+                        <span className="truncate text-sm font-bold text-[#0F172A]">
+                          {cleanStopLabel(leg.toName)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Right CTA — unified F-BUS orange */}
+                    <div className="shrink-0">
                       {leg.bookableInApp && leg.tripId ? (
                         <button
                           type="button"
                           onClick={() => onRequestBookLeg(leg)}
-                          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#2563EB] px-3 text-xs font-bold text-white transition hover:bg-blue-700"
+                          className="inline-flex h-10 cursor-pointer items-center justify-center whitespace-nowrap rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14]"
                         >
-                          <span>Đặt chặng này</span>
+                          Đặt chỗ
                         </button>
-                      ) : (
-                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                          {leg.mode === "METRO"
-                            ? "Mua vé tại ga Metro"
-                            : leg.mode === "ACCESS"
-                              ? "Tự di chuyển ra trạm"
-                              : "Đi bộ"}
+                      ) : isMetro ? (
+                        <span className="whitespace-nowrap text-xs font-semibold text-[#0891B2]">
+                          Mua vé tại ga
                         </span>
-                      )}
+                      ) : null}
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
