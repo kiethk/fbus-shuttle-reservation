@@ -433,6 +433,7 @@ export function LiveFleetPanel({
               liveTrips={displayedTrips}
               previewTrip={previewTrip}
               heightClass="h-[520px]"
+              audience="ops"
             />
           )}
         </div>

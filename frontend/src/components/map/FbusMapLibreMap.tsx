@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
+import { dedupeLiveTripsByVehicle } from "@/lib/liveFleet";
 import { applyVietnamMapOverlay } from "@/lib/vietnamMapOverlay";
 import type { LiveFleetTripItem, LocationItem, RoutingOptionItem } from "@/types/student";
 
@@ -50,6 +51,7 @@ export interface FbusMapProps {
   onDragDestPin?: (lat: number, lng: number) => void;
   onSelectStopFromMap?: (locationId: string) => void;
   heightClass?: string;
+  audience?: "student" | "ops";
 }
 
 // In-memory cache of OSRM road geometries in MapLibre [lng, lat] order
@@ -155,21 +157,22 @@ function createEndpointBadgeEl(label: string, bg: string): HTMLDivElement {
 
 function createBusMarkerEl(
   vehicleCode: string,
-  trafficJam: boolean,
-  lowFuel: boolean,
+  showAlert: boolean,
   hasLive: boolean,
 ): HTMLDivElement {
   const root = document.createElement("div");
   root.style.cursor = "pointer";
 
-  const bg = trafficJam || lowFuel ? "#DC2626" : hasLive ? "#0F172A" : "#475569";
-  const ring = hasLive
-    ? "0 0 0 4px rgba(243,112,33,0.32), 0 2px 8px rgba(15,23,42,0.3)"
-    : "0 2px 6px rgba(15,23,42,0.22)";
+  const bg = showAlert ? "#DC2626" : hasLive ? "#F37021" : "#64748B";
+  const ring = showAlert
+    ? "0 0 0 4px rgba(220,38,38,0.24), 0 2px 8px rgba(15,23,42,0.26)"
+    : hasLive
+      ? "0 0 0 3px rgba(243,112,33,0.24), 0 2px 8px rgba(15,23,42,0.24)"
+      : "0 2px 6px rgba(15,23,42,0.2)";
 
   const inner = document.createElement("span");
-  inner.style.cssText = `display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:10px;background:${bg};color:#fff;font-size:11px;font-weight:800;border:2px solid #fff;box-shadow:${ring};white-space:nowrap;`;
-  inner.textContent = `Xe ${vehicleCode}`;
+  inner.style.cssText = `display:inline-flex;align-items:center;justify-content:center;padding:3px 8px;border-radius:10px;background:${bg};color:#fff;font-size:11px;font-weight:800;border:2px solid #fff;box-shadow:${ring};white-space:nowrap;`;
+  inner.textContent = vehicleCode;
   root.appendChild(inner);
   return root;
 }
@@ -267,6 +270,7 @@ export function FbusMapLibreMap({
   onDragDestPin,
   onSelectStopFromMap,
   heightClass = "h-[480px]",
+  audience = "student",
 }: FbusMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -626,22 +630,30 @@ export function FbusMapLibreMap({
     const map = mapRef.current;
     if (!map || !styleReady) return;
 
-    for (const trip of liveTrips) {
-      if (!trip.hasLiveTelemetry || trip.lat == null || trip.lng == null) continue;
+    const isOps = audience === "ops";
+    const uniqueLiveTrips = dedupeLiveTripsByVehicle(
+      liveTrips.filter((t) => t.hasLiveTelemetry && t.lat != null && t.lng != null),
+    );
+
+    for (const trip of uniqueLiveTrips) {
+      if (trip.lat == null || trip.lng == null) continue;
+      const showAlert = isOps ? trip.trafficJam || trip.lowFuel : trip.trafficJam;
       const statusText = trip.trafficJam
         ? "Đang kẹt xe"
-        : trip.lowFuel
+        : isOps && trip.lowFuel
           ? "Sắp hết nhiên liệu"
           : "Đang di chuyển trực tuyến";
+      const fuelSegment = isOps
+        ? ` · Nhiên liệu: <b>${trip.fuelLevelPct != null ? `${Math.round(trip.fuelLevelPct)}%` : "--"}</b>`
+        : "";
 
       const popup = new maplibregl.Popup({ offset: 14, closeButton: false }).setHTML(
-        `<div style="font-size:12px;line-height:1.45;color:#0F172A"><strong>Xe ${escapeHtml(trip.vehicleCode)}</strong><br/>${escapeHtml(trip.routeName)}<br/>Tốc độ: <b>${trip.speedKmh != null ? `${Math.round(trip.speedKmh)} km/h` : "Đang dừng"}</b> · Nhiên liệu: <b>${trip.fuelLevelPct != null ? `${Math.round(trip.fuelLevelPct)}%` : "--"}</b><br/><span style="color:${trip.trafficJam || trip.lowFuel ? "#DC2626" : "#2563EB"};font-weight:700">${statusText}</span></div>`,
+        `<div style="font-size:12px;line-height:1.45;color:#0F172A"><strong>Xe ${escapeHtml(trip.vehicleCode)}</strong><br/>${escapeHtml(trip.routeName)}<br/>Tốc độ: <b>${trip.speedKmh != null ? `${Math.round(trip.speedKmh)} km/h` : "Đang dừng"}</b>${fuelSegment}<br/><span style="color:${showAlert ? "#DC2626" : "#EA580C"};font-weight:700">${statusText}</span></div>`,
       );
 
       const el = createBusMarkerEl(
         trip.vehicleCode,
-        trip.trafficJam,
-        trip.lowFuel,
+        showAlert,
         trip.hasLiveTelemetry,
       );
       el.addEventListener("click", (ev) => ev.stopPropagation());
@@ -652,7 +664,7 @@ export function FbusMapLibreMap({
         .addTo(map);
       fleetMarkersRef.current.push(marker);
     }
-  }, [liveTrips, styleReady]);
+  }, [liveTrips, styleReady, audience]);
 
   // Draw draggable origin (BẠN) and destination (ĐÍCH) pins
   useEffect(() => {

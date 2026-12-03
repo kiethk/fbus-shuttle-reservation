@@ -31,6 +31,7 @@ import { useStudentSession } from "@/hooks/useStudentSession";
 import { ApiError, apiFetch, sessionCache } from "@/lib/api";
 import { saveCheckoutSession } from "@/lib/checkoutStorage";
 import { formatTimeVN, todayIsoVN } from "@/lib/format";
+import { dedupeLiveTripsByVehicle } from "@/lib/liveFleet";
 import type {
   CheckoutResponse,
   LiveFleetTripItem,
@@ -745,13 +746,18 @@ export default function TripsPage() {
                   </p>
                 </div>
 
-                {liveTrips.some((t) => t.hasLiveTelemetry) && (
+                {liveTrips.some((t) => t.hasLiveTelemetry && t.lat != null && t.lng != null) && (
                   <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
                     <Radio
                       className="h-3 w-3 shrink-0 animate-pulse"
                       aria-hidden="true"
                     />
-                    {liveTrips.filter((t) => t.hasLiveTelemetry).length} xe chạy
+                    {
+                      dedupeLiveTripsByVehicle(
+                        liveTrips.filter((t) => t.hasLiveTelemetry && t.lat != null && t.lng != null),
+                      ).length
+                    }{" "}
+                    xe chạy
                   </span>
                 )}
               </div>
@@ -764,6 +770,7 @@ export default function TripsPage() {
                   userPin={userPin}
                   destPin={destPin}
                   pinSelectMode={Boolean(pinTarget)}
+                  audience="student"
                   onMapClickPin={(lat, lng) => {
                     setPreviewTripId(null);
                     if (pinTarget === "destination") {
