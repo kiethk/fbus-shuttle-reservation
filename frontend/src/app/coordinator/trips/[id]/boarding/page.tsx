@@ -413,7 +413,7 @@ export default function BoardingPage() {
     if (!roster || roster.trip.status !== "OPEN") return;
     const ok = window.confirm(
       unboardedCount > 0
-        ? `Chốt rời trạm ${stopName}? ${unboardedCount} sinh viên chưa lên tại trạm này sẽ bị đánh No-show.`
+        ? `Xác nhận rời trạm ${stopName}? (${unboardedCount} khách chưa lên tại trạm này vẫn có thể quét mã ở các trạm kế tiếp; chỉ tính vắng mặt khi chuyến kết thúc.)`
         : `Xác nhận xe rời trạm ${stopName} và chuyển sang trạm tiếp theo?`,
     );
     if (!ok) return;
@@ -421,24 +421,27 @@ export default function BoardingPage() {
     setSubmitting(true);
     try {
       const res = await apiFetch<{
+        tripStatus?: string;
         noShowCount?: number;
         nextStopOrder?: number;
-        tripDeparted?: boolean;
       }>(`/api/coordinator/trips/${tripId}/depart-stop`, {
         method: "POST",
         body: JSON.stringify({ stopOrder }),
       });
       playScanBeep("success");
       setStopFilterOrder(null);
+      const isDeparted = res.tripStatus === "DEPARTED";
       setScanBanner({
         kind: "success",
-        title: res.tripDeparted
+        title: isDeparted
           ? "✓ Đã chốt trạm cuối & Kết thúc chuyến"
-          : `✓ Đã chốt rời trạm ${stopName}`,
+          : `✓ Xe đã rời trạm ${stopName}`,
         detail:
-          (res.noShowCount ?? 0) > 0
-            ? `Đã chuyển ${res.noShowCount} vé chưa lên tại trạm này sang No-show.`
-            : "Tất cả hành khách tại trạm đã lên xe. Sẵn sàng đón trạm kế tiếp.",
+          isDeparted && (res.noShowCount ?? 0) > 0
+            ? `Đã chuyển ${res.noShowCount} vé chưa lên xe sang Vắng mặt.`
+            : isDeparted
+              ? "Tất cả hành khách đã hoàn tất điểm danh."
+              : "Sẵn sàng đón hành khách ở trạm kế tiếp.",
       });
       await loadRoster();
     } catch (err) {

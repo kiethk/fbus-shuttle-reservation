@@ -24,26 +24,26 @@ export function DepartConfirmModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
-      <div className="liquid-glass max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl bg-white/95 p-6 shadow-2xl">
-        <h2 className="font-display text-lg font-bold text-[#191c1e]">
-          Xác nhận Xe đã xuất bến (DEPARTED)
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <h2 className="font-display text-lg font-extrabold text-[#0F172A]">
+          Chốt kết thúc chuyến &amp; Xuất bến
         </h2>
-        <p className="mt-2 text-xs leading-relaxed text-[#565E74]">
-          Chốt xuất bến sẽ khóa điểm danh chuyến{" "}
-          <strong>
-            {formatTimeVN(roster.trip.departureTime)} · {roster.trip.origin} →{" "}
+        <p className="mt-2 text-xs leading-relaxed text-slate-600">
+          Chốt kết thúc chuyến khi xe hoàn tất hành trình{" "}
+          <strong className="text-[#0F172A]">
+            {formatTimeVN(roster.trip.departureTime)} | {roster.trip.origin} →{" "}
             {roster.trip.destination}
           </strong>
           :
         </p>
-        <ul className="mt-2.5 list-disc space-y-1 pl-5 text-xs text-[#191c1e]">
+        <ul className="mt-2.5 list-disc space-y-1 pl-5 text-xs text-[#0F172A]">
           <li>
-            <strong>{pendingCount}</strong> vé CONFIRMED chưa lên xe sẽ tự động chuyển{" "}
-            <strong className="text-rose-600">NO_SHOW (+1 Strike)</strong>.
+            <strong>{pendingCount}</strong> vé chưa lên xe sẽ chuyển sang{" "}
+            <strong className="text-rose-600">Vắng mặt (+1 lần vi phạm)</strong>.
           </li>
           <li>
-            <strong>{roster.waitlist.length}</strong> vé WAITLISTED còn lại chuyển{" "}
-            <strong>EXPIRED</strong> (0 Strike).
+            <strong>{roster.waitlist.length}</strong> khách hàng chờ còn lại chuyển{" "}
+            <strong>Hết hạn</strong> (không tính vi phạm).
           </li>
         </ul>
         <div className="mt-5 flex justify-end gap-2">

@@ -683,32 +683,16 @@ public class BoardingService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Thứ tự trạm không hợp lệ (1.." + lastBoardingStop + ")");
         }
 
-        List<Reservation> all = reservationRepo.findAllByTripIdWithUser(tripId);
         int noShowCount = 0;
         int expiredCount = 0;
         boolean isFinalBoardingStop = departedStop >= lastBoardingStop;
 
-        for (Reservation r : all) {
-            if (r.getBoardingStopOrder() <= departedStop) {
-                if (r.getStatus() == ReservationStatus.CONFIRMED) {
-                    r.setStatus(ReservationStatus.NO_SHOW);
-                    r.setNoShowAt(now);
-                    reservationRepo.save(r);
-                    User student = userRepo.findByIdForUpdate(r.getUser().getId()).orElse(r.getUser());
-                    applyStrike(student, trip, now);
-                    noShowCount++;
-                } else if (r.getStatus() == ReservationStatus.WAITLISTED
-                        || r.getStatus() == ReservationStatus.PENDING_PAYMENT) {
-                    r.setStatus(ReservationStatus.EXPIRED);
-                    reservationRepo.save(r);
-                    expiredCount++;
-                }
-            }
-        }
-
         int nextStop = Math.min(totalStops, departedStop + 1);
         trip.setCurrentBoardingStopOrder(nextStop);
         if (isFinalBoardingStop) {
+            int[] finalized = finalizeUnboardedReservations(trip, now);
+            noShowCount = finalized[0];
+            expiredCount = finalized[1];
             trip.setStatus(TripStatus.DEPARTED);
         }
         tripRepo.save(trip);
@@ -751,7 +735,28 @@ public class BoardingService {
         trip.setStatus(TripStatus.DEPARTED);
         tripRepo.save(trip);
 
-        List<Reservation> all = reservationRepo.findAllByTripIdWithUser(tripId);
+        int[] finalized = finalizeUnboardedReservations(trip, now);
+        int noShowCount = finalized[0];
+        int expiredCount = finalized[1];
+
+        AuditLog log = new AuditLog();
+        log.setActor(coordinator);
+        log.setEntityType("trip");
+        log.setEntityId(tripId);
+        log.setAction("DEPART");
+        log.setReason("Chốt xuất bến");
+        log.setNewData(Map.of("status", "DEPARTED", "noShowCount", noShowCount, "expiredCount", expiredCount));
+        auditLogRepo.save(log);
+
+        return Map.of(
+                "status", TripStatus.DEPARTED.name(),
+                "noShowCount", noShowCount,
+                "expiredCount", expiredCount
+        );
+    }
+
+    private int[] finalizeUnboardedReservations(Trip trip, Instant now) {
+        List<Reservation> all = reservationRepo.findAllByTripIdWithUser(trip.getId());
         int noShowCount = 0;
         int expiredCount = 0;
 
@@ -770,21 +775,7 @@ public class BoardingService {
                 expiredCount++;
             }
         }
-
-        AuditLog log = new AuditLog();
-        log.setActor(coordinator);
-        log.setEntityType("trip");
-        log.setEntityId(tripId);
-        log.setAction("DEPART");
-        log.setReason("Chốt xuất bến");
-        log.setNewData(Map.of("status", "DEPARTED", "noShowCount", noShowCount, "expiredCount", expiredCount));
-        auditLogRepo.save(log);
-
-        return Map.of(
-                "status", TripStatus.DEPARTED.name(),
-                "noShowCount", noShowCount,
-                "expiredCount", expiredCount
-        );
+        return new int[]{noShowCount, expiredCount};
     }
 
     private boolean isInBoardingWindow(Trip trip, Instant now) {
