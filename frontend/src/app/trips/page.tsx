@@ -504,20 +504,6 @@ export default function TripsPage() {
                       </button>
                     ))}
                   </div>
-
-                  {(directionFilter !== "ALL" || minTimeFilter) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDirectionFilter("ALL");
-                        setMinTimeFilter("");
-                        setCurrentPage(1);
-                      }}
-                      className="cursor-pointer whitespace-nowrap px-2 text-xs font-semibold text-[#2563EB] hover:underline"
-                    >
-                      Bỏ lọc
-                    </button>
-                  )}
                 </div>
               </div>
             </div>
@@ -535,7 +521,7 @@ export default function TripsPage() {
                   Chưa có chuyến mở đăng ký phù hợp bộ lọc
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Thử bấm &ldquo;Bỏ lọc&rdquo; hoặc chọn ngày / khung giờ khác.
+                  Thử chuyển sang mục &ldquo;Tất cả&rdquo; hoặc chọn ngày / giờ đi khác.
                 </p>
               </div>
             ) : (
