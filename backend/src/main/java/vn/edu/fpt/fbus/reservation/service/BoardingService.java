@@ -221,7 +221,12 @@ public class BoardingService {
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy mã vé " + identifier));
         } else {
             List<Reservation> byStudent = reservationRepo.findByTripAndStudentIdAndStatusIn(
-                    tripId, identifier, SCAN_LOOKUP_STATUSES);
+                    tripId, identifier, List.of(
+                            ReservationStatus.CONFIRMED,
+                            ReservationStatus.WAITLISTED,
+                            ReservationStatus.BOARDED,
+                            ReservationStatus.PENDING_PAYMENT,
+                            ReservationStatus.NO_SHOW));
             if (byStudent.isEmpty()) {
                 return handleUnifiedWalkInCascade(trip, identifier.toUpperCase(), now);
             }
