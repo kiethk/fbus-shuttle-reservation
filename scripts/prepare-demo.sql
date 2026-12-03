@@ -31,6 +31,7 @@ DECLARE
     v_noshow_cnt   INT;
     v_upcoming_cnt INT;
     v_code_prefix  TEXT;
+    v_demo_trip_ids UUID[] := ARRAY[]::UUID[];
     i              INT;
 BEGIN
     -- 1. Close all past OPEN trips (< now() - 15 minutes) cleanly
@@ -46,6 +47,40 @@ BEGIN
     SET status = 'DEPARTED', updated_at = v_now
     WHERE status = 'OPEN'
       AND departure_time < (v_now - interval '15 minutes');
+
+    -- 1b. Remove ALL previously created demo trips (both fixed SQL demo IDs and Admin "Chuẩn bị chuyến demo" button trips)
+    SELECT COALESCE(ARRAY_AGG(DISTINCT t.id), ARRAY[]::UUID[])
+    INTO v_demo_trip_ids
+    FROM trips t
+    WHERE t.id IN (v_fb04_trip_id, v_fb01_trip_id)
+       OR EXISTS (
+           SELECT 1
+           FROM audit_logs al
+           WHERE al.action = 'PREPARE_DEMO'
+             AND (
+                 al.entity_id = t.id
+                 OR al.new_data->>'fb04TripId' = t.id::text
+                 OR al.new_data->>'fb01TripId' = t.id::text
+             )
+       )
+       OR EXISTS (
+           SELECT 1
+           FROM reservations res
+           WHERE res.trip_id = t.id
+             AND (res.ticket_code LIKE 'DM-%' OR res.ticket_code LIKE 'DEMO-%')
+       );
+
+    IF COALESCE(array_length(v_demo_trip_ids, 1), 0) > 0 THEN
+        UPDATE trips SET parent_trip_id = NULL WHERE parent_trip_id = ANY(v_demo_trip_ids);
+        UPDATE payment_transactions
+        SET reservation_id = NULL
+        WHERE reservation_id IN (SELECT id FROM reservations WHERE trip_id = ANY(v_demo_trip_ids));
+        DELETE FROM notifications WHERE trip_id = ANY(v_demo_trip_ids);
+        DELETE FROM trip_telemetry WHERE trip_id = ANY(v_demo_trip_ids);
+        DELETE FROM reservations WHERE trip_id = ANY(v_demo_trip_ids);
+        DELETE FROM audit_logs WHERE entity_type = 'trip' AND (entity_id = ANY(v_demo_trip_ids) OR action = 'PREPARE_DEMO');
+        DELETE FROM trips WHERE id = ANY(v_demo_trip_ids);
+    END IF;
 
     -- 2. Ensure 16 realistic active demo students exist
     SELECT password_hash INTO v_pwd_hash

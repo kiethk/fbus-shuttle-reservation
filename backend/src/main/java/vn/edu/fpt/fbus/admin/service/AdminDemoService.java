@@ -120,12 +120,16 @@ public class AdminDemoService {
         log.setEntityId(fb04Trip.getId());
         log.setAction("PREPARE_DEMO");
         log.setReason("Khởi tạo chuyến demo tức thời (+5 phút) phục vụ trình diễn");
-        log.setNewData(Map.of(
-                "fb04TripId", fb04Trip.getId().toString(),
-                "fb04Vehicle", fb04Trip.getVehicleCode(),
-                "fb04Departure", HHMM_FMT.format(fb04Trip.getDepartureTime()),
-                "closedStaleTrips", staleTrips.size()
-        ));
+        Map<String, Object> auditData = new LinkedHashMap<>();
+        auditData.put("fb04TripId", fb04Trip.getId().toString());
+        auditData.put("fb04Vehicle", fb04Trip.getVehicleCode());
+        auditData.put("fb04Departure", HHMM_FMT.format(fb04Trip.getDepartureTime()));
+        if (fb01Trip != null) {
+            auditData.put("fb01TripId", fb01Trip.getId().toString());
+            auditData.put("fb01Vehicle", fb01Trip.getVehicleCode());
+        }
+        auditData.put("closedStaleTrips", staleTrips.size());
+        log.setNewData(auditData);
         auditLogRepo.save(log);
 
         Map<String, Object> resp = new LinkedHashMap<>();
