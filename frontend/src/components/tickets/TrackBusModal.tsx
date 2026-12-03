@@ -159,7 +159,7 @@ export function TrackBusModal({
               boardStop={ticket.boardingStopOrder ?? null}
               alightStop={ticket.alightingStopOrder ?? null}
               ticketStatus={ticket.status}
-              source="live"
+              source="auto"
               theme="light"
               view="3d"
               follow

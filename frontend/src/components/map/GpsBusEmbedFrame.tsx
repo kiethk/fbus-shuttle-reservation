@@ -133,7 +133,7 @@ export function GpsBusEmbedFrame({
   alightStop,
   ticketStatus,
   syncedOption = null,
-  source = "live",
+  source = "auto",
   theme = "light",
   view = "3d",
   follow,

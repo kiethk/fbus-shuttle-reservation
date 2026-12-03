@@ -316,7 +316,7 @@ export function ActiveRide3DPanel({
               boardStop={ticket.boardingStopOrder ?? null}
               alightStop={ticket.alightingStopOrder ?? null}
               ticketStatus={ticket.status}
-              source="live"
+              source="auto"
               theme="light"
               view="3d"
               follow
