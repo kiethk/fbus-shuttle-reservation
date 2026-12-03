@@ -155,7 +155,7 @@ export const ARCHITECTURE_TABS: DiagramTabMeta[] = [
         id: "ctx-step-1",
         title: "Student ↔ F-BUS System",
         summary:
-          "Tìm đường Bus/Metro, đặt/hủy vé theo chặng, nạp Ví & theo dõi vị trí xe 2D realtime.",
+          "Tìm đường Bus/Metro, đặt/hủy vé theo chặng, mua thẻ & theo dõi vị trí xe 2D realtime.",
         ruleBadge: "External Entity · Student",
         activeNodeIds: ["ctx-student", "ctx-system"],
         activeEdgeIds: ["df-stu-sys", "df-sys-stu"],
@@ -593,7 +593,7 @@ export const CONTEXT_FLOW_EDGES: ContextFlowEdge[] = [
   {
     id: "df-stu-sys",
     d: "M 208 122 Q 372 72 518 214",
-    labelLines: ["Tìm đường, Đặt / Hủy chặng,", "Mua thẻ / Nạp Ví, Khiếu nại"],
+    labelLines: ["Tìm đường, Đặt / Hủy chặng,", "Mua thẻ Tuần/Tháng, Khiếu nại"],
     labelX: 356,
     labelY: 98,
     labelW: 214,
