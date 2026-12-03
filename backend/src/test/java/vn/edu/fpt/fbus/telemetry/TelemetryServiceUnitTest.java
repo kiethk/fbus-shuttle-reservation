@@ -146,6 +146,8 @@ class TelemetryServiceUnitTest {
         assertFalse(xe02.hasLiveTelemetry(), "Stale >90s RUNNING row must downgrade to not-live");
         assertEquals("IDLE", xe02.status());
         assertEquals("DEPOT_IDLE", xe02.dispatchPhase());
+        assertEquals(10.8411, xe02.lat(), 0.0001, "DEPOT_IDLE must park at FPTU Campus rather than outer origin");
+        assertEquals(106.8099, xe02.lng(), 0.0001);
         assertFalse(xe02.trafficJam());
 
         LiveFleetTripItem xe17 = live.stream().filter(i -> i.tripId().equals(completedTripId)).findFirst().orElseThrow();

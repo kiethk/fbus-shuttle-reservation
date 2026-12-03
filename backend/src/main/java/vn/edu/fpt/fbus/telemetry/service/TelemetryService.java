@@ -19,6 +19,7 @@ import vn.edu.fpt.fbus.trip.entity.Route;
 import vn.edu.fpt.fbus.trip.entity.RouteStop;
 import vn.edu.fpt.fbus.trip.entity.Trip;
 import vn.edu.fpt.fbus.trip.entity.Vehicle;
+import vn.edu.fpt.fbus.trip.enums.LocationKind;
 import vn.edu.fpt.fbus.trip.enums.TripStatus;
 import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
@@ -39,6 +40,8 @@ public class TelemetryService {
 
     private static final double TRAFFIC_JAM_SPEED_KMH = 12.0;
     private static final double LOW_FUEL_PCT = 15.0;
+    private static final double DEFAULT_DEPOT_LAT = 10.8411;
+    private static final double DEFAULT_DEPOT_LNG = 106.8099;
     public static final long STALE_TELEMETRY_SECONDS = 90L;
     private static final List<TripStatus> TELEMETRY_ACTIVE_STATUSES =
             List.of(TripStatus.OPEN, TripStatus.DEPARTED);
@@ -219,20 +222,9 @@ public class TelemetryService {
             Integer currentStopOrder = isFresh && tt.getCurrentStopOrder() != null
                     ? tt.getCurrentStopOrder()
                     : trip.getCurrentBoardingStopOrder();
-            ActiveTripStopItem currentStopItem = stops.stream()
-                    .filter(s -> s.stopOrder() == currentStopOrder)
-                    .findFirst()
-                    .orElse(null);
-            Double lat = isFresh
-                    ? tt.getLat()
-                    : (currentStopItem != null && currentStopItem.lat() != null
-                            ? currentStopItem.lat()
-                            : trip.getOrigin().getLat());
-            Double lng = isFresh
-                    ? tt.getLng()
-                    : (currentStopItem != null && currentStopItem.lng() != null
-                            ? currentStopItem.lng()
-                            : trip.getOrigin().getLng());
+            double[] depotCoords = isFresh ? null : resolveDepotCoordinates(trip, stops);
+            Double lat = isFresh ? tt.getLat() : depotCoords[0];
+            Double lng = isFresh ? tt.getLng() : depotCoords[1];
             Double speedKmh = isFresh ? (isCompleted ? Double.valueOf(0.0) : tt.getSpeedKmh()) : null;
             Double fuelLevelPct = tt != null && tt.getFuelLevelPct() != null
                     ? tt.getFuelLevelPct()
@@ -330,6 +322,27 @@ public class TelemetryService {
                 new ActiveTripStopItem(1, origin.getId(), origin.getName(), origin.getKind().name(), origin.getLat(), origin.getLng(), 0.0),
                 new ActiveTripStopItem(2, dest.getId(), dest.getName(), dest.getKind().name(), dest.getLat(), dest.getLng(), 5.0)
         );
+    }
+
+    /**
+     * Resolves the idle depot coordinates (FPTU Campus) so non-fresh DEPOT_IDLE trips
+     * report parked at the campus depot rather than the route's outer origin stop.
+     */
+    private double[] resolveDepotCoordinates(Trip trip, List<ActiveTripStopItem> stops) {
+        Location dest = trip.getDestination();
+        if (dest != null && dest.getKind() == LocationKind.CAMPUS && dest.getLat() != null && dest.getLng() != null) {
+            return new double[]{dest.getLat(), dest.getLng()};
+        }
+        Location orig = trip.getOrigin();
+        if (orig != null && orig.getKind() == LocationKind.CAMPUS && orig.getLat() != null && orig.getLng() != null) {
+            return new double[]{orig.getLat(), orig.getLng()};
+        }
+        for (ActiveTripStopItem stop : stops) {
+            if ("CAMPUS".equalsIgnoreCase(stop.kind()) && stop.lat() != null && stop.lng() != null) {
+                return new double[]{stop.lat(), stop.lng()};
+            }
+        }
+        return new double[]{DEFAULT_DEPOT_LAT, DEFAULT_DEPOT_LNG};
     }
 
     private String resolveVehicleCode(Trip trip, Vehicle vehicle) {
