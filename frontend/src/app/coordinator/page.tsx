@@ -248,8 +248,10 @@ export default function CoordinatorPage() {
   const scopedTrips = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return trips.filter((t) => {
-      if (scopeFilter === "MINE" && assignedRouteSet.size > 0) {
-        if (!t.routeId || !assignedRouteSet.has(t.routeId)) return false;
+      if (scopeFilter === "MINE") {
+        if (assignedRouteSet.size === 0 || !t.routeId || !assignedRouteSet.has(t.routeId)) {
+          return false;
+        }
       }
       if (originFilter && t.origin.id !== originFilter) return false;
 
@@ -730,7 +732,9 @@ export default function CoordinatorPage() {
                   {viewMode === "history"
                     ? "Chưa có chuyến đã xuất bến hoặc đã hủy trong ngày đã chọn."
                     : scopeFilter === "MINE"
-                      ? "Không có chuyến thuộc tuyến bạn phụ trách khớp bộ lọc. Thử chuyển sang 'Tất cả'."
+                      ? assignedRouteIds.length === 0
+                        ? "Tài khoản này chưa được Admin phân công tuyến phụ trách. Vào /admin → Điều phối viên → Phân công tuyến, hoặc chọn 'Tất cả'."
+                        : "Không có chuyến thuộc tuyến bạn phụ trách khớp bộ lọc. Thử chuyển sang 'Tất cả'."
                       : "Không có chuyến nào phù hợp bộ lọc hiện tại."}
                 </div>
               ) : (

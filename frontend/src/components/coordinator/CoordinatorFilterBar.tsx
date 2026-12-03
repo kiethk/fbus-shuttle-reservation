@@ -125,20 +125,19 @@ export function CoordinatorFilterBar({
           <div className="grid h-10 grid-cols-2 rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-bold">
             <button
               type="button"
-              disabled={assignedRouteCount === 0}
               onClick={() => onScopeChange("MINE")}
               title={
                 assignedRouteCount === 0
-                  ? "Admin chưa phân công tuyến riêng cho tài khoản này"
+                  ? "Chưa được Admin phân công tuyến riêng"
                   : `Lọc ${assignedRouteCount} tuyến được phân công`
               }
-              className={`cursor-pointer rounded-lg px-1.5 transition disabled:cursor-not-allowed disabled:opacity-45 ${
+              className={`cursor-pointer rounded-lg px-1.5 transition ${
                 scopeFilter === "MINE"
                   ? "bg-[#0F172A] text-white"
                   : "text-slate-600 hover:text-[#0F172A]"
               }`}
             >
-              Của tôi
+              Của tôi{assignedRouteCount > 0 ? ` (${assignedRouteCount})` : ""}
             </button>
             <button
               type="button"
