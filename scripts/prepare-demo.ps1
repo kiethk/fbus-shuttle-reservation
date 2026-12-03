@@ -5,6 +5,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$env:PGCLIENTENCODING = "UTF8"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $sqlFile = Join-Path $PSScriptRoot "prepare-demo.sql"
