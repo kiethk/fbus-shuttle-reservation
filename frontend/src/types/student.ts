@@ -173,6 +173,8 @@ export interface TripBrief {
   origin: string;
   destination: string;
   addressNote?: string | null;
+  vehicleCode?: string | null;
+  licensePlate?: string | null;
 }
 
 export interface MyTicketItem {

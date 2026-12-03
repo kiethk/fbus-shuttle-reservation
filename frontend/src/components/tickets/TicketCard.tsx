@@ -2,6 +2,7 @@
 
 import {
   ArrowRight,
+  Bus,
   CalendarX2,
   Clock,
   CreditCard,
@@ -50,6 +51,13 @@ export function TicketCard({
               <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-xs font-bold text-[#0F172A]">
                 {ticket.ticketCode}
               </span>
+              {(ticket.tripInfo.vehicleCode || ticket.tripInfo.licensePlate) && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#2563EB]">
+                  <Bus className="h-3 w-3" aria-hidden="true" />
+                  {ticket.tripInfo.vehicleCode ? `Xe ${ticket.tripInfo.vehicleCode}` : "F-BUS"}
+                  {ticket.tripInfo.licensePlate ? ` · ${ticket.tripInfo.licensePlate}` : ""}
+                </span>
+              )}
               {ticket.paymentExpiresAt && (
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold ${
@@ -144,6 +152,13 @@ export function TicketCard({
               ) : (
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-[family-name:var(--font-ui)] text-[11px] font-semibold text-slate-600">
                   {ticket.entryType === "WALK_IN" ? "Walk-in" : "Thẻ F-BUS"}
+                </span>
+              )}
+              {(ticket.tripInfo.vehicleCode || ticket.tripInfo.licensePlate) && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#2563EB]">
+                  <Bus className="h-3 w-3" aria-hidden="true" />
+                  {ticket.tripInfo.vehicleCode ? `Xe ${ticket.tripInfo.vehicleCode}` : "F-BUS"}
+                  {ticket.tripInfo.licensePlate ? ` · ${ticket.tripInfo.licensePlate}` : ""}
                 </span>
               )}
             </div>

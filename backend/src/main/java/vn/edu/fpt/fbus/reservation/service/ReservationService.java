@@ -263,11 +263,17 @@ public class ReservationService {
             }
         }
 
+        String vCode = trip.getVehicleCode() != null
+                ? trip.getVehicleCode()
+                : (trip.getVehicle() != null ? trip.getVehicle().getVehicleCode() : null);
+        String vPlate = trip.getVehicle() != null ? trip.getVehicle().getLicensePlate() : null;
         TripBrief tripBrief = new TripBrief(
                 trip.getId(),
                 effectiveBoardingTime,
                 boardingLoc.getName(),
-                alightingLoc.getName()
+                alightingLoc.getName(),
+                vCode,
+                vPlate
         );
         return new ReservationResponse(
                 reservation.getId(),
@@ -422,11 +428,17 @@ public class ReservationService {
             String destName = r.getAlightingLocation() != null
                     ? r.getAlightingLocation().getName()
                     : trip.getDestination().getName();
+            String vCode = trip.getVehicleCode() != null
+                    ? trip.getVehicleCode()
+                    : (trip.getVehicle() != null ? trip.getVehicle().getVehicleCode() : null);
+            String vPlate = trip.getVehicle() != null ? trip.getVehicle().getLicensePlate() : null;
             TripBrief tripBrief = new TripBrief(
                     trip.getId(),
                     effectiveBoardingTime,
                     originName,
-                    destName
+                    destName,
+                    vCode,
+                    vPlate
             );
             Integer waitlistPos = r.getStatus() == ReservationStatus.WAITLISTED
                     ? positionMap.get(r.getId())
