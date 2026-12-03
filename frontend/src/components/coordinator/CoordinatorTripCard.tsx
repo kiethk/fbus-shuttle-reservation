@@ -3,7 +3,6 @@
 import Link from "next/link";
 import {
   ClipboardList,
-  Edit3,
   Plus,
   QrCode,
   Trash2,
@@ -13,20 +12,14 @@ import type { CoordinatorTrip } from "@/types/coordinator";
 
 interface CoordinatorTripCardProps {
   trip: CoordinatorTrip;
-  isSelected: boolean;
-  highlightSelected: boolean;
   submitting: boolean;
-  onSelectEdit: (tripId: string) => void;
   onCreateBackup: (trip: CoordinatorTrip) => void;
   onRequestCancel: (trip: CoordinatorTrip) => void;
 }
 
 export function CoordinatorTripCard({
   trip,
-  isSelected,
-  highlightSelected,
   submitting,
-  onSelectEdit,
   onCreateBackup,
   onRequestCancel,
 }: CoordinatorTripCardProps) {
@@ -55,11 +48,7 @@ export function CoordinatorTripCard({
         : { label: "Đã hủy", cls: "bg-rose-50 text-rose-700 border-rose-200" };
 
   return (
-    <article
-      className={`fbus-card rounded-2xl p-4 sm:p-5 transition hover:border-slate-300 ${
-        isSelected && highlightSelected ? "border-[#EA580C] ring-2 ring-[#EA580C]/15" : ""
-      }`}
-    >
+    <article className="fbus-card rounded-2xl p-4 sm:p-5 transition hover:border-slate-300">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         {/* Left: Time + 1 status badge + route + pipe-separated vehicle meta */}
         <div className="min-w-0 flex-1 space-y-1.5">
@@ -154,27 +143,16 @@ export function CoordinatorTripCard({
           )}
 
           {trip.status === "OPEN" && (
-            <>
-              <button
-                type="button"
-                onClick={() => onSelectEdit(trip.id)}
-                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-[#0F172A] transition hover:border-[#2563EB] hover:text-[#2563EB]"
-              >
-                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Sửa</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onRequestCancel(trip)}
-                aria-label="Hủy chuyến"
-                title="Hủy chuyến"
-                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Hủy</span>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => onRequestCancel(trip)}
+              aria-label="Hủy chuyến"
+              title="Hủy chuyến"
+              className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Hủy</span>
+            </button>
           )}
         </div>
       </div>

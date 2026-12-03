@@ -700,10 +700,7 @@ export default function CoordinatorPage() {
                     <CoordinatorTripCard
                       key={trip.id}
                       trip={trip}
-                      isSelected={editDrawerOpen && trip.id === selectedTripId}
-                      highlightSelected={viewMode === "manage"}
                       submitting={submitting}
-                      onSelectEdit={handleSelectTripForEdit}
                       onCreateBackup={handleCreateBackupTrip}
                       onRequestCancel={(t) => {
                         setCancelTrip(t);
