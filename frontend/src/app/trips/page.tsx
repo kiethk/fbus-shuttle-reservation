@@ -45,7 +45,8 @@ export default function TripsPage() {
   const [originId, setOriginId] = useState("");
   const [directionFilter, setDirectionFilter] = useState<DirectionFilter>("ALL");
   const [minTimeFilter, setMinTimeFilter] = useState("");
-  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 8;
   const [locations, setLocations] = useState<LocationItem[]>(
     () => (sessionCache.locations as LocationItem[] | null) ?? [],
   );
@@ -282,7 +283,6 @@ export default function TripsPage() {
 
     if (directionFilter === "TO_CAMPUS" && !destIsCampus) return false;
     if (directionFilter === "FROM_CAMPUS" && !originIsCampus) return false;
-    if (onlyAvailable && t.availableSeats <= 0) return false;
     if (minTimeFilter && formatTimeVN(t.departureTime) < minTimeFilter) return false;
     return true;
   });
@@ -357,6 +357,10 @@ export default function TripsPage() {
       if (a.rankScore !== b.rankScore) return a.rankScore - b.rankScore;
       return new Date(a.trip.departureTime).getTime() - new Date(b.trip.departureTime).getTime();
     });
+
+  const totalPages = Math.max(1, Math.ceil(rankedTrips.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedTrips = rankedTrips.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <StudentShell
@@ -451,6 +455,7 @@ export default function TripsPage() {
               onSearchTrips={async ({ date: targetDate, departureTime: targetTime, direction }) => {
                 setDirectionFilter(direction);
                 setMinTimeFilter(targetTime);
+                setCurrentPage(1);
                 await fetchTrips(targetDate, "", false);
               }}
             />
@@ -485,7 +490,10 @@ export default function TripsPage() {
                         type="button"
                         role="tab"
                         aria-selected={directionFilter === opt.id}
-                        onClick={() => setDirectionFilter(opt.id)}
+                        onClick={() => {
+                          setDirectionFilter(opt.id);
+                          setCurrentPage(1);
+                        }}
                         className={`min-h-8 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 transition ${
                           directionFilter === opt.id
                             ? "bg-[#0F172A] text-white"
@@ -497,23 +505,13 @@ export default function TripsPage() {
                     ))}
                   </div>
 
-                  <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={onlyAvailable}
-                      onChange={(e) => setOnlyAvailable(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-[#EA580C]"
-                    />
-                    <span>Còn ghế</span>
-                  </label>
-
-                  {(directionFilter !== "ALL" || minTimeFilter || onlyAvailable) && (
+                  {(directionFilter !== "ALL" || minTimeFilter) && (
                     <button
                       type="button"
                       onClick={() => {
                         setDirectionFilter("ALL");
                         setMinTimeFilter("");
-                        setOnlyAvailable(false);
+                        setCurrentPage(1);
                       }}
                       className="cursor-pointer whitespace-nowrap px-2 text-xs font-semibold text-[#2563EB] hover:underline"
                     >
@@ -534,15 +532,15 @@ export default function TripsPage() {
               <div className="fbus-card rounded-3xl p-10 text-center">
                 <Bus className="mx-auto h-10 w-10 text-slate-300" aria-hidden="true" />
                 <p className="mt-3 font-display text-base font-bold text-[#0F172A]">
-                  Chưa có chuyến mở đăng ký trong khung giờ này
+                  Chưa có chuyến mở đăng ký phù hợp bộ lọc
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Thử chuyển sang mục &ldquo;Tất cả&rdquo; hoặc chọn ngày và điểm đón khác.
+                  Thử bấm &ldquo;Bỏ lọc&rdquo; hoặc chọn ngày / khung giờ khác.
                 </p>
               </div>
             ) : (
-              <div className="space-y-4">
-                {rankedTrips.map(({ trip, matchBadge }) => (
+              <div className="space-y-3.5">
+                {paginatedTrips.map(({ trip, matchBadge }) => (
                   <TripCard
                     key={trip.id}
                     trip={trip}
@@ -562,6 +560,32 @@ export default function TripsPage() {
                     onPayPending={handlePayPending}
                   />
                 ))}
+
+                {totalPages > 1 && (
+                  <div className="flex items-center justify-between gap-2 pt-2">
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      ← Trang trước
+                    </button>
+
+                    <span className="font-mono text-xs font-semibold text-slate-600">
+                      Trang {safePage} / {totalPages}
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Trang sau →
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
