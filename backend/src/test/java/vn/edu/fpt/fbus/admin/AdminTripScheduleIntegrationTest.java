@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
 import vn.edu.fpt.fbus.security.JwtService;
 import vn.edu.fpt.fbus.trip.repository.RouteRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
@@ -86,5 +87,18 @@ class AdminTripScheduleIntegrationTest {
                 .andReturn();
 
         assertEquals(409, res2.getResponse().getStatus());
+    }
+
+    @Test
+    @Transactional
+    void adminPrepareDemoSucceedsWithoutTicketCodeCollision() throws Exception {
+        User admin = userRepo.findByEmailIgnoreCase("admin@fpt.edu.vn").orElseThrow();
+        String token = jwtService.generateToken(admin);
+
+        MvcResult res = mockMvc.perform(post("/api/admin/demo/prepare")
+                .header("Authorization", "Bearer " + token))
+                .andReturn();
+
+        assertEquals(200, res.getResponse().getStatus());
     }
 }
