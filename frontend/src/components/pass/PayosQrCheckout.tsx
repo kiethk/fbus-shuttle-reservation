@@ -400,7 +400,7 @@ export function PayosQrCheckout({
                     className="h-2 w-2 animate-pulse rounded-full bg-[#F37021]"
                     aria-hidden="true"
                   />
-                  <span>Đang chờ chuyển khoản · Tự động kiểm tra mỗi 3s</span>
+                  <span>Đang chờ chuyển khoản</span>
                 </div>
               </div>
 
