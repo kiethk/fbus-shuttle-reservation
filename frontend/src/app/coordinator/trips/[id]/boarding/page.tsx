@@ -112,13 +112,16 @@ export default function BoardingPage() {
         body: JSON.stringify({ identifier }),
       });
       playScanBeep("success");
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        navigator.vibrate(15);
+      }
       setScanBanner({
         kind: "success",
         title:
           res.action === "WAITLIST_BOARDED"
-            ? "✓ VỚT HÀNG CHỜ LÊN XE"
-            : "✓ ĐÃ LÊN XE (BOARDED)",
-        detail: `${res.fullName ?? res.name ?? ""} (${res.studentId ?? identifier}) · ${res.ticketCode ?? identifier}`,
+            ? "✓ Đã vớt hàng chờ lên xe"
+            : "✓ Đã xác nhận lên xe",
+        detail: `${res.fullName ?? res.name ?? ""} (${res.studentId ?? identifier}) | ${res.ticketCode ?? identifier}`,
       });
       setManualIdentifier("");
       await loadRoster();
@@ -708,26 +711,28 @@ export default function BoardingPage() {
         />
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-          <BoardingInputColumn
-            isDeparted={isDeparted}
-            submitting={submitting}
-            availableSeats={roster.stats.availableSeats}
-            confirmedCountTotal={roster.confirmed.length}
-            waitlistCountTotal={roster.waitlist.length}
-            scanBanner={scanBanner}
-            manualIdentifier={manualIdentifier}
-            onManualIdentifierChange={setManualIdentifier}
-            walkInStudentId={walkInStudentId}
-            onWalkInStudentIdChange={setWalkInStudentId}
-            mobileTab={mobileTab}
-            onMobileTabChange={setMobileTab}
-            onScanIdentifier={handleScanIdentifier}
-            onWalkIn={handleWalkIn}
-          />
-
-          <div className="space-y-4 lg:col-span-7">
-            <ConfirmedRosterPanel
+          {!isDeparted && (
+            <BoardingInputColumn
+              canScan={!isDeparted && isBoardingOpen}
+              submitting={submitting}
+              availableSeats={roster.stats.availableSeats}
+              confirmedCountTotal={roster.confirmed.length}
+              waitlistCountTotal={roster.waitlist.length}
+              scanBanner={scanBanner}
+              manualIdentifier={manualIdentifier}
+              onManualIdentifierChange={setManualIdentifier}
+              walkInStudentId={walkInStudentId}
+              onWalkInStudentIdChange={setWalkInStudentId}
               mobileTab={mobileTab}
+              onMobileTabChange={setMobileTab}
+              onScanIdentifier={handleScanIdentifier}
+              onWalkIn={handleWalkIn}
+            />
+          )}
+
+          <div className={`space-y-4 ${isDeparted ? "lg:col-span-12" : "lg:col-span-7"}`}>
+            <ConfirmedRosterPanel
+              mobileTab={isDeparted ? "CONFIRMED" : mobileTab}
               totalConfirmed={roster.confirmed.length}
               filteredConfirmed={filteredConfirmed}
               waitlist={roster.waitlist}
@@ -744,21 +749,23 @@ export default function BoardingPage() {
               onUndoNoShow={handleUndoNoShow}
             />
 
-            <WaitlistPanel
-              mobileTab={mobileTab}
-              waitlist={roster.waitlist}
-              availableSeats={roster.stats.availableSeats}
-              isBoardingOpen={isBoardingOpen}
-              isDeparted={isDeparted}
-              submitting={submitting}
-              onScanIdentifier={handleScanIdentifier}
-            />
+            {(!isDeparted || roster.waitlist.length > 0) && (
+              <WaitlistPanel
+                mobileTab={isDeparted ? "WAITLIST" : mobileTab}
+                waitlist={roster.waitlist}
+                availableSeats={roster.stats.availableSeats}
+                isBoardingOpen={isBoardingOpen}
+                isDeparted={isDeparted}
+                submitting={submitting}
+                onScanIdentifier={handleScanIdentifier}
+              />
+            )}
           </div>
         </div>
       </div>
 
       <MobileDepartBar
-        visible={!isDeparted}
+        visible={!isDeparted && isBoardingOpen}
         boardedPct={boardedPct}
         boardedCount={roster.stats.boardedCount}
         capacity={roster.trip.capacity}

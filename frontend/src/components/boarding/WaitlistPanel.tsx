@@ -24,41 +24,39 @@ export function WaitlistPanel({
 }: WaitlistPanelProps) {
   return (
     <section
-      className={`liquid-glass rounded-2xl p-4 sm:p-5 ${
+      className={`fbus-card rounded-2xl p-4 sm:p-5 ${
         mobileTab === "WAITLIST" ? "block" : "hidden lg:block"
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/5 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
-          <h2 className="font-display text-sm font-bold text-[#191c1e]">
+          <h2 className="font-display text-sm font-extrabold text-[#0F172A]">
             Hàng chờ tại bến ({waitlist.length})
           </h2>
-          <p className="text-[11px] text-[#565E74]">
-            {availableSeats > 0 && isBoardingOpen
-              ? "Ưu tiên theo thứ tự đăng ký (FIFO). Quét QR hoặc bấm Vớt để lên xe ngay bằng Thẻ tháng còn hạn."
-              : "Ưu tiên theo thứ tự đăng ký (FIFO). Vớt vé chờ khi đã mở Boarding và còn ghế trống thực tế."}
+          <p className="text-[11px] text-slate-500">
+            Ưu tiên theo thứ tự đăng ký. Quét QR hoặc bấm Vớt lên xe khi còn ghế trống.
           </p>
         </div>
         {availableSeats > 0 && !isDeparted && (
-          <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-bold text-[#F37021]">
-            {availableSeats} ghế trống
+          <span className="font-mono text-xs font-bold text-[#EA580C]">
+            Còn {availableSeats} ghế trống
           </span>
         )}
       </div>
 
       <div className="mt-3 space-y-2.5">
         {waitlist.length === 0 ? (
-          <p className="py-5 text-center text-xs text-[#565E74]">
+          <p className="py-5 text-center text-xs text-slate-500">
             Không còn sinh viên trong hàng chờ.
           </p>
         ) : (
           waitlist.map((w) => (
             <div
               key={w.id}
-              className="liquid-glass-subtle flex flex-col gap-2.5 rounded-xl p-3.5 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex items-center gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-800">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 font-mono text-xs font-extrabold text-amber-800">
                   #{w.position}
                 </span>
                 <div>
@@ -66,10 +64,10 @@ export function WaitlistPanel({
                     <span className="font-mono text-xs font-bold text-[#0F172A]">
                       {w.studentId}
                     </span>
-                    <span className="text-sm font-bold text-[#191c1e]">{w.fullName}</span>
+                    <span className="text-sm font-bold text-[#0F172A]">{w.fullName}</span>
                   </div>
-                  <span className="font-mono text-[11px] text-[#565E74]">
-                    {w.ticketCode} · WAITLISTED #{w.position}
+                  <span className="font-mono text-[11px] text-slate-500">
+                    {w.ticketCode} | Thứ tự #{w.position}
                   </span>
                 </div>
               </div>
@@ -79,9 +77,9 @@ export function WaitlistPanel({
                   type="button"
                   disabled={submitting || !isBoardingOpen || availableSeats <= 0}
                   onClick={() => onScanIdentifier(w.ticketCode)}
-                  className="liquid-glass-orange inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-45 sm:w-auto"
+                  className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                 >
-                  <UserCheck className="h-3.5 w-3.5" />
+                  <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Vớt lên xe</span>
                 </button>
               )}

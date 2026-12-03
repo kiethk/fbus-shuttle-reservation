@@ -103,7 +103,7 @@ export function ConfirmedRosterPanel({
           filteredConfirmed.map((p) => (
             <div
               key={p.id}
-              className="liquid-glass-subtle flex flex-col gap-3 rounded-xl p-3.5 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
