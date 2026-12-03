@@ -93,10 +93,10 @@ export function TripCard({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
-          {isPendingPayment && reservation?.paymentExpiresAt ? (
+        {isPendingPayment && reservation?.paymentExpiresAt && (
+          <div className="flex items-center gap-2">
             <span
-              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-0.5 font-mono text-[11px] font-bold ${
                 countdown.isExpired
                   ? "border-rose-200 bg-rose-50 text-rose-700"
                   : "border-amber-300 bg-amber-50 text-amber-800"
@@ -105,22 +105,8 @@ export function TripCard({
               <Clock className="h-3 w-3" aria-hidden="true" />
               {countdown.isExpired ? "Hết hạn" : `Còn ${countdown.formatted}`}
             </span>
-          ) : isFull ? (
-            <span className="whitespace-nowrap rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
-              Hết ghế · {trip.waitlistCount} chờ
-            </span>
-          ) : (
-            <span
-              className={`whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                isLastSeat
-                  ? "border-orange-200 bg-orange-50 text-[#EA580C]"
-                  : "border-emerald-200 bg-emerald-50 text-emerald-700"
-              }`}
-            >
-              Còn {trip.availableSeats}/{trip.capacity} ghế
-            </span>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Row 2: Route Info + Single-line Action CTA */}
@@ -174,8 +160,18 @@ export function TripCard({
                 style={{ width: `${occupancyPct}%` }}
               />
             </div>
-            <span className="text-[11px] text-slate-400">
-              {occupancyPct}% lấp đầy
+            <span
+              className={`whitespace-nowrap text-xs font-bold ${
+                isFull
+                  ? "text-slate-600"
+                  : isLastSeat
+                    ? "text-[#EA580C]"
+                    : "text-[#0F172A]"
+              }`}
+            >
+              {isFull
+                ? `Hết ghế (${trip.waitlistCount} chờ)`
+                : `Còn ${trip.availableSeats}/${trip.capacity} ghế`}
             </span>
           </div>
         </div>
