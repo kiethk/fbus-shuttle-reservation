@@ -39,6 +39,7 @@ public class TelemetryService {
 
     private static final double TRAFFIC_JAM_SPEED_KMH = 12.0;
     private static final double LOW_FUEL_PCT = 15.0;
+    public static final long STALE_TELEMETRY_SECONDS = 90L;
     private static final List<TripStatus> TELEMETRY_ACTIVE_STATUSES =
             List.of(TripStatus.OPEN, TripStatus.DEPARTED);
 
@@ -132,6 +133,15 @@ public class TelemetryService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
 
         Instant now = Instant.now();
+        String normalizedStatus = normalizeUpperToken(req.status(), 24);
+        String normalizedPhase = normalizeUpperToken(req.dispatchPhase(), 32);
+        Double safeProgressKm = req.progressKm() != null && Double.isFinite(req.progressKm())
+                ? Math.max(0.0, req.progressKm()) : null;
+        Double safeTotalDistKm = req.totalDistanceKm() != null && Double.isFinite(req.totalDistanceKm())
+                ? Math.max(0.0, req.totalDistanceKm()) : null;
+        Double safeDwellSec = req.remainingDwellSec() != null && Double.isFinite(req.remainingDwellSec())
+                ? Math.max(0.0, req.remainingDwellSec()) : null;
+
         telemetryRepo.upsertTelemetry(
                 trip.getId(),
                 req.vehicleCode().trim(),
@@ -141,6 +151,11 @@ public class TelemetryService {
                 req.fuelLevelPct(),
                 req.currentStopOrder(),
                 req.headingDeg(),
+                normalizedStatus,
+                normalizedPhase,
+                safeProgressKm,
+                safeTotalDistKm,
+                safeDwellSec,
                 now
         );
 
@@ -191,31 +206,56 @@ public class TelemetryService {
             double avgSpeed = vehicle != null ? vehicle.getAvgSpeedKmh() : 38.0;
             int fuelCostPerKm = vehicle != null ? vehicle.getFuelCostPerKm() : 3500;
 
-            Integer currentStopOrder = tt != null && tt.getCurrentStopOrder() != null
+            String rawStatus = tt != null ? normalizeUpperToken(tt.getStatus(), 24) : null;
+            String rawPhase = tt != null ? normalizeUpperToken(tt.getDispatchPhase(), 32) : null;
+            boolean isCompleted = "COMPLETED".equals(rawStatus);
+            boolean isFresh = tt != null && (
+                    isCompleted ||
+                    (tt.getUpdatedAt() != null &&
+                            Duration.between(tt.getUpdatedAt(), now).getSeconds() <= STALE_TELEMETRY_SECONDS)
+            );
+            boolean hasLive = isFresh;
+
+            Integer currentStopOrder = isFresh && tt.getCurrentStopOrder() != null
                     ? tt.getCurrentStopOrder()
                     : trip.getCurrentBoardingStopOrder();
             ActiveTripStopItem currentStopItem = stops.stream()
                     .filter(s -> s.stopOrder() == currentStopOrder)
                     .findFirst()
                     .orElse(null);
-            Double lat = tt != null
+            Double lat = isFresh
                     ? tt.getLat()
                     : (currentStopItem != null && currentStopItem.lat() != null
                             ? currentStopItem.lat()
                             : trip.getOrigin().getLat());
-            Double lng = tt != null
+            Double lng = isFresh
                     ? tt.getLng()
                     : (currentStopItem != null && currentStopItem.lng() != null
                             ? currentStopItem.lng()
                             : trip.getOrigin().getLng());
-            Double speedKmh = tt != null ? tt.getSpeedKmh() : null;
+            Double speedKmh = isFresh ? (isCompleted ? Double.valueOf(0.0) : tt.getSpeedKmh()) : null;
             Double fuelLevelPct = tt != null && tt.getFuelLevelPct() != null
                     ? tt.getFuelLevelPct()
                     : (vehicle != null ? vehicle.getFuelLevelPct() : 95.0);
-            Double headingDeg = tt != null ? tt.getHeadingDeg() : 0.0;
+            Double headingDeg = isFresh && tt.getHeadingDeg() != null ? tt.getHeadingDeg() : 0.0;
 
-            boolean hasLive = tt != null;
-            boolean trafficJam = hasLive && speedKmh != null && speedKmh < TRAFFIC_JAM_SPEED_KMH;
+            String effectiveStatus = isFresh ? rawStatus : "IDLE";
+            String effectivePhase = isFresh ? rawPhase : "DEPOT_IDLE";
+            Double progressKm = isFresh ? tt.getProgressKm() : null;
+            Double totalDistanceKm = isFresh ? tt.getTotalDistanceKm() : null;
+            Double remainingDwellSec = isFresh && "DWELLING".equals(effectiveStatus)
+                    ? tt.getRemainingDwellSec()
+                    : 0.0;
+
+            boolean isActivelyMovingStatus =
+                    effectiveStatus == null || "RUNNING".equals(effectiveStatus);
+            boolean trafficJam = hasLive
+                    && !isCompleted
+                    && isActivelyMovingStatus
+                    && !"STAGING_AT_ORIGIN".equals(effectivePhase)
+                    && !"DEPOT_IDLE".equals(effectivePhase)
+                    && speedKmh != null
+                    && speedKmh < TRAFFIC_JAM_SPEED_KMH;
             boolean lowFuel = fuelLevelPct != null && fuelLevelPct <= LOW_FUEL_PCT;
 
             result.add(new LiveFleetTripItem(
@@ -238,7 +278,12 @@ public class TelemetryService {
                     lowFuel,
                     trip.getDepartureTime(),
                     tt != null ? tt.getUpdatedAt() : null,
-                    stops
+                    stops,
+                    effectiveStatus,
+                    effectivePhase,
+                    progressKm,
+                    totalDistanceKm,
+                    remainingDwellSec
             ));
         }
         return result;
@@ -295,5 +340,12 @@ public class TelemetryService {
             return vehicle.getVehicleCode();
         }
         return "00";
+    }
+
+    private static String normalizeUpperToken(String raw, int maxLen) {
+        if (raw == null) return null;
+        String trimmed = raw.trim().toUpperCase();
+        if (trimmed.isEmpty()) return null;
+        return trimmed.length() > maxLen ? trimmed.substring(0, maxLen) : trimmed;
     }
 }

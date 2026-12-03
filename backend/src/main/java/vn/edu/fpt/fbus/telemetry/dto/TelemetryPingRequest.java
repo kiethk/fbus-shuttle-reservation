@@ -13,5 +13,24 @@ public record TelemetryPingRequest(
         Double speedKmh,
         Double fuelLevelPct,
         Integer currentStopOrder,
-        Double headingDeg
-) {}
+        Double headingDeg,
+        String status,
+        String dispatchPhase,
+        Double progressKm,
+        Double totalDistanceKm,
+        Double remainingDwellSec
+) {
+    public TelemetryPingRequest(
+            UUID tripId,
+            String vehicleCode,
+            Double lat,
+            Double lng,
+            Double speedKmh,
+            Double fuelLevelPct,
+            Integer currentStopOrder,
+            Double headingDeg
+    ) {
+        this(tripId, vehicleCode, lat, lng, speedKmh, fuelLevelPct, currentStopOrder, headingDeg,
+                null, null, null, null, null);
+    }
+}

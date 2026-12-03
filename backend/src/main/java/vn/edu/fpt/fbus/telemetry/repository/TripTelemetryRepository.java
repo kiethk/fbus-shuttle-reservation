@@ -19,10 +19,12 @@ public interface TripTelemetryRepository extends JpaRepository<TripTelemetry, UU
     @Query(value = """
         INSERT INTO trip_telemetry (
             trip_id, vehicle_code, lat, lng, speed_kmh, fuel_level_pct,
-            current_stop_order, heading_deg, updated_at
+            current_stop_order, heading_deg, status, dispatch_phase,
+            progress_km, total_distance_km, remaining_dwell_sec, updated_at
         ) VALUES (
             :tripId, :vehicleCode, :lat, :lng, :speedKmh, :fuelLevelPct,
-            :currentStopOrder, :headingDeg, :updatedAt
+            :currentStopOrder, :headingDeg, :status, :dispatchPhase,
+            :progressKm, :totalDistanceKm, :remainingDwellSec, :updatedAt
         )
         ON CONFLICT (trip_id) DO UPDATE SET
             vehicle_code = EXCLUDED.vehicle_code,
@@ -32,6 +34,11 @@ public interface TripTelemetryRepository extends JpaRepository<TripTelemetry, UU
             fuel_level_pct = EXCLUDED.fuel_level_pct,
             current_stop_order = EXCLUDED.current_stop_order,
             heading_deg = EXCLUDED.heading_deg,
+            status = EXCLUDED.status,
+            dispatch_phase = EXCLUDED.dispatch_phase,
+            progress_km = EXCLUDED.progress_km,
+            total_distance_km = EXCLUDED.total_distance_km,
+            remaining_dwell_sec = EXCLUDED.remaining_dwell_sec,
             updated_at = EXCLUDED.updated_at
         """, nativeQuery = true)
     void upsertTelemetry(
@@ -43,6 +50,11 @@ public interface TripTelemetryRepository extends JpaRepository<TripTelemetry, UU
             @Param("fuelLevelPct") Double fuelLevelPct,
             @Param("currentStopOrder") Integer currentStopOrder,
             @Param("headingDeg") Double headingDeg,
+            @Param("status") String status,
+            @Param("dispatchPhase") String dispatchPhase,
+            @Param("progressKm") Double progressKm,
+            @Param("totalDistanceKm") Double totalDistanceKm,
+            @Param("remainingDwellSec") Double remainingDwellSec,
             @Param("updatedAt") Instant updatedAt
     );
 }

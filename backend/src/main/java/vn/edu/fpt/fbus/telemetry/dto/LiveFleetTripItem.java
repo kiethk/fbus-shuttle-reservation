@@ -24,5 +24,10 @@ public record LiveFleetTripItem(
         boolean lowFuel,
         Instant departureTime,
         Instant telemetryUpdatedAt,
-        List<ActiveTripStopItem> stops
+        List<ActiveTripStopItem> stops,
+        String status,
+        String dispatchPhase,
+        Double progressKm,
+        Double totalDistanceKm,
+        Double remainingDwellSec
 ) {}

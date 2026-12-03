@@ -82,4 +82,46 @@ class TelemetryControllerTest {
         assertEquals(10.8501, matched.lat(), 0.0001);
         assertEquals(2, matched.currentStopOrder());
     }
+
+    @Test
+    void extendedPingPersistsStatusPhaseProgressAndStaleThresholdClearsRunning() {
+        ActiveTripsResponse active = telemetryController.activeTrips(DEV_KEY);
+        assertFalse(active.trips().isEmpty());
+
+        var firstTrip = active.trips().getFirst();
+        pingedTripId = firstTrip.tripId();
+
+        TelemetryPingRequest completedPing = new TelemetryPingRequest(
+                pingedTripId, firstTrip.vehicleCode(), 10.841021, 106.80982, 0.0, 88.0,
+                firstTrip.stops().size(), 122.0, "COMPLETED", "DEPOT_IDLE", 4.0875, 4.0875, 0.0
+        );
+        telemetryController.ping(DEV_KEY, completedPing);
+
+        LiveFleetTripItem completed = telemetryService.getLiveFleet().stream()
+                .filter(item -> item.tripId().equals(pingedTripId))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(completed.hasLiveTelemetry());
+        assertEquals("COMPLETED", completed.status());
+        assertEquals("DEPOT_IDLE", completed.dispatchPhase());
+        assertEquals(4.0875, completed.progressKm(), 0.0001);
+        assertEquals(4.0875, completed.totalDistanceKm(), 0.0001);
+        assertFalse(completed.trafficJam(), "COMPLETED trip with 0 km/h must not trigger trafficJam");
+
+        // Verify stale non-COMPLETED telemetry (> 90s old) downgrades to IDLE & not live
+        var entity = telemetryRepo.findById(pingedTripId).orElseThrow();
+        entity.setStatus("RUNNING");
+        entity.setDispatchPhase("IN_SERVICE");
+        entity.setSpeedKmh(0.0);
+        entity.setUpdatedAt(java.time.Instant.now().minusSeconds(120));
+        telemetryRepo.saveAndFlush(entity);
+
+        LiveFleetTripItem stale = telemetryService.getLiveFleet().stream()
+                .filter(item -> item.tripId().equals(pingedTripId))
+                .findFirst()
+                .orElseThrow();
+        assertFalse(stale.hasLiveTelemetry(), "Stale >90s RUNNING telemetry must not be live");
+        assertEquals("IDLE", stale.status());
+        assertFalse(stale.trafficJam());
+    }
 }
