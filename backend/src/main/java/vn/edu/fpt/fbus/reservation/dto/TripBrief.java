@@ -7,5 +7,7 @@ public record TripBrief(
         UUID id,
         Instant departureTime,
         String origin,
-        String destination
+        String destination,
+        String vehicleCode,
+        String licensePlate
 ) {}

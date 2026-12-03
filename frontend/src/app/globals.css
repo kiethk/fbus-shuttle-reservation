@@ -1,4 +1,9 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+.leaflet-container img {
+  max-width: none !important;
+}
 
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
@@ -202,4 +207,25 @@ dialog::backdrop {
   backdrop-filter: blur(6px);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* MultiGo-style calm muted map canvas so transit lines and stop dots stand out cleanly */
+.fbus-multigo-map .leaflet-tile-pane {
+  filter: saturate(0.22) brightness(1.06) contrast(0.92);
+}
+
+/* Prevent iOS Safari date/time inputs from overflowing 2-column mobile grids */
+input[type="date"],
+input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value {
+  text-align: left;
+  min-width: 0;
 }

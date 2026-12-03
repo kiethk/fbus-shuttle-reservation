@@ -20,11 +20,17 @@ import vn.edu.fpt.fbus.trip.dto.TripMyReservationSummary;
 import vn.edu.fpt.fbus.trip.dto.TripResponse;
 import vn.edu.fpt.fbus.trip.dto.UpdateTripRequest;
 import vn.edu.fpt.fbus.trip.entity.Location;
+import vn.edu.fpt.fbus.trip.entity.Route;
+import vn.edu.fpt.fbus.trip.entity.RouteStop;
 import vn.edu.fpt.fbus.trip.entity.Trip;
+import vn.edu.fpt.fbus.trip.entity.Vehicle;
 import vn.edu.fpt.fbus.trip.enums.LocationKind;
 import vn.edu.fpt.fbus.trip.enums.TripStatus;
 import vn.edu.fpt.fbus.trip.repository.LocationRepository;
+import vn.edu.fpt.fbus.trip.repository.RouteRepository;
+import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
+import vn.edu.fpt.fbus.trip.repository.VehicleRepository;
 import vn.edu.fpt.fbus.user.entity.User;
 import vn.edu.fpt.fbus.user.repository.UserRepository;
 
@@ -51,6 +57,9 @@ public class TripService {
 
     private final TripRepository tripRepo;
     private final LocationRepository locationRepo;
+    private final RouteRepository routeRepo;
+    private final RouteStopRepository routeStopRepo;
+    private final VehicleRepository vehicleRepo;
     private final ReservationRepository reservationRepo;
     private final ReservationService reservationService;
     private final UserRepository userRepo;
@@ -61,6 +70,9 @@ public class TripService {
     public TripService(
             TripRepository tripRepo,
             LocationRepository locationRepo,
+            RouteRepository routeRepo,
+            RouteStopRepository routeStopRepo,
+            VehicleRepository vehicleRepo,
             ReservationRepository reservationRepo,
             ReservationService reservationService,
             UserRepository userRepo,
@@ -69,6 +81,9 @@ public class TripService {
             SystemConfigService configService) {
         this.tripRepo = tripRepo;
         this.locationRepo = locationRepo;
+        this.routeRepo = routeRepo;
+        this.routeStopRepo = routeStopRepo;
+        this.vehicleRepo = vehicleRepo;
         this.reservationRepo = reservationRepo;
         this.reservationService = reservationService;
         this.userRepo = userRepo;
@@ -103,10 +118,21 @@ public class TripService {
             }
         }
 
+        Map<UUID, Integer> routeDurationCache = new HashMap<>();
         return trips.stream().map(t -> {
-            long confirmedCount = reservationRepo.countByTripIdAndStatusIn(t.getId(), OCCUPIED_STATUSES);
+            long confirmedCount = vn.edu.fpt.fbus.reservation.service.SegmentOccupancyHelper.maxOccupiedOverall(
+                    reservationRepo.findByTripIdAndStatusIn(t.getId(), OCCUPIED_STATUSES));
             long waitlistCount = reservationRepo.countByTripIdAndStatusIn(t.getId(), List.of(ReservationStatus.WAITLISTED));
             long availableSeats = Math.max(0, t.getCapacity() - confirmedCount);
+
+            int durationMins = 30;
+            if (t.getRoute() != null) {
+                durationMins = routeDurationCache.computeIfAbsent(t.getRoute().getId(), rid -> {
+                    List<RouteStop> stops = routeStopRepo.findByRouteIdOrderByStopOrderAsc(rid);
+                    return stops.isEmpty() ? 30 : Math.max(15, stops.getLast().getEstimatedOffsetMins());
+                });
+            }
+            Instant estimatedArrivalTime = t.getDepartureTime().plus(Duration.ofMinutes(durationMins));
 
             Reservation myRes = myByTrip.get(t.getId());
             TripMyReservationSummary mySummary = null;
@@ -134,7 +160,8 @@ public class TripService {
                     t.getStatus().name(),
                     mySummary,
                     t.isBackup(),
-                    t.getParentTrip() != null ? t.getParentTrip().getId() : null
+                    t.getParentTrip() != null ? t.getParentTrip().getId() : null,
+                    estimatedArrivalTime
             );
         }).toList();
     }
@@ -145,31 +172,63 @@ public class TripService {
         if (!req.departureTime().isAfter(now)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Giờ khởi hành phải ở tương lai");
         }
-        if (req.originId().equals(req.destinationId())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Điểm đón và điểm đến không được trùng nhau");
+
+        Route route = null;
+        Location origin;
+        Location dest;
+
+        if (req.routeId() != null) {
+            route = routeRepo.findById(req.routeId())
+                    .filter(Route::isActive)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Tuyến xe không tồn tại hoặc đã ẩn"));
+            List<RouteStop> stops = routeStopRepo.findByRouteIdOrderByStopOrderAsc(route.getId());
+            if (stops.size() < 2) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Tuyến xe chưa có đủ trạm dừng");
+            }
+            origin = stops.getFirst().getLocation();
+            dest = stops.getLast().getLocation();
+        } else {
+            if (req.originId() == null || req.destinationId() == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng chọn tuyến xe hoặc điểm đón/đến");
+            }
+            if (req.originId().equals(req.destinationId())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Điểm đón và điểm đến không được trùng nhau");
+            }
+            origin = locationRepo.findById(req.originId())
+                    .filter(Location::isActive)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Điểm đón không tồn tại hoặc đã ẩn"));
+            dest = locationRepo.findById(req.destinationId())
+                    .filter(Location::isActive)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Điểm đến không tồn tại hoặc đã ẩn"));
         }
 
-        Location origin = locationRepo.findById(req.originId())
-                .filter(Location::isActive)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Điểm đón không tồn tại hoặc đã ẩn"));
-        if (origin.getKind() != LocationKind.PICKUP_POINT) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Điểm đón phải là loại PICKUP_POINT");
+        Vehicle vehicle = null;
+        if (req.vehicleId() != null) {
+            vehicle = vehicleRepo.findById(req.vehicleId())
+                    .filter(Vehicle::isActive)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Xe không tồn tại hoặc đã ngừng hoạt động"));
         }
-        Location dest = locationRepo.findById(req.destinationId())
-                .filter(Location::isActive)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Điểm đến không tồn tại hoặc đã ẩn"));
+
+        int resolvedCapacity = req.capacity() != null
+                ? req.capacity()
+                : (vehicle != null ? vehicle.getCapacity() : 29);
 
         Trip trip = new Trip();
         trip.setOrigin(origin);
         trip.setDestination(dest);
+        trip.setRoute(route);
+        trip.setVehicle(vehicle);
+        trip.setVehicleCode(vehicle != null ? vehicle.getVehicleCode() : "01");
         trip.setDepartureTime(req.departureTime());
-        trip.setCapacity(req.capacity());
+        trip.setCapacity(resolvedCapacity);
         trip.setStatus(TripStatus.OPEN);
         trip = tripRepo.save(trip);
 
         saveAuditLog(coordinator, trip.getId(), "CREATE", "Mở chuyến mới", null, Map.of(
                 "origin", origin.getName(),
                 "destination", dest.getName(),
+                "routeCode", route != null ? route.getCode() : "LEGACY",
+                "vehicleCode", trip.getVehicleCode(),
                 "departureTime", trip.getDepartureTime().toString(),
                 "capacity", trip.getCapacity()
         ));
@@ -187,7 +246,8 @@ public class TripService {
 
         Instant now = Instant.now();
         long boardedCount = reservationRepo.countByTripIdAndStatusIn(tripId, List.of(ReservationStatus.BOARDED));
-        long occupiedCount = reservationRepo.countByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
+        long occupiedCount = vn.edu.fpt.fbus.reservation.service.SegmentOccupancyHelper.maxOccupiedOverall(
+                reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES));
 
         Map<String, Object> oldData = new LinkedHashMap<>();
         oldData.put("originId", trip.getOrigin().getId().toString());
@@ -243,18 +303,10 @@ public class TripService {
 
         trip = tripRepo.save(trip);
 
-        // Auto-promote from waitlist if capacity increased before Boarding window
-        int boardingOpenMins = configService.getInt("boarding_open_mins", 15);
-        boolean inBoardingWindow = trip.getBoardingOpenedAt() != null
-                || !now.isBefore(trip.getDepartureTime().minus(Duration.ofMinutes(boardingOpenMins)));
+        // Auto-promote eligible waitlisted riders if capacity increased before Boarding window
         int delta = trip.getCapacity() - oldCapacity;
-        if (delta > 0 && !inBoardingWindow) {
-            List<Reservation> waitlisted = reservationRepo.findByTripIdAndStatusOrderByWaitlistSeqAscForUpdate(
-                    tripId, ReservationStatus.WAITLISTED);
-            int toPromote = Math.min(delta, waitlisted.size());
-            for (int i = 0; i < toPromote; i++) {
-                reservationService.promoteWaitlistedReservation(waitlisted.get(i), trip, now);
-            }
+        if (delta > 0 && trip.getBoardingOpenedAt() == null) {
+            reservationService.promoteEligibleWaitlistForTrip(trip, now);
         }
 
         Map<String, Object> newData = new LinkedHashMap<>();

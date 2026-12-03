@@ -21,7 +21,7 @@ function PassCheckoutContent() {
     rawOrderCode && /^\d+$/.test(rawOrderCode) ? Number(rawOrderCode) : null;
 
   if (loading || !user) {
-    return <StudentPageSkeleton title="Đang tải cổng thanh toán PayOS..." />;
+    return <StudentPageSkeleton title="Đang tải cổng thanh toán..." />;
   }
 
   return (
@@ -30,7 +30,7 @@ function PassCheckoutContent() {
       passInfo={pass}
       walletBalance={walletBalance}
       breadcrumb={purpose === "ticket" ? "Thanh toán vé lượt" : "Thanh toán thẻ F-BUS"}
-      title="Cổng thanh toán PayOS VietQR"
+      title="Thanh toán chuyển khoản QR"
     >
       <div className="mx-auto max-w-5xl">
         {orderCode === null ? (
@@ -44,7 +44,7 @@ function PassCheckoutContent() {
             </h2>
             <p className="mt-1.5 text-sm text-slate-500">
               Vui lòng chọn gói thẻ F-BUS hoặc chọn thanh toán từ danh sách vé của bạn để tạo mã QR
-              PayOS hợp lệ.
+              hợp lệ.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
@@ -72,7 +72,7 @@ function PassCheckoutContent() {
 
 export default function PassCheckoutPage() {
   return (
-    <Suspense fallback={<StudentPageSkeleton title="Đang tải cổng thanh toán PayOS..." />}>
+    <Suspense fallback={<StudentPageSkeleton title="Đang tải cổng thanh toán..." />}>
       <PassCheckoutContent />
     </Suspense>
   );

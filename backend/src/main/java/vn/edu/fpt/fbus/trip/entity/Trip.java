@@ -52,6 +52,20 @@ public class Trip {
     @JoinColumn(name = "parent_trip_id")
     private Trip parentTrip;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "route_id")
+    private Route route;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "vehicle_id")
+    private Vehicle vehicle;
+
+    @Column(name = "vehicle_code", length = 20)
+    private String vehicleCode;
+
+    @Column(name = "current_boarding_stop_order", nullable = false)
+    private int currentBoardingStopOrder = 1;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -84,6 +98,14 @@ public class Trip {
     public void setBackup(boolean backup) { this.backup = backup; }
     public Trip getParentTrip() { return parentTrip; }
     public void setParentTrip(Trip parentTrip) { this.parentTrip = parentTrip; }
+    public Route getRoute() { return route; }
+    public void setRoute(Route route) { this.route = route; }
+    public Vehicle getVehicle() { return vehicle; }
+    public void setVehicle(Vehicle vehicle) { this.vehicle = vehicle; }
+    public String getVehicleCode() { return vehicleCode; }
+    public void setVehicleCode(String vehicleCode) { this.vehicleCode = vehicleCode; }
+    public int getCurrentBoardingStopOrder() { return currentBoardingStopOrder; }
+    public void setCurrentBoardingStopOrder(int currentBoardingStopOrder) { this.currentBoardingStopOrder = currentBoardingStopOrder; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

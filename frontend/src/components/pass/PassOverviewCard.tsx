@@ -15,7 +15,7 @@ export function PassOverviewCard({
   const active = Boolean(passInfo?.hasPass);
 
   return (
-    <section className="fbus-pass-card relative flex flex-col justify-between overflow-hidden rounded-3xl p-6 text-white shadow-lg sm:p-7">
+    <section className="fbus-pass-card relative flex h-full flex-col justify-between overflow-hidden rounded-xl p-6 text-white shadow-lg sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 rounded-full bg-[#F37021]" aria-hidden="true" />

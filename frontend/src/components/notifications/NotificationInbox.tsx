@@ -263,9 +263,6 @@ export function NotificationInbox() {
               ? "Bạn đã đọc hết thông báo trang này"
               : "Chưa có thông báo nào"}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Thông báo đôn chỗ, nhắc giờ đón T-60p / T-30p và hoàn tiền Ví F-BUS sẽ hiển thị tại đây.
-          </p>
         </div>
       ) : (
         <ul className="divide-y divide-slate-100">

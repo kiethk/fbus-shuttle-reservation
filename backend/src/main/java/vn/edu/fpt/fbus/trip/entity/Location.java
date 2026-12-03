@@ -31,6 +31,12 @@ public class Location {
     @Column(name = "maps_url")
     private String mapsUrl;
 
+    @Column(name = "lat")
+    private Double lat;
+
+    @Column(name = "lng")
+    private Double lng;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
@@ -46,6 +52,10 @@ public class Location {
     public void setAddressNote(String addressNote) { this.addressNote = addressNote; }
     public String getMapsUrl() { return mapsUrl; }
     public void setMapsUrl(String mapsUrl) { this.mapsUrl = mapsUrl; }
+    public Double getLat() { return lat; }
+    public void setLat(Double lat) { this.lat = lat; }
+    public Double getLng() { return lng; }
+    public void setLng(Double lng) { this.lng = lng; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
     public Instant getCreatedAt() { return createdAt; }

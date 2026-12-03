@@ -54,3 +54,5 @@ app:
     return-url: ${PAYOS_RETURN_URL:http://localhost:3000/pass?status=paid}
     cancel-url: ${PAYOS_CANCEL_URL:http://localhost:3000/pass?status=cancelled}
     mock: ${PAYOS_MOCK:true}
+  telemetry:
+    key: ${TELEMETRY_API_KEY:fbus-telemetry-dev-key}

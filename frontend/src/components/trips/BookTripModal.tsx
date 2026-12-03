@@ -8,9 +8,9 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  Clock,
   CreditCard,
   Loader2,
+  Ticket,
   Users,
   Wallet,
 } from "lucide-react";
@@ -27,14 +27,27 @@ import type {
 
 const SINGLE_TRIP_PRICE = 7000;
 
+export interface BookTripSegment {
+  fromName: string;
+  toName: string;
+  boardingStopOrder: number | null;
+  alightingStopOrder: number | null;
+  departureTime: string | null;
+  vehicleCode: string | null;
+}
+
+type PaymentMethod = "PASS" | "WALLET";
+
 export function BookTripModal({
   trip,
+  segment,
   passInfo,
   walletBalance,
   onClose,
   onBooked,
 }: {
   trip: TripItem | null;
+  segment?: BookTripSegment | null;
   passInfo: CachedPassInfo | null;
   walletBalance: number | null;
   onClose: () => void;
@@ -45,32 +58,83 @@ export function BookTripModal({
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<BookedReservationResult | null>(null);
-  const [serverPaymentExpiresAt, setServerPaymentExpiresAt] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("WALLET");
+
+  const effectiveDepartureTime = segment?.departureTime ?? trip?.departureTime ?? null;
+  const effectiveOriginName = segment?.fromName ?? trip?.origin.name ?? "";
+  const effectiveDestName = segment?.toName ?? trip?.destination.name ?? "";
+
+  const passCoversTrip = Boolean(
+    trip &&
+      effectiveDepartureTime &&
+      passInfo?.hasPass &&
+      passInfo.validUntil &&
+      new Date(passInfo.validUntil) >= new Date(effectiveDepartureTime),
+  );
+  const walletCoversSingleTrip = (walletBalance ?? 0) >= SINGLE_TRIP_PRICE;
 
   useEffect(() => {
     setError("");
     setResult(null);
-    setServerPaymentExpiresAt(null);
     setBooking(false);
     setPaying(false);
-  }, [trip?.id]);
+    if (passCoversTrip) {
+      setPaymentMethod("PASS");
+    } else {
+      setPaymentMethod("WALLET");
+    }
+  }, [trip?.id, segment?.boardingStopOrder, segment?.alightingStopOrder, passCoversTrip]);
 
   function handleClose() {
     setError("");
     setResult(null);
-    setServerPaymentExpiresAt(null);
     setBooking(false);
     setPaying(false);
     onClose();
   }
 
-  const passCoversTrip = Boolean(
-    trip &&
-      passInfo?.hasPass &&
-      passInfo.validUntil &&
-      new Date(passInfo.validUntil) >= new Date(trip.departureTime),
-  );
-  const walletCoversSingleTrip = (walletBalance ?? 0) >= SINGLE_TRIP_PRICE;
+  async function redirectToPayosCheckout(reservation: BookedReservationResult) {
+    setPaying(true);
+    try {
+      const res = await apiFetch<CheckoutResponse>(
+        `/api/reservations/${reservation.id}/pay`,
+        { method: "POST" },
+      );
+
+      const routeLabel = reservation.tripInfo
+        ? `${reservation.tripInfo.origin} → ${reservation.tripInfo.destination}`
+        : `${effectiveOriginName} → ${effectiveDestName}`;
+      const depTime = reservation.tripInfo?.departureTime ?? effectiveDepartureTime ?? undefined;
+
+      saveCheckoutSession({
+        orderCode: res.orderCode,
+        purpose: "ticket",
+        reservationId: reservation.id,
+        ticketCode: reservation.ticketCode,
+        routeLabel,
+        departureTime: depTime,
+        amount: res.amount,
+        checkoutUrl: res.checkoutUrl,
+        qrCode: res.qrCode,
+        mockMode: res.mockMode,
+        paymentExpiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        createdAt: new Date().toISOString(),
+      });
+
+      handleClose();
+      router.push(`/pass/checkout?orderCode=${res.orderCode}&purpose=ticket`);
+    } catch (err) {
+      setResult(reservation);
+      setError(
+        err instanceof ApiError && err.status === 410
+          ? "Đã quá hạn giữ chỗ 10 phút. Vui lòng đóng và đặt lại chuyến."
+          : err instanceof Error
+            ? err.message
+            : "Không tạo được giao dịch thanh toán.",
+      );
+      setPaying(false);
+    }
+  }
 
   async function handleConfirmBook() {
     if (!trip) return;
@@ -81,77 +145,33 @@ export function BookTripModal({
         "/api/reservations",
         {
           method: "POST",
-          body: JSON.stringify({ tripId: trip.id }),
+          body: JSON.stringify({
+            tripId: trip.id,
+            boardingStopOrder: segment?.boardingStopOrder ?? undefined,
+            alightingStopOrder: segment?.alightingStopOrder ?? undefined,
+            paymentMethod,
+          }),
         },
       );
-      setResult(res.reservation);
 
-      // Sync header wallet pill immediately if single trip was auto-paid via F-BUS Wallet
-      if (!passCoversTrip && res.reservation.status === "CONFIRMED") {
+      // Sync header wallet pill if wallet was deducted
+      if (paymentMethod === "WALLET" && res.reservation.status === "CONFIRMED") {
         window.dispatchEvent(new Event("fbus:wallet-updated"));
       }
-      const refreshedTrips = await onBooked();
-      if (Array.isArray(refreshedTrips)) {
-        const matched = refreshedTrips.find(
-          (t) =>
-            t.myReservation?.id === res.reservation.id ||
-            t.id === (res.reservation.tripInfo?.id ?? trip.id),
-        );
-        if (matched?.myReservation?.paymentExpiresAt) {
-          setServerPaymentExpiresAt(matched.myReservation.paymentExpiresAt);
-        }
+
+      void onBooked();
+
+      // If PayOS payment is required, go straight to /pass/checkout immediately after confirmation
+      if (res.reservation.status === "PENDING_PAYMENT") {
+        await redirectToPayosCheckout(res.reservation);
+        return;
       }
+
+      setResult(res.reservation);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Đặt chỗ thất bại");
     } finally {
       setBooking(false);
-    }
-  }
-
-  async function handlePaySingleTrip() {
-    if (!result || !trip) return;
-    setError("");
-    setPaying(true);
-    try {
-      const res = await apiFetch<CheckoutResponse>(
-        `/api/reservations/${result.id}/pay`,
-        { method: "POST" },
-      );
-
-      const routeLabel = result.tripInfo
-        ? `${result.tripInfo.origin} → ${result.tripInfo.destination}`
-        : `${trip.origin.name} → ${trip.destination.name}`;
-      const departureTime = result.tripInfo?.departureTime ?? trip.departureTime;
-
-      saveCheckoutSession({
-        orderCode: res.orderCode,
-        purpose: "ticket",
-        reservationId: result.id,
-        ticketCode: result.ticketCode,
-        routeLabel,
-        departureTime,
-        amount: res.amount,
-        checkoutUrl: res.checkoutUrl,
-        qrCode: res.qrCode,
-        mockMode: res.mockMode,
-        paymentExpiresAt:
-          serverPaymentExpiresAt ??
-          new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-        createdAt: new Date().toISOString(),
-      });
-
-      handleClose();
-      router.push(`/pass/checkout?orderCode=${res.orderCode}&purpose=ticket`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 410) {
-        setError("Đã quá hạn giữ chỗ 10 phút. Vui lòng đóng và đặt lại chuyến.");
-        await onBooked();
-      } else {
-        setError(
-          err instanceof Error ? err.message : "Không tạo được giao dịch thanh toán",
-        );
-      }
-      setPaying(false);
     }
   }
 
@@ -163,18 +183,18 @@ export function BookTripModal({
       ? "Xác nhận đăng ký hàng chờ"
       : "Xác nhận đặt chỗ F-BUS";
 
+  const subtitle = trip
+    ? `${effectiveOriginName} → ${effectiveDestName}${
+        segment?.vehicleCode ? ` · Xe ${segment.vehicleCode}` : ""
+      }${effectiveDepartureTime ? ` · ${formatDateTimeVN(effectiveDepartureTime)}` : ""}`
+    : undefined;
+
   return (
     <ModalDialog
       open={Boolean(trip)}
       onClose={handleClose}
       title={title}
-      subtitle={
-        trip
-          ? `${trip.origin.name} → ${trip.destination.name} · ${formatDateTimeVN(
-              trip.departureTime,
-            )}`
-          : undefined
-      }
+      subtitle={subtitle}
     >
       {result ? (
         result.status === "PENDING_PAYMENT" ? (
@@ -184,14 +204,10 @@ export function BookTripModal({
               <p className="mt-3 font-mono text-xl font-extrabold text-[#0F172A]">
                 {result.ticketCode}
               </p>
-              <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-900">
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                Ghế đang được giữ trong 10 phút
-              </p>
               <p className="mt-1 text-xs leading-relaxed text-amber-800">
-                Hoàn tất thanh toán{" "}
-                <strong className="font-mono">{formatVnd(SINGLE_TRIP_PRICE)}</strong> qua PayOS
-                VietQR để xác nhận chỗ và nhận mã QR lên xe.
+                Ghế đang được giữ trong 10 phút. Hoàn tất thanh toán{" "}
+                <strong className="font-mono">{formatVnd(SINGLE_TRIP_PRICE)}</strong> bằng chuyển
+                khoản QR để nhận mã QR lên xe.
               </p>
             </div>
 
@@ -208,8 +224,8 @@ export function BookTripModal({
               <button
                 type="button"
                 disabled={paying}
-                onClick={handlePaySingleTrip}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#F37021] px-5 font-[family-name:var(--font-ui)] text-sm font-bold text-white shadow-xs transition hover:bg-[#DC5F14] disabled:opacity-60"
+                onClick={() => void redirectToPayosCheckout(result)}
+                className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-5 text-sm font-bold text-white transition hover:bg-[#DC5F14] disabled:opacity-60"
               >
                 {paying ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -218,7 +234,7 @@ export function BookTripModal({
                 )}
                 <span>
                   {paying
-                    ? "Đang tạo mã PayOS..."
+                    ? "Đang chuyển sang thanh toán..."
                     : `Thanh toán ${formatVnd(SINGLE_TRIP_PRICE)} ngay`}
                 </span>
               </button>
@@ -226,7 +242,7 @@ export function BookTripModal({
               <Link
                 href="/my-tickets"
                 onClick={handleClose}
-                className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white font-[family-name:var(--font-ui)] text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 Để sau · Xem ở Vé của tôi
               </Link>
@@ -249,9 +265,9 @@ export function BookTripModal({
               </p>
             </div>
 
-            {!passCoversTrip && result.status === "CONFIRMED" && (
+            {paymentMethod === "WALLET" && result.status === "CONFIRMED" && (
               <p className="text-xs font-medium text-emerald-700">
-                Đã tự động trừ <strong className="font-mono">7.000₫</strong> từ Ví F-BUS.
+                Đã thanh toán <strong className="font-mono">7.000₫</strong> từ Ví F-BUS.
               </p>
             )}
 
@@ -259,14 +275,14 @@ export function BookTripModal({
               <button
                 type="button"
                 onClick={handleClose}
-                className="h-11 flex-1 rounded-xl border border-slate-300 font-[family-name:var(--font-ui)] text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="h-11 flex-1 cursor-pointer rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 Đóng
               </button>
               <Link
                 href="/my-tickets"
                 onClick={handleClose}
-                className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F37021] font-[family-name:var(--font-ui)] text-sm font-bold text-white transition hover:bg-[#DC5F14]"
+                className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#EA580C] text-sm font-bold text-white transition hover:bg-[#DC5F14]"
               >
                 <span>Mở Vé của tôi</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -288,7 +304,7 @@ export function BookTripModal({
                   <Link
                     href="/pass"
                     onClick={handleClose}
-                    className="inline-flex items-center gap-1 font-bold text-[#F37021] hover:underline"
+                    className="inline-flex items-center gap-1 font-bold text-[#EA580C] hover:underline"
                   >
                     <span>Mua Thẻ Tuần / Thẻ Tháng ngay</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -297,9 +313,80 @@ export function BookTripModal({
               </div>
             )}
 
-            <div className="space-y-3 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4 text-xs leading-relaxed text-slate-700">
+            {/* Payment Method Selector */}
+            {trip.availableSeats > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-[#0F172A]">Chọn hình thức thanh toán</p>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    disabled={!passCoversTrip}
+                    onClick={() => setPaymentMethod("PASS")}
+                    className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                      paymentMethod === "PASS"
+                        ? "border-[#2563EB] bg-blue-50/60 ring-2 ring-[#2563EB]/15"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    } disabled:cursor-not-allowed disabled:opacity-50`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Ticket className="h-4 w-4 text-emerald-600" />
+                      <span>
+                        <strong className="block text-[#0F172A]">Thẻ F-BUS</strong>
+                        <span className="text-[11px] text-slate-500">
+                          {passCoversTrip ? "Đang hoạt động" : "Chưa có thẻ còn hạn"}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="font-mono font-extrabold text-emerald-700">0đ</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!walletCoversSingleTrip}
+                    onClick={() => setPaymentMethod("WALLET")}
+                    className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                      paymentMethod === "WALLET"
+                        ? "border-[#2563EB] bg-blue-50/60 ring-2 ring-[#2563EB]/15"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    } disabled:cursor-not-allowed disabled:opacity-50`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Wallet className="h-4 w-4 text-[#2563EB]" />
+                      <span>
+                        <strong className="block text-[#0F172A]">Ví F-BUS</strong>
+                        <span className="text-[11px] text-slate-500">
+                          Số dư: {formatVnd(walletBalance ?? 0)}
+                          {!walletCoversSingleTrip ? " (không đủ 7.000đ)" : ""}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="font-mono font-extrabold text-[#0F172A]">7.000đ</span>
+                  </button>
+
+                  {!passCoversTrip && !walletCoversSingleTrip && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+                      <p>
+                        Số dư Ví chưa đủ <strong>7.000đ</strong>. Hệ thống chỉ xác nhận giữ chỗ
+                        khi đã thanh toán — vui lòng nạp tiền vào Ví qua chuyển khoản QR trước khi
+                        đặt vé.
+                      </p>
+                      <Link
+                        href="/pass"
+                        onClick={handleClose}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#EA580C] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#DC5F14]"
+                      >
+                        <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Nạp Ví / Mua Thẻ ngay</span>
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3.5 text-xs leading-relaxed text-slate-700">
               <div className="flex items-start gap-2.5">
-                <Users className="mt-0.5 h-4 w-4 shrink-0 text-[#F37021]" aria-hidden="true" />
+                <Users className="mt-0.5 h-4 w-4 shrink-0 text-[#EA580C]" aria-hidden="true" />
                 <p>
                   Tình trạng ghế:{" "}
                   <strong className="text-[#0F172A]">
@@ -311,49 +398,13 @@ export function BookTripModal({
               </div>
 
               <div className="flex items-start gap-2.5">
-                <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-                <div>
-                  {passCoversTrip ? (
-                    <p>
-                      Thanh toán: <strong className="text-emerald-700">Miễn phí bằng Thẻ F-BUS</strong>
-                    </p>
-                  ) : walletCoversSingleTrip ? (
-                    <p>
-                      Thanh toán vé lượt:{" "}
-                      <strong className="font-mono text-[#0F172A]">7.000₫</strong> (tự động trừ từ
-                      Ví F-BUS · số dư{" "}
-                      <span className="font-mono font-semibold">
-                        {formatVnd(walletBalance ?? 0)}
-                      </span>
-                      ).
-                    </p>
-                  ) : (
-                    <p>
-                      Thanh toán vé lượt:{" "}
-                      <strong className="font-mono text-[#0F172A]">7.000₫</strong> qua PayOS
-                      VietQR (giữ chỗ <strong>10 phút</strong>). Hoặc{" "}
-                      <Link
-                        href="/pass"
-                        onClick={handleClose}
-                        className="font-semibold text-[#F37021] hover:underline"
-                      >
-                        mua Thẻ Tuần/Tháng
-                      </Link>
-                      .
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5">
                 <AlertTriangle
                   className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
                   aria-hidden="true"
                 />
                 <p>
-                  Lưu ý Strike: Hủy vé <strong>Đã có chỗ</strong> sau mốc{" "}
-                  <strong>T-30 phút</strong> trước giờ chạy sẽ tính{" "}
-                  <strong>+1 Strike</strong> (và không hoàn tiền vé lượt).
+                  Hủy vé muộn (trong vòng <strong>30 phút</strong> trước giờ xe chạy) sẽ bị ghi nhận{" "}
+                  <strong>1 lần vi phạm</strong> và không hoàn tiền vé lượt.
                 </p>
               </div>
             </div>
@@ -362,23 +413,29 @@ export function BookTripModal({
               <button
                 type="button"
                 onClick={handleClose}
-                className="h-11 rounded-xl border border-slate-300 bg-white px-5 font-[family-name:var(--font-ui)] text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 Hủy bỏ
               </button>
               <button
                 type="button"
-                disabled={booking}
-                onClick={handleConfirmBook}
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#F37021] px-5 font-[family-name:var(--font-ui)] text-sm font-bold text-white shadow-xs transition hover:bg-[#DC5F14] disabled:opacity-60"
+                disabled={
+                  booking ||
+                  paying ||
+                  (trip.availableSeats > 0 && !passCoversTrip && !walletCoversSingleTrip)
+                }
+                onClick={() => void handleConfirmBook()}
+                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-[#EA580C] px-5 text-sm font-bold text-white transition hover:bg-[#DC5F14] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {booking && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {(booking || paying) && (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                )}
                 <span>
                   {booking
-                    ? "Đang giữ chỗ..."
-                    : trip.availableSeats > 0
-                      ? "Xác nhận đặt chỗ"
-                      : "Xác nhận vào hàng chờ"}
+                    ? "Đang xử lý..."
+                    : trip.availableSeats <= 0
+                      ? "Xác nhận vào hàng chờ"
+                      : "Xác nhận đặt chỗ"}
                 </span>
               </button>
             </div>

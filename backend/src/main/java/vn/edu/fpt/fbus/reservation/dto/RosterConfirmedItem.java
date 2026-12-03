@@ -10,5 +10,20 @@ public record RosterConfirmedItem(
         String ticketCode,
         String status,
         String entryType,
-        Instant boardedAt
-) {}
+        Instant boardedAt,
+        int boardingStopOrder,
+        int alightingStopOrder,
+        String boardingStopName,
+        String alightingStopName
+) {
+    public RosterConfirmedItem(
+            UUID id,
+            String studentId,
+            String fullName,
+            String ticketCode,
+            String status,
+            String entryType,
+            Instant boardedAt) {
+        this(id, studentId, fullName, ticketCode, status, entryType, boardedAt, 1, 2, null, null);
+    }
+}

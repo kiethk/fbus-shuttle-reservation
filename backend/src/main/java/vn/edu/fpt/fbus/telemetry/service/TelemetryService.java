@@ -1,0 +1,283 @@
+package vn.edu.fpt.fbus.telemetry.service;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.edu.fpt.fbus.common.ApiException;
+import vn.edu.fpt.fbus.telemetry.dto.ActiveTripStopItem;
+import vn.edu.fpt.fbus.telemetry.dto.ActiveTripTelemetryItem;
+import vn.edu.fpt.fbus.telemetry.dto.ActiveTripsResponse;
+import vn.edu.fpt.fbus.telemetry.dto.LiveFleetTripItem;
+import vn.edu.fpt.fbus.telemetry.dto.TelemetryPingRequest;
+import vn.edu.fpt.fbus.telemetry.dto.TelemetryPingResponse;
+import vn.edu.fpt.fbus.telemetry.entity.TripTelemetry;
+import vn.edu.fpt.fbus.telemetry.repository.TripTelemetryRepository;
+import vn.edu.fpt.fbus.trip.entity.Location;
+import vn.edu.fpt.fbus.trip.entity.Route;
+import vn.edu.fpt.fbus.trip.entity.RouteStop;
+import vn.edu.fpt.fbus.trip.entity.Trip;
+import vn.edu.fpt.fbus.trip.entity.Vehicle;
+import vn.edu.fpt.fbus.trip.enums.TripStatus;
+import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
+import vn.edu.fpt.fbus.trip.repository.TripRepository;
+import vn.edu.fpt.fbus.trip.repository.VehicleRepository;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+public class TelemetryService {
+
+    private static final double TRAFFIC_JAM_SPEED_KMH = 12.0;
+    private static final double LOW_FUEL_PCT = 15.0;
+
+    private final TripRepository tripRepo;
+    private final RouteStopRepository routeStopRepo;
+    private final VehicleRepository vehicleRepo;
+    private final TripTelemetryRepository telemetryRepo;
+    private final String expectedTelemetryKey;
+
+    public TelemetryService(
+            TripRepository tripRepo,
+            RouteStopRepository routeStopRepo,
+            VehicleRepository vehicleRepo,
+            TripTelemetryRepository telemetryRepo,
+            @Value("${app.telemetry.key:fbus-telemetry-dev-key}") String expectedTelemetryKey) {
+        this.tripRepo = tripRepo;
+        this.routeStopRepo = routeStopRepo;
+        this.vehicleRepo = vehicleRepo;
+        this.telemetryRepo = telemetryRepo;
+        this.expectedTelemetryKey = expectedTelemetryKey;
+    }
+
+    public void validateKey(String providedKey) {
+        if (providedKey == null || providedKey.isBlank() || expectedTelemetryKey == null || expectedTelemetryKey.isBlank()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Thiếu hoặc sai X-Telemetry-Key");
+        }
+        boolean matched = MessageDigest.isEqual(
+                providedKey.trim().getBytes(StandardCharsets.UTF_8),
+                expectedTelemetryKey.trim().getBytes(StandardCharsets.UTF_8)
+        );
+        if (!matched) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Thiếu hoặc sai X-Telemetry-Key");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public ActiveTripsResponse getActiveTrips() {
+        Instant now = Instant.now();
+        List<Trip> trips = tripRepo.findOpenTripsInWindow(
+                TripStatus.OPEN,
+                now.minus(Duration.ofHours(2)),
+                now.plus(Duration.ofHours(48))
+        );
+        Map<UUID, List<RouteStop>> stopsByRoute = loadStopsByRoute(trips);
+
+        List<ActiveTripTelemetryItem> items = new ArrayList<>();
+        for (Trip trip : trips) {
+            Route route = trip.getRoute();
+            Vehicle vehicle = trip.getVehicle();
+            String routeCode = route != null ? route.getCode() : "LEGACY";
+            String routeName = route != null
+                    ? route.getName()
+                    : trip.getOrigin().getName() + " -> " + trip.getDestination().getName();
+            String vehicleCode = resolveVehicleCode(trip, vehicle);
+            double avgSpeed = vehicle != null ? vehicle.getAvgSpeedKmh() : 38.0;
+            int fuelCostPerKm = vehicle != null ? vehicle.getFuelCostPerKm() : 3500;
+            double fuelLevelPct = vehicle != null ? vehicle.getFuelLevelPct() : 95.0;
+
+            List<ActiveTripStopItem> stopItems = toStopItems(trip, stopsByRoute);
+            items.add(new ActiveTripTelemetryItem(
+                    trip.getId(),
+                    routeCode,
+                    routeName,
+                    vehicleCode,
+                    avgSpeed,
+                    fuelCostPerKm,
+                    fuelLevelPct,
+                    trip.getDepartureTime(),
+                    stopItems
+            ));
+        }
+        return new ActiveTripsResponse(items);
+    }
+
+    @Transactional
+    public TelemetryPingResponse recordPing(TelemetryPingRequest req) {
+        Trip trip = tripRepo.findById(req.tripId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
+
+        Instant now = Instant.now();
+        telemetryRepo.upsertTelemetry(
+                trip.getId(),
+                req.vehicleCode().trim(),
+                req.lat(),
+                req.lng(),
+                req.speedKmh(),
+                req.fuelLevelPct(),
+                req.currentStopOrder(),
+                req.headingDeg(),
+                now
+        );
+
+        // Update vehicle fuel level only when changed by >= 1% to minimize row lock contention
+        if (req.fuelLevelPct() != null && trip.getVehicle() != null) {
+            Vehicle vehicle = trip.getVehicle();
+            if (Math.abs(vehicle.getFuelLevelPct() - req.fuelLevelPct()) >= 1.0) {
+                vehicle.setFuelLevelPct(Math.max(0.0, Math.min(100.0, req.fuelLevelPct())));
+                vehicleRepo.save(vehicle);
+            }
+        }
+
+        return new TelemetryPingResponse(true, trip.getId(), now);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LiveFleetTripItem> getLiveFleet() {
+        Instant now = Instant.now();
+        List<Trip> trips = tripRepo.findOpenTripsInWindow(
+                TripStatus.OPEN,
+                now.minus(Duration.ofHours(2)),
+                now.plus(Duration.ofHours(48))
+        );
+        if (trips.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> tripIds = trips.stream().map(Trip::getId).toList();
+        Map<UUID, TripTelemetry> telemetryMap = new HashMap<>();
+        for (TripTelemetry tt : telemetryRepo.findAllByTripIdIn(tripIds)) {
+            telemetryMap.put(tt.getTripId(), tt);
+        }
+        Map<UUID, List<RouteStop>> stopsByRoute = loadStopsByRoute(trips);
+
+        List<LiveFleetTripItem> result = new ArrayList<>();
+        for (Trip trip : trips) {
+            Route route = trip.getRoute();
+            Vehicle vehicle = trip.getVehicle();
+            TripTelemetry tt = telemetryMap.get(trip.getId());
+            List<ActiveTripStopItem> stops = toStopItems(trip, stopsByRoute);
+
+            String routeCode = route != null ? route.getCode() : "LEGACY";
+            String routeName = route != null
+                    ? route.getName()
+                    : trip.getOrigin().getName() + " -> " + trip.getDestination().getName();
+            String serviceType = route != null ? route.getServiceType().name() : "STANDARD";
+            String vehicleCode = resolveVehicleCode(trip, vehicle);
+            double avgSpeed = vehicle != null ? vehicle.getAvgSpeedKmh() : 38.0;
+            int fuelCostPerKm = vehicle != null ? vehicle.getFuelCostPerKm() : 3500;
+
+            Integer currentStopOrder = tt != null && tt.getCurrentStopOrder() != null
+                    ? tt.getCurrentStopOrder()
+                    : trip.getCurrentBoardingStopOrder();
+            ActiveTripStopItem currentStopItem = stops.stream()
+                    .filter(s -> s.stopOrder() == currentStopOrder)
+                    .findFirst()
+                    .orElse(null);
+            Double lat = tt != null
+                    ? tt.getLat()
+                    : (currentStopItem != null && currentStopItem.lat() != null
+                            ? currentStopItem.lat()
+                            : trip.getOrigin().getLat());
+            Double lng = tt != null
+                    ? tt.getLng()
+                    : (currentStopItem != null && currentStopItem.lng() != null
+                            ? currentStopItem.lng()
+                            : trip.getOrigin().getLng());
+            Double speedKmh = tt != null ? tt.getSpeedKmh() : null;
+            Double fuelLevelPct = tt != null && tt.getFuelLevelPct() != null
+                    ? tt.getFuelLevelPct()
+                    : (vehicle != null ? vehicle.getFuelLevelPct() : 95.0);
+            Double headingDeg = tt != null ? tt.getHeadingDeg() : 0.0;
+
+            boolean hasLive = tt != null;
+            boolean trafficJam = hasLive && speedKmh != null && speedKmh < TRAFFIC_JAM_SPEED_KMH;
+            boolean lowFuel = fuelLevelPct != null && fuelLevelPct <= LOW_FUEL_PCT;
+
+            result.add(new LiveFleetTripItem(
+                    trip.getId(),
+                    routeCode,
+                    routeName,
+                    serviceType,
+                    vehicleCode,
+                    trip.getCapacity(),
+                    avgSpeed,
+                    fuelCostPerKm,
+                    lat,
+                    lng,
+                    speedKmh,
+                    fuelLevelPct,
+                    currentStopOrder,
+                    headingDeg,
+                    hasLive,
+                    trafficJam,
+                    lowFuel,
+                    trip.getDepartureTime(),
+                    tt != null ? tt.getUpdatedAt() : null,
+                    stops
+            ));
+        }
+        return result;
+    }
+
+    private Map<UUID, List<RouteStop>> loadStopsByRoute(List<Trip> trips) {
+        List<UUID> routeIds = trips.stream()
+                .map(Trip::getRoute)
+                .filter(r -> r != null)
+                .map(Route::getId)
+                .distinct()
+                .toList();
+        Map<UUID, List<RouteStop>> map = new HashMap<>();
+        if (routeIds.isEmpty()) {
+            return map;
+        }
+        for (RouteStop rs : routeStopRepo.findByRouteIdInOrderByStopOrderAsc(routeIds)) {
+            map.computeIfAbsent(rs.getRoute().getId(), ignored -> new ArrayList<>()).add(rs);
+        }
+        return map;
+    }
+
+    private List<ActiveTripStopItem> toStopItems(Trip trip, Map<UUID, List<RouteStop>> stopsByRoute) {
+        if (trip.getRoute() != null) {
+            List<RouteStop> routeStops = stopsByRoute.getOrDefault(trip.getRoute().getId(), List.of());
+            if (!routeStops.isEmpty()) {
+                return routeStops.stream().map(rs -> {
+                    Location loc = rs.getLocation();
+                    return new ActiveTripStopItem(
+                            rs.getStopOrder(),
+                            loc.getId(),
+                            loc.getName(),
+                            loc.getKind().name(),
+                            loc.getLat(),
+                            loc.getLng(),
+                            rs.getDistanceFromStartKm()
+                    );
+                }).toList();
+            }
+        }
+        Location origin = trip.getOrigin();
+        Location dest = trip.getDestination();
+        return List.of(
+                new ActiveTripStopItem(1, origin.getId(), origin.getName(), origin.getKind().name(), origin.getLat(), origin.getLng(), 0.0),
+                new ActiveTripStopItem(2, dest.getId(), dest.getName(), dest.getKind().name(), dest.getLat(), dest.getLng(), 5.0)
+        );
+    }
+
+    private String resolveVehicleCode(Trip trip, Vehicle vehicle) {
+        if (trip.getVehicleCode() != null && !trip.getVehicleCode().isBlank()) {
+            return trip.getVehicleCode();
+        }
+        if (vehicle != null && vehicle.getVehicleCode() != null && !vehicle.getVehicleCode().isBlank()) {
+            return vehicle.getVehicleCode();
+        }
+        return "00";
+    }
+}

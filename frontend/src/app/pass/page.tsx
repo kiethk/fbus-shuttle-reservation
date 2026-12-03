@@ -62,7 +62,7 @@ export default function PassPage() {
           );
         } else {
           setNotice(
-            `Đơn #${orderCode} vẫn đang chờ thanh toán trên PayOS. Bạn có thể tiếp tục thanh toán hoặc chọn gói mới.`,
+            `Đơn #${orderCode} vẫn đang chờ thanh toán. Bạn có thể tiếp tục thanh toán hoặc chọn gói mới.`,
           );
         }
       } catch (err) {
@@ -122,7 +122,7 @@ export default function PassPage() {
       router.push(`/pass/checkout?orderCode=${res.orderCode}&purpose=pass`);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Không thể tạo giao dịch PayOS",
+        err instanceof Error ? err.message : "Không thể tạo giao dịch thanh toán",
       );
       setLoadingPlan(null);
     }
@@ -195,7 +195,7 @@ export default function PassPage() {
                 <span className="font-mono font-bold">#{pass.pendingOrder}</span>
               </p>
               <p className="mt-0.5 text-xs text-amber-800">
-                Tiếp tục quét mã PayOS VietQR hoặc kiểm tra nếu bạn vừa chuyển khoản xong.
+                Tiếp tục quét mã QR chuyển khoản hoặc kiểm tra nếu bạn vừa chuyển khoản xong.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -237,12 +237,45 @@ export default function PassPage() {
           </div>
         </div>
 
-        {/* 2-Column ChatGPT-style Plan Selection */}
+        {/* 2-Column Plan Selection */}
         <PricingPlanCards
           hasActivePass={Boolean(pass?.hasPass)}
           loadingPlan={loadingPlan}
           onSelectPlan={handleSelectPlan}
         />
+
+        {/* Policy & Waitlist Guide */}
+        <details className="group rounded-xl border border-slate-200 bg-white">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3.5 text-sm font-bold text-[#0F172A] select-none [&::-webkit-details-marker]:hidden">
+            <span>Xem chi tiết chính sách hoàn tiền, hàng chờ &amp; lưu ý đặt chỗ</span>
+            <span className="text-xs font-medium text-slate-500 transition group-open:rotate-180">
+              ▾
+            </span>
+          </summary>
+          <ul className="divide-y divide-slate-100 border-t border-slate-100 px-5 py-2 text-xs leading-relaxed text-slate-600">
+            <li className="py-2.5">
+              <strong className="text-[#0F172A]">Đặt vé &amp; thanh toán:</strong> Yêu cầu có Thẻ
+              còn hạn hoặc Ví đủ giá vé theo lượt (7.000₫, vé lượt mở đặt trong vòng 48 giờ trước
+              giờ xe chạy).
+            </li>
+            <li className="py-2.5">
+              <strong className="text-[#0F172A]">Hủy vé &amp; hoàn tiền:</strong> Hủy trước{" "}
+              <strong className="text-[#0F172A]">30 phút</strong> so với giờ xe qua trạm đón được
+              miễn phạt và hoàn 7.000₫ vào Ví F-BUS.
+            </li>
+            <li className="py-2.5">
+              <strong className="text-[#0F172A]">Vi phạm &amp; khóa đặt chỗ:</strong> Hủy trong vòng{" "}
+              <strong className="text-[#0F172A]">30 phút</strong> cuối hoặc không lên xe khi xe rời
+              trạm bị tính <strong className="text-[#0F172A]">1 lần vi phạm</strong> và không hoàn
+              tiền. Đủ 3 lần sẽ tạm khóa đặt chỗ 7 ngày.
+            </li>
+            <li className="py-2.5">
+              <strong className="text-[#0F172A]">Cơ chế hàng chờ:</strong> Đăng ký miễn phí, hủy lúc
+              nào cũng không tính vi phạm. Khi có ghế trống, hệ thống tự động đôn theo thứ tự đăng
+              ký nếu bạn có Thẻ còn hạn hoặc Ví đủ 7.000₫.
+            </li>
+          </ul>
+        </details>
       </div>
     </StudentShell>
   );

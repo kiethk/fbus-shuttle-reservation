@@ -54,7 +54,7 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/health", "/api/auth/login", "/api/auth/register/**", "/api/passes/webhook").permitAll()
+                        .requestMatchers("/api/health", "/api/auth/login", "/api/auth/register/**", "/api/passes/webhook", "/api/telemetry/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/coordinator/**").hasRole("COORDINATOR")
                         .requestMatchers(HttpMethod.POST, "/api/trips", "/api/trips/*/cancel", "/api/demo/trigger-reminders").hasRole("COORDINATOR")

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { Bus } from "lucide-react";
 
 export function AuthCardShell({
   title,
@@ -51,19 +50,9 @@ export function AuthCardShell({
             <div className="mb-6 flex items-center justify-between border-b border-slate-100 pb-5">
               <Link
                 href="/login"
-                className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F37021]"
+                className="flex items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F37021]"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#F37021] text-white shadow-sm shadow-[#F37021]/30">
-                  <Bus className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-display text-lg font-extrabold tracking-tight text-[#0F172A]">
-                    F–BUS
-                  </span>
-                  <span className="rounded border border-orange-200/60 bg-orange-50 px-1.5 py-0.5 font-[family-name:var(--font-ui)] text-[10px] font-bold tracking-wider text-[#F37021] uppercase">
-                    FPTU
-                  </span>
-                </div>
+                <img src="/brand/fbus-logo.png" alt="F-BUS – FPTU Student Shuttle" className="h-9 w-auto" />
               </Link>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 font-[family-name:var(--font-ui)] text-xs font-semibold text-slate-600">
                 <span className="h-2 w-2 rounded-full bg-[#F37021]" aria-hidden="true" />
@@ -86,19 +75,10 @@ export function AuthCardShell({
           <div className="mb-6 flex flex-col items-center text-center">
             <Link
               href="/login"
-              aria-label="F-BUS FPTU"
-              className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#F37021] text-white shadow-md shadow-[#F37021]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F37021]"
+              className="mb-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F37021]"
             >
-              <Bus className="h-6 w-6" aria-hidden="true" />
+              <img src="/brand/fbus-logo.png" alt="F-BUS – FPTU Student Shuttle" className="h-14 w-auto" />
             </Link>
-            <div className="flex items-center gap-1.5">
-              <span className="font-display text-xl font-extrabold tracking-tight text-[#0F172A]">
-                F–BUS
-              </span>
-              <span className="rounded border border-orange-200/60 bg-orange-50 px-1.5 py-0.5 font-[family-name:var(--font-ui)] text-[10px] font-bold tracking-wider text-[#F37021] uppercase">
-                FPTU
-              </span>
-            </div>
             <h1 className="mt-2 font-display text-[22px] font-bold tracking-tight text-[#0F172A]">
               {title}
             </h1>

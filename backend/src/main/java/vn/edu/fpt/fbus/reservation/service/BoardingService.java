@@ -8,18 +8,24 @@ import vn.edu.fpt.fbus.admin.repository.AuditLogRepository;
 import vn.edu.fpt.fbus.admin.service.SystemConfigService;
 import vn.edu.fpt.fbus.common.ApiException;
 import vn.edu.fpt.fbus.notification.service.NotificationService;
+import vn.edu.fpt.fbus.pass.repository.MonthlyPassRepository;
 import vn.edu.fpt.fbus.reservation.dto.BoardingScanResponse;
+import vn.edu.fpt.fbus.reservation.dto.DepartStopResponse;
 import vn.edu.fpt.fbus.reservation.dto.RosterConfirmedItem;
 import vn.edu.fpt.fbus.reservation.dto.RosterResponse;
 import vn.edu.fpt.fbus.reservation.dto.RosterStats;
+import vn.edu.fpt.fbus.reservation.dto.RosterStopItem;
 import vn.edu.fpt.fbus.reservation.dto.RosterTripSummary;
 import vn.edu.fpt.fbus.reservation.dto.RosterWaitlistItem;
 import vn.edu.fpt.fbus.reservation.entity.Reservation;
 import vn.edu.fpt.fbus.reservation.enums.EntryType;
 import vn.edu.fpt.fbus.reservation.enums.ReservationStatus;
 import vn.edu.fpt.fbus.reservation.repository.ReservationRepository;
+import vn.edu.fpt.fbus.trip.entity.Location;
+import vn.edu.fpt.fbus.trip.entity.RouteStop;
 import vn.edu.fpt.fbus.trip.entity.Trip;
 import vn.edu.fpt.fbus.trip.enums.TripStatus;
+import vn.edu.fpt.fbus.trip.repository.RouteStopRepository;
 import vn.edu.fpt.fbus.trip.repository.TripRepository;
 import vn.edu.fpt.fbus.user.entity.User;
 import vn.edu.fpt.fbus.user.repository.UserRepository;
@@ -32,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -48,25 +55,31 @@ public class BoardingService {
                     ReservationStatus.PENDING_PAYMENT, ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.EXPIRED);
 
     private final TripRepository tripRepo;
+    private final RouteStopRepository routeStopRepo;
     private final ReservationRepository reservationRepo;
     private final ReservationService reservationService;
     private final UserRepository userRepo;
+    private final MonthlyPassRepository passRepo;
     private final SystemConfigService configService;
     private final NotificationService notificationService;
     private final AuditLogRepository auditLogRepo;
 
     public BoardingService(
             TripRepository tripRepo,
+            RouteStopRepository routeStopRepo,
             ReservationRepository reservationRepo,
             ReservationService reservationService,
             UserRepository userRepo,
+            MonthlyPassRepository passRepo,
             SystemConfigService configService,
             NotificationService notificationService,
             AuditLogRepository auditLogRepo) {
         this.tripRepo = tripRepo;
+        this.routeStopRepo = routeStopRepo;
         this.reservationRepo = reservationRepo;
         this.reservationService = reservationService;
         this.userRepo = userRepo;
+        this.passRepo = passRepo;
         this.configService = configService;
         this.notificationService = notificationService;
         this.auditLogRepo = auditLogRepo;
@@ -80,31 +93,52 @@ public class BoardingService {
         List<Reservation> all = reservationRepo.findAllByTripIdWithUser(tripId);
         List<RosterConfirmedItem> confirmed = new ArrayList<>();
         List<RosterWaitlistItem> waitlist = new ArrayList<>();
+        List<Reservation> occupied = new ArrayList<>();
 
         long confirmedCount = 0;
         long boardedCount = 0;
         long noShowCount = 0;
-        long occupiedCount = 0;
+
+        List<RouteStop> stops = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                : List.of();
+        Map<Integer, String> stopNamesByOrder = new java.util.HashMap<>();
+        List<RosterStopItem> stopItems = new ArrayList<>();
+        if (stops.isEmpty()) {
+            stopNamesByOrder.put(1, trip.getOrigin().getName());
+            stopNamesByOrder.put(2, trip.getDestination().getName());
+            stopItems.add(new RosterStopItem(1, trip.getOrigin().getName(), trip.getDepartureTime()));
+            stopItems.add(new RosterStopItem(2, trip.getDestination().getName(), trip.getDepartureTime().plus(Duration.ofMinutes(30))));
+        } else {
+            for (RouteStop rs : stops) {
+                stopNamesByOrder.put(rs.getStopOrder(), rs.getLocation().getName());
+                stopItems.add(new RosterStopItem(
+                        rs.getStopOrder(),
+                        rs.getLocation().getName(),
+                        trip.getDepartureTime().plus(Duration.ofMinutes(rs.getEstimatedOffsetMins()))
+                ));
+            }
+        }
 
         List<Reservation> waitlistedRaw = new ArrayList<>();
         for (Reservation r : all) {
             switch (r.getStatus()) {
                 case CONFIRMED -> {
                     confirmedCount++;
-                    occupiedCount++;
-                    confirmed.add(toConfirmedItem(r));
+                    occupied.add(r);
+                    confirmed.add(toConfirmedItem(r, stopNamesByOrder));
                 }
                 case BOARDED -> {
                     confirmedCount++;
                     boardedCount++;
-                    occupiedCount++;
-                    confirmed.add(toConfirmedItem(r));
+                    occupied.add(r);
+                    confirmed.add(toConfirmedItem(r, stopNamesByOrder));
                 }
                 case NO_SHOW -> {
                     noShowCount++;
-                    confirmed.add(toConfirmedItem(r));
+                    confirmed.add(toConfirmedItem(r, stopNamesByOrder));
                 }
-                case PENDING_PAYMENT -> occupiedCount++;
+                case PENDING_PAYMENT -> occupied.add(r);
                 case WAITLISTED -> waitlistedRaw.add(r);
                 case CANCELLED, EXPIRED -> { }
             }
@@ -113,17 +147,34 @@ public class BoardingService {
         waitlistedRaw.sort(Comparator.comparing(r -> r.getWaitlistSeq() != null ? r.getWaitlistSeq() : Integer.MAX_VALUE));
         for (int i = 0; i < waitlistedRaw.size(); i++) {
             Reservation r = waitlistedRaw.get(i);
+            String bName = r.getBoardingLocation() != null
+                    ? r.getBoardingLocation().getName()
+                    : stopNamesByOrder.getOrDefault(r.getBoardingStopOrder(), trip.getOrigin().getName());
+            String aName = r.getAlightingLocation() != null
+                    ? r.getAlightingLocation().getName()
+                    : stopNamesByOrder.getOrDefault(r.getAlightingStopOrder(), trip.getDestination().getName());
             waitlist.add(new RosterWaitlistItem(
                     r.getId(),
-                    r.getUser().getStudentId(),
-                    r.getUser().getFullName(),
+                    resolveStudentId(r),
+                    resolveFullName(r),
                     r.getTicketCode(),
                     r.getStatus().name(),
-                    i + 1
+                    i + 1,
+                    r.getBoardingStopOrder(),
+                    r.getAlightingStopOrder(),
+                    bName,
+                    aName
             ));
         }
 
-        long availableSeats = Math.max(0, trip.getCapacity() - occupiedCount);
+        int lastStop = stops.isEmpty() ? 2 : stops.getLast().getStopOrder();
+        int currentStop = trip.getStatus() == TripStatus.DEPARTED
+                ? lastStop
+                : Math.min(Math.max(1, trip.getCurrentBoardingStopOrder()), Math.max(1, lastStop - 1));
+        int occupiedAtCurrentStop = SegmentOccupancyHelper.maxOccupiedOnRange(
+                occupied, Math.min(currentStop, Math.max(1, lastStop - 1)), Math.min(currentStop + 1, lastStop));
+        long availableSeats = Math.max(0, trip.getCapacity() - occupiedAtCurrentStop);
+
         RosterTripSummary tripSummary = new RosterTripSummary(
                 trip.getId(),
                 trip.getDepartureTime(),
@@ -132,7 +183,9 @@ public class BoardingService {
                 trip.getCapacity(),
                 trip.getStatus().name(),
                 trip.getBoardingOpenedAt(),
-                trip.isBackup()
+                trip.isBackup(),
+                currentStop,
+                stopItems
         );
         RosterStats stats = new RosterStats(
                 confirmedCount,
@@ -183,10 +236,13 @@ public class BoardingService {
             reservation = reservationRepo.findByTicketCodeWithTripAndUser(identifier)
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy mã vé " + identifier));
         } else {
+            int currentStop = Math.max(1, trip.getCurrentBoardingStopOrder());
             List<Reservation> byStudent = reservationRepo.findByTripAndStudentIdAndStatusIn(
-                    tripId, identifier, SCAN_LOOKUP_STATUSES);
+                    tripId, identifier, ACTIVE_STATUSES).stream()
+                    .filter(r -> !(r.getStatus() == ReservationStatus.BOARDED && r.getAlightingStopOrder() <= currentStop))
+                    .toList();
             if (byStudent.isEmpty()) {
-                throw new ApiException(HttpStatus.NOT_FOUND, "Sinh viên " + identifier + " chưa có vé trên chuyến này");
+                throw new ApiException(HttpStatus.NOT_FOUND, "Sinh viên " + identifier + " chưa có vé còn hiệu lực trên chuyến này");
             }
             reservation = byStudent.getFirst();
         }
@@ -200,25 +256,54 @@ public class BoardingService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy vé"));
 
         String action;
+        String paymentMode;
+        String paymentMessage;
+
         switch (locked.getStatus()) {
             case CONFIRMED -> {
+                int currentStop = Math.max(1, trip.getCurrentBoardingStopOrder());
+                String earlyBoardNote = "";
+                if (locked.getBoardingStopOrder() > currentStop) {
+                    List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
+                    int maxEarlySegment = SegmentOccupancyHelper.maxOccupiedOnRange(
+                            occupied, currentStop, locked.getBoardingStopOrder());
+                    if (maxEarlySegment >= trip.getCapacity()) {
+                        throw new ApiException(HttpStatus.BAD_REQUEST,
+                                "Đoạn Trạm " + currentStop + " → Trạm " + locked.getBoardingStopOrder()
+                                        + " đã đủ chỗ, vui lòng lên đúng tại Trạm " + locked.getBoardingStopOrder());
+                    }
+                    List<RouteStop> stops = trip.getRoute() != null
+                            ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                            : List.of();
+                    Location currentLoc = stops.stream()
+                            .filter(s -> s.getStopOrder() == currentStop)
+                            .map(RouteStop::getLocation)
+                            .findFirst()
+                            .orElse(trip.getOrigin());
+                    earlyBoardNote = " (Lên sớm tại Trạm " + currentStop + ", vé gốc Trạm " + locked.getBoardingStopOrder() + ")";
+                    locked.setBoardingStopOrder(currentStop);
+                    locked.setBoardingLocation(currentLoc);
+                }
                 locked.setStatus(ReservationStatus.BOARDED);
                 locked.setBoardedAt(now);
                 reservationRepo.save(locked);
                 action = "BOARDED";
+                if ("PASS".equalsIgnoreCase(locked.getBookingType())) {
+                    paymentMode = "PASS";
+                    paymentMessage = "Đã thanh toán (Thẻ tuần/tháng) — KHÔNG thu tiền" + earlyBoardNote;
+                } else {
+                    paymentMode = "PAID";
+                    paymentMessage = "Đã thanh toán vé lượt — KHÔNG thu tiền" + earlyBoardNote;
+                }
             }
             case WAITLISTED -> {
-                if (!isInBoardingWindow(trip, now)) {
-                    throw new ApiException(HttpStatus.BAD_REQUEST, "Chưa tới giờ vớt chỗ");
-                }
-                long occupiedCount = reservationRepo.countByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
-                if (occupiedCount >= trip.getCapacity()) {
-                    throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ");
-                }
-                locked.setStatus(ReservationStatus.BOARDED);
-                locked.setBoardedAt(now);
-                reservationRepo.save(locked);
-                action = "WAITLIST_BOARDED";
+                return walkIn(
+                        tripId,
+                        resolveStudentId(locked),
+                        locked.getBoardingStopOrder(),
+                        locked.getAlightingStopOrder(),
+                        false
+                );
             }
             case BOARDED -> throw new ApiException(HttpStatus.CONFLICT, "Sinh viên đã lên xe");
             case PENDING_PAYMENT -> throw new ApiException(HttpStatus.CONFLICT, "Vé chưa hoàn tất thanh toán");
@@ -226,14 +311,16 @@ public class BoardingService {
             default -> throw new ApiException(HttpStatus.CONFLICT, "Trạng thái vé không hợp lệ");
         }
 
-        User student = locked.getUser();
         return new BoardingScanResponse(
                 locked.getId(),
                 action,
                 locked.getTicketCode(),
-                student.getStudentId(),
-                student.getFullName(),
-                locked.getStatus().name()
+                resolveStudentId(locked),
+                resolveFullName(locked),
+                locked.getStatus().name(),
+                paymentMode,
+                0,
+                paymentMessage
         );
     }
 
@@ -262,16 +349,18 @@ public class BoardingService {
         reservation.setNoShowAt(now);
         reservationRepo.save(reservation);
 
-        User student = userRepo.findByIdForUpdate(reservation.getUser().getId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên"));
-        applyStrike(student, trip, now);
+        if (reservation.getUser() != null) {
+            User student = userRepo.findByIdForUpdate(reservation.getUser().getId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên"));
+            applyStrike(student, trip, now);
+        }
 
         return new BoardingScanResponse(
                 reservation.getId(),
                 "NO_SHOW",
                 reservation.getTicketCode(),
-                student.getStudentId(),
-                student.getFullName(),
+                resolveStudentId(reservation),
+                resolveFullName(reservation),
                 reservation.getStatus().name()
         );
     }
@@ -294,9 +383,11 @@ public class BoardingService {
             throw new ApiException(HttpStatus.CONFLICT, "Vé không ở trạng thái NO_SHOW");
         }
 
-        long occupiedCount = reservationRepo.countByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
-        if (occupiedCount >= trip.getCapacity()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ, không thể hoàn tác No-show");
+        List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
+        int maxOnSegment = SegmentOccupancyHelper.maxOccupiedOnRange(
+                occupied, reservation.getBoardingStopOrder(), reservation.getAlightingStopOrder());
+        if (maxOnSegment >= trip.getCapacity()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ trên chặng này, không thể hoàn tác No-show");
         }
 
         reservation.setStatus(ReservationStatus.BOARDED);
@@ -304,29 +395,46 @@ public class BoardingService {
         reservation.setNoShowAt(null);
         reservationRepo.save(reservation);
 
-        User student = userRepo.findByIdForUpdate(reservation.getUser().getId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên"));
-        int maxStrikes = configService.getInt("max_strikes", 3);
-        if (student.getStrikeCount() > 0) {
-            student.setStrikeCount(student.getStrikeCount() - 1);
-        } else if (student.getLockedUntil() != null && student.getLockedUntil().isAfter(now)) {
-            student.setLockedUntil(null);
-            student.setStrikeCount(Math.max(0, maxStrikes - 1));
+        if (reservation.getUser() != null) {
+            User student = userRepo.findByIdForUpdate(reservation.getUser().getId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên"));
+            int maxStrikes = configService.getInt("max_strikes", 3);
+            if (student.getStrikeCount() > 0) {
+                student.setStrikeCount(student.getStrikeCount() - 1);
+            } else if (student.getLockedUntil() != null && student.getLockedUntil().isAfter(now)) {
+                student.setLockedUntil(null);
+                student.setStrikeCount(Math.max(0, maxStrikes - 1));
+            }
+            userRepo.save(student);
         }
-        userRepo.save(student);
 
         return new BoardingScanResponse(
                 reservation.getId(),
                 "UNDO_NO_SHOW",
                 reservation.getTicketCode(),
-                student.getStudentId(),
-                student.getFullName(),
+                resolveStudentId(reservation),
+                resolveFullName(reservation),
                 reservation.getStatus().name()
         );
     }
 
     @Transactional
     public BoardingScanResponse walkIn(UUID tripId, String rawStudentId) {
+        return walkIn(tripId, rawStudentId, null, null, true);
+    }
+
+    @Transactional
+    public BoardingScanResponse walkIn(UUID tripId, String rawStudentId, Integer boardingStopReq, Integer alightingStopReq) {
+        return walkIn(tripId, rawStudentId, boardingStopReq, alightingStopReq, true);
+    }
+
+    @Transactional
+    public BoardingScanResponse walkIn(
+            UUID tripId,
+            String rawStudentId,
+            Integer boardingStopReq,
+            Integer alightingStopReq,
+            boolean confirmCashPaid) {
         Instant now = Instant.now();
         String studentId = rawStudentId.trim().toUpperCase();
 
@@ -336,47 +444,370 @@ public class BoardingService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến không ở trạng thái OPEN");
         }
 
-        User student = userRepo.findByStudentIdIgnoreCase(studentId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên " + studentId));
-
-        long occupiedCount = reservationRepo.countByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
-        if (occupiedCount >= trip.getCapacity()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ");
+        List<RouteStop> stops = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                : List.of();
+        int lastStopOrder = stops.isEmpty() ? 2 : stops.getLast().getStopOrder();
+        int boardingOrder = boardingStopReq != null ? boardingStopReq : Math.min(trip.getCurrentBoardingStopOrder(), lastStopOrder - 1);
+        int alightingOrder = alightingStopReq != null ? alightingStopReq : lastStopOrder;
+        if (boardingOrder < 1 || alightingOrder > lastStopOrder || boardingOrder >= alightingOrder) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chặng đón/trả walk-in không hợp lệ");
         }
 
-        if (reservationRepo.existsByTripIdAndUserIdAndStatusIn(tripId, student.getId(), ACTIVE_STATUSES)) {
-            throw new ApiException(HttpStatus.CONFLICT, "Sinh viên đã có vé trên chuyến này");
+        List<Reservation> occupied = reservationRepo.findByTripIdAndStatusIn(tripId, OCCUPIED_STATUSES);
+        int maxOnSegment = SegmentOccupancyHelper.maxOccupiedOnRange(occupied, boardingOrder, alightingOrder);
+        if (maxOnSegment >= trip.getCapacity()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ trên chặng này");
         }
 
-        int overlapMins = configService.getInt("overlap_window_mins", 60);
-        Instant windowStart = trip.getDepartureTime().minus(Duration.ofMinutes(overlapMins - 1L));
-        Instant windowEnd = trip.getDepartureTime().plus(Duration.ofMinutes(overlapMins - 1L));
-        List<Reservation> overlaps = reservationRepo.findUserReservationsInWindow(
+        Location boardingLoc = stops.stream()
+                .filter(s -> s.getStopOrder() == boardingOrder)
+                .map(RouteStop::getLocation)
+                .findFirst()
+                .orElse(trip.getOrigin());
+        Location alightingLoc = stops.stream()
+                .filter(s -> s.getStopOrder() == alightingOrder)
+                .map(RouteStop::getLocation)
+                .findFirst()
+                .orElse(trip.getDestination());
+        int boardingOffsetMins = stops.stream()
+                .filter(s -> s.getStopOrder() == boardingOrder)
+                .mapToInt(RouteStop::getEstimatedOffsetMins)
+                .findFirst()
+                .orElse(0);
+        int alightingOffsetMins = stops.stream()
+                .filter(s -> s.getStopOrder() == alightingOrder)
+                .mapToInt(RouteStop::getEstimatedOffsetMins)
+                .findFirst()
+                .orElse(Math.max(15, boardingOffsetMins + 15));
+        Instant effectiveBoardingTime = trip.getDepartureTime().plus(Duration.ofMinutes(boardingOffsetMins));
+        Instant effectiveAlightingTime = trip.getDepartureTime().plus(Duration.ofMinutes(alightingOffsetMins));
+
+        int singleTripPrice = configService.getInt("single_trip_price", 7000);
+        Optional<User> studentOpt = userRepo.findByStudentIdIgnoreCase(studentId);
+
+        int currentStop = Math.max(1, trip.getCurrentBoardingStopOrder());
+        // Case 1: Unregistered guest student -> no User created, store guestStudentId
+        if (studentOpt.isEmpty()) {
+            boolean stillOnBoard = reservationRepo.findByTripAndStudentIdAndStatusIn(tripId, studentId, ACTIVE_STATUSES)
+                    .stream()
+                    .anyMatch(r -> r.getStatus() == ReservationStatus.BOARDED && r.getAlightingStopOrder() > currentStop);
+            if (stillOnBoard) {
+                throw new ApiException(HttpStatus.CONFLICT, "Sinh viên đã lên xe");
+            }
+            if (!confirmCashPaid) {
+                return new BoardingScanResponse(
+                        null,
+                        "PAYMENT_REQUIRED",
+                        null,
+                        studentId,
+                        "Khách vãng lai (" + studentId + ")",
+                        "PAYMENT_REQUIRED",
+                        "CASH",
+                        singleTripPrice,
+                        "SV chưa có tài khoản — Thu " + singleTripPrice + "đ tại bến"
+                );
+            }
+            Reservation guestWalkIn = new Reservation();
+            guestWalkIn.setTrip(trip);
+            guestWalkIn.setUser(null);
+            guestWalkIn.setGuestStudentId(studentId);
+            guestWalkIn.setTicketCode(reservationService.generateUniqueTicketCode());
+            guestWalkIn.setStatus(ReservationStatus.BOARDED);
+            guestWalkIn.setEntryType(EntryType.WALK_IN);
+            guestWalkIn.setBookingType("WALK_IN");
+            guestWalkIn.setPaidAmount(singleTripPrice);
+            guestWalkIn.setBoardingLocation(boardingLoc);
+            guestWalkIn.setAlightingLocation(alightingLoc);
+            guestWalkIn.setBoardingStopOrder(boardingOrder);
+            guestWalkIn.setAlightingStopOrder(alightingOrder);
+            guestWalkIn.setBoardedAt(now);
+            guestWalkIn = reservationRepo.save(guestWalkIn);
+
+            return new BoardingScanResponse(
+                    guestWalkIn.getId(),
+                    "WALK_IN",
+                    guestWalkIn.getTicketCode(),
+                    studentId,
+                    "Khách vãng lai (" + studentId + ")",
+                    guestWalkIn.getStatus().name(),
+                    "CASH",
+                    singleTripPrice,
+                    "Đã thu " + singleTripPrice + "đ tại bến — Đã lên xe"
+            );
+        }
+
+        // Case 2: Registered student
+        User student = userRepo.findByIdForUpdate(studentOpt.get().getId()).orElseThrow();
+
+        // Check existing reservations on this trip
+        List<Reservation> existingOnTrip = reservationRepo.findByTripAndStudentIdAndStatusIn(
+                tripId, studentId, ACTIVE_STATUSES);
+        Reservation existingWaitlist = null;
+        for (Reservation r : existingOnTrip) {
+            if (r.getStatus() == ReservationStatus.BOARDED && r.getAlightingStopOrder() > currentStop) {
+                throw new ApiException(HttpStatus.CONFLICT, "Sinh viên đã lên xe");
+            }
+            if (r.getStatus() == ReservationStatus.CONFIRMED) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "Sinh viên đã có vé CONFIRMED (" + r.getTicketCode() + ") — vui lòng quét ở ô Mã vé");
+            }
+            if (r.getStatus() == ReservationStatus.WAITLISTED) {
+                existingWaitlist = r;
+            }
+        }
+
+        List<Reservation> overlappingWaitlists = new ArrayList<>();
+        Instant windowStart = effectiveBoardingTime.minus(Duration.ofHours(4));
+        Instant windowEnd = effectiveAlightingTime.plus(Duration.ofHours(4));
+        List<Reservation> nearby = reservationRepo.findUserReservationsInWindow(
                 student.getId(), ACTIVE_STATUSES, windowStart, windowEnd);
-        if (!overlaps.isEmpty()) {
-            throw new ApiException(HttpStatus.CONFLICT,
-                    "Sinh viên đã có vé chuyến khác lệch dưới " + overlapMins + " phút");
+        for (Reservation other : nearby) {
+            if (other.getTrip().getId().equals(tripId)) {
+                continue;
+            }
+            Trip otherTrip = other.getTrip();
+            List<RouteStop> otherStops = otherTrip.getRoute() != null
+                    ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(otherTrip.getRoute().getId())
+                    : List.of();
+            Instant otherBoardAt = otherTrip.getDepartureTime().plus(Duration.ofMinutes(
+                    resolveStopOffset(otherStops, other.getBoardingStopOrder(), 0)));
+            Instant otherAlightAt = otherTrip.getDepartureTime().plus(Duration.ofMinutes(
+                    resolveStopOffset(otherStops, other.getAlightingStopOrder(), 15)));
+
+            if (effectiveBoardingTime.isBefore(otherAlightAt) && otherBoardAt.isBefore(effectiveAlightingTime)) {
+                if (other.getStatus() == ReservationStatus.WAITLISTED) {
+                    overlappingWaitlists.add(other);
+                } else {
+                    throw new ApiException(HttpStatus.CONFLICT,
+                            "Sinh viên đã có vé chuyến khác trùng khoảng thời gian ("
+                                    + TIME_FMT.format(otherBoardAt) + " – " + TIME_FMT.format(otherAlightAt) + ")");
+                }
+            }
         }
 
-        // Walk-in does NOT require monthly/weekly pass and does NOT block locked_until
-        Reservation walkIn = new Reservation();
-        walkIn.setTrip(trip);
-        walkIn.setUser(student);
-        walkIn.setTicketCode(reservationService.generateUniqueTicketCode());
-        walkIn.setStatus(ReservationStatus.BOARDED);
-        walkIn.setEntryType(EntryType.WALK_IN);
-        walkIn.setBookingType("WALK_IN");
-        walkIn.setBoardedAt(now);
-        walkIn = reservationRepo.save(walkIn);
+        boolean hasValidPass = passRepo.findTopByUserIdOrderByValidUntilDesc(student.getId())
+                .map(p -> !p.getValidUntil().isBefore(effectiveBoardingTime))
+                .orElse(false);
+
+        String paymentMode;
+        int paidAmount;
+        String paymentMessage;
+        if (hasValidPass) {
+            paymentMode = "PASS";
+            paidAmount = 0;
+            paymentMessage = "SV có Thẻ tuần/tháng — KHÔNG thu tiền";
+        } else if (student.getWalletBalance() >= singleTripPrice) {
+            student.setWalletBalance(student.getWalletBalance() - singleTripPrice);
+            userRepo.save(student);
+            paymentMode = "WALLET";
+            paidAmount = singleTripPrice;
+            paymentMessage = "Đã trừ " + singleTripPrice + "đ từ Ví F-BUS — KHÔNG thu tiền mặt";
+        } else {
+            if (!confirmCashPaid) {
+                return new BoardingScanResponse(
+                        existingWaitlist != null ? existingWaitlist.getId() : null,
+                        "PAYMENT_REQUIRED",
+                        existingWaitlist != null ? existingWaitlist.getTicketCode() : null,
+                        student.getStudentId(),
+                        student.getFullName(),
+                        "PAYMENT_REQUIRED",
+                        "CASH",
+                        singleTripPrice,
+                        "Chưa có Thẻ & Ví không đủ — Thu " + singleTripPrice + "đ tại bến"
+                );
+            }
+            paymentMode = "CASH";
+            paidAmount = singleTripPrice;
+            paymentMessage = "Đã thu " + singleTripPrice + "đ tại bến — Đã lên xe";
+        }
+
+        Reservation target;
+        String action;
+        if (existingWaitlist != null) {
+            int wlBoard = Math.min(existingWaitlist.getBoardingStopOrder(), currentStop);
+            int wlAlight = existingWaitlist.getAlightingStopOrder();
+            if (SegmentOccupancyHelper.maxOccupiedOnRange(occupied, wlBoard, wlAlight) >= trip.getCapacity()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Xe đã đủ chỗ trên chặng của vé hàng chờ");
+            }
+            target = reservationRepo.findByIdForUpdate(existingWaitlist.getId()).orElseThrow();
+            if (existingWaitlist.getBoardingStopOrder() > currentStop) {
+                Location currentLoc = stops.stream()
+                        .filter(s -> s.getStopOrder() == currentStop)
+                        .map(RouteStop::getLocation)
+                        .findFirst()
+                        .orElse(trip.getOrigin());
+                target.setBoardingStopOrder(currentStop);
+                target.setBoardingLocation(currentLoc);
+            }
+            target.setStatus(ReservationStatus.BOARDED);
+            target.setPaidAmount(paidAmount);
+            target.setBoardedAt(now);
+            target = reservationRepo.save(target);
+            action = "WAITLIST_BOARDED";
+        } else {
+            target = new Reservation();
+            target.setTrip(trip);
+            target.setUser(student);
+            target.setTicketCode(reservationService.generateUniqueTicketCode());
+            target.setStatus(ReservationStatus.BOARDED);
+            target.setEntryType(EntryType.WALK_IN);
+            target.setBookingType("WALK_IN");
+            target.setPaidAmount(paidAmount);
+            target.setBoardingLocation(boardingLoc);
+            target.setAlightingLocation(alightingLoc);
+            target.setBoardingStopOrder(boardingOrder);
+            target.setAlightingStopOrder(alightingOrder);
+            target.setBoardedAt(now);
+            target = reservationRepo.save(target);
+            action = "WALK_IN";
+        }
+
+        // Auto-cancel overlapping WAITLISTED tickets on other trips so student won't be auto-promoted & hit by Strike
+        for (Reservation w : overlappingWaitlists) {
+            w.setStatus(ReservationStatus.CANCELLED);
+            w.setCancelledAt(now);
+            reservationRepo.save(w);
+        }
 
         return new BoardingScanResponse(
-                walkIn.getId(),
-                "WALK_IN",
-                walkIn.getTicketCode(),
+                target.getId(),
+                action,
+                target.getTicketCode(),
                 student.getStudentId(),
                 student.getFullName(),
-                walkIn.getStatus().name()
+                target.getStatus().name(),
+                paymentMode,
+                0,
+                paymentMessage
         );
+    }
+
+    @Transactional
+    public DepartStopResponse cutoffStop(User coordinator, UUID tripId, Integer stopOrderReq) {
+        Instant now = Instant.now();
+        Trip trip = tripRepo.findByIdForUpdate(tripId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
+        if (trip.getStatus() != TripStatus.OPEN) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến đã xuất bến hoặc bị hủy");
+        }
+
+        List<RouteStop> stops = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                : List.of();
+        int totalStops = stops.isEmpty() ? 2 : stops.getLast().getStopOrder();
+        int lastBoardingStop = Math.max(1, totalStops - 1);
+        int targetStop = stopOrderReq != null ? stopOrderReq : trip.getCurrentBoardingStopOrder();
+        if (targetStop < 1 || targetStop > lastBoardingStop) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Thứ tự trạm không hợp lệ (1.." + lastBoardingStop + ")");
+        }
+
+        int[] counts = applyStopCutoff(trip, targetStop, now);
+
+        AuditLog log = new AuditLog();
+        log.setActor(coordinator);
+        log.setEntityType("trip");
+        log.setEntityId(tripId);
+        log.setAction("CUTOFF_STOP");
+        log.setReason("Chốt vắng mặt trạm " + targetStop + "/" + totalStops);
+        log.setNewData(Map.of(
+                "stopOrder", targetStop,
+                "tripStatus", trip.getStatus().name(),
+                "noShowCount", counts[0],
+                "expiredCount", counts[1]
+        ));
+        auditLogRepo.save(log);
+
+        return new DepartStopResponse(
+                trip.getStatus().name(),
+                targetStop,
+                targetStop,
+                totalStops,
+                counts[0],
+                counts[1]
+        );
+    }
+
+    @Transactional
+    public DepartStopResponse departStop(User coordinator, UUID tripId, Integer stopOrderReq) {
+        Instant now = Instant.now();
+        Trip trip = tripRepo.findByIdForUpdate(tripId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến xe"));
+        if (trip.getStatus() != TripStatus.OPEN) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chuyến đã xuất bến hoặc bị hủy");
+        }
+
+        List<RouteStop> stops = trip.getRoute() != null
+                ? routeStopRepo.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId())
+                : List.of();
+        int totalStops = stops.isEmpty() ? 2 : stops.getLast().getStopOrder();
+        int lastBoardingStop = Math.max(1, totalStops - 1);
+        int departedStop = stopOrderReq != null ? stopOrderReq : trip.getCurrentBoardingStopOrder();
+        if (departedStop < 1 || departedStop > lastBoardingStop) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Thứ tự trạm không hợp lệ (1.." + lastBoardingStop + ")");
+        }
+
+        int[] counts = applyStopCutoff(trip, departedStop, now);
+        int noShowCount = counts[0];
+        int expiredCount = counts[1];
+        boolean isFinalBoardingStop = departedStop >= lastBoardingStop;
+
+        int nextStop = Math.min(totalStops, departedStop + 1);
+        trip.setCurrentBoardingStopOrder(nextStop);
+        if (isFinalBoardingStop) {
+            trip.setStatus(TripStatus.DEPARTED);
+        }
+        tripRepo.save(trip);
+
+        AuditLog log = new AuditLog();
+        log.setActor(coordinator);
+        log.setEntityType("trip");
+        log.setEntityId(tripId);
+        log.setAction(isFinalBoardingStop ? "DEPART" : "DEPART_STOP");
+        log.setReason("Chốt rời trạm " + departedStop + "/" + totalStops);
+        log.setNewData(Map.of(
+                "departedStopOrder", departedStop,
+                "nextStopOrder", nextStop,
+                "tripStatus", trip.getStatus().name(),
+                "noShowCount", noShowCount,
+                "expiredCount", expiredCount
+        ));
+        auditLogRepo.save(log);
+
+        return new DepartStopResponse(
+                trip.getStatus().name(),
+                departedStop,
+                nextStop,
+                totalStops,
+                noShowCount,
+                expiredCount
+        );
+    }
+
+    private int[] applyStopCutoff(Trip trip, int stopOrder, Instant now) {
+        List<Reservation> all = reservationRepo.findAllByTripIdWithUser(trip.getId());
+        int noShowCount = 0;
+        int expiredCount = 0;
+        for (Reservation r : all) {
+            if (r.getBoardingStopOrder() <= stopOrder) {
+                if (r.getStatus() == ReservationStatus.CONFIRMED) {
+                    r.setStatus(ReservationStatus.NO_SHOW);
+                    r.setNoShowAt(now);
+                    reservationRepo.save(r);
+                    if (r.getUser() != null) {
+                        User student = userRepo.findByIdForUpdate(r.getUser().getId()).orElse(r.getUser());
+                        applyStrike(student, trip, now);
+                    }
+                    noShowCount++;
+                } else if (r.getStatus() == ReservationStatus.WAITLISTED
+                        || r.getStatus() == ReservationStatus.PENDING_PAYMENT) {
+                    r.setStatus(ReservationStatus.EXPIRED);
+                    reservationRepo.save(r);
+                    expiredCount++;
+                }
+            }
+        }
+        return new int[]{noShowCount, expiredCount};
     }
 
     @Transactional
@@ -400,8 +831,10 @@ public class BoardingService {
                 r.setStatus(ReservationStatus.NO_SHOW);
                 r.setNoShowAt(now);
                 reservationRepo.save(r);
-                User student = userRepo.findByIdForUpdate(r.getUser().getId()).orElse(r.getUser());
-                applyStrike(student, trip, now);
+                if (r.getUser() != null) {
+                    User student = userRepo.findByIdForUpdate(r.getUser().getId()).orElse(r.getUser());
+                    applyStrike(student, trip, now);
+                }
                 noShowCount++;
             } else if (r.getStatus() == ReservationStatus.WAITLISTED
                     || r.getStatus() == ReservationStatus.PENDING_PAYMENT) {
@@ -451,15 +884,44 @@ public class BoardingService {
         userRepo.save(student);
     }
 
-    private RosterConfirmedItem toConfirmedItem(Reservation r) {
+    private int resolveStopOffset(List<RouteStop> stops, int stopOrder, int defaultMins) {
+        for (RouteStop rs : stops) {
+            if (rs.getStopOrder() == stopOrder) {
+                return rs.getEstimatedOffsetMins();
+            }
+        }
+        return defaultMins;
+    }
+
+    private String resolveStudentId(Reservation r) {
+        return r.getUser() != null ? r.getUser().getStudentId() : r.getGuestStudentId();
+    }
+
+    private String resolveFullName(Reservation r) {
+        return r.getUser() != null
+                ? r.getUser().getFullName()
+                : "Khách vãng lai (" + r.getGuestStudentId() + ")";
+    }
+
+    private RosterConfirmedItem toConfirmedItem(Reservation r, Map<Integer, String> stopNamesByOrder) {
+        String bName = r.getBoardingLocation() != null
+                ? r.getBoardingLocation().getName()
+                : stopNamesByOrder.get(r.getBoardingStopOrder());
+        String aName = r.getAlightingLocation() != null
+                ? r.getAlightingLocation().getName()
+                : stopNamesByOrder.get(r.getAlightingStopOrder());
         return new RosterConfirmedItem(
                 r.getId(),
-                r.getUser().getStudentId(),
-                r.getUser().getFullName(),
+                resolveStudentId(r),
+                resolveFullName(r),
                 r.getTicketCode(),
                 r.getStatus().name(),
                 r.getEntryType().name(),
-                r.getBoardedAt()
+                r.getBoardedAt(),
+                r.getBoardingStopOrder(),
+                r.getAlightingStopOrder(),
+                bName,
+                aName
         );
     }
 }

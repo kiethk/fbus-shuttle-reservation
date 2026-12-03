@@ -24,6 +24,10 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
 
     long countByTripIdAndStatusIn(UUID tripId, Collection<ReservationStatus> statuses);
 
+    List<Reservation> findByTripIdAndStatusIn(UUID tripId, Collection<ReservationStatus> statuses);
+
+    List<Reservation> findByTripIdInAndStatusIn(Collection<UUID> tripIds, Collection<ReservationStatus> statuses);
+
     long countByTripIdAndUserIdAndStatus(UUID tripId, UUID userId, ReservationStatus status);
 
     boolean existsByTripIdAndUserIdAndStatusIn(UUID tripId, UUID userId, Collection<ReservationStatus> statuses);
@@ -93,7 +97,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
 
     @Query("""
         SELECT r FROM Reservation r
-        JOIN FETCH r.user u
+        LEFT JOIN FETCH r.user u
         WHERE r.trip.id = :tripId
         ORDER BY r.createdAt ASC
         """)
@@ -115,7 +119,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
     @Query("""
         SELECT r FROM Reservation r
         JOIN FETCH r.trip t
-        JOIN FETCH r.user u
+        LEFT JOIN FETCH r.user u
         WHERE UPPER(r.ticketCode) = UPPER(:ticketCode)
         """)
     Optional<Reservation> findByTicketCodeWithTripAndUser(@Param("ticketCode") String ticketCode);
@@ -123,9 +127,12 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
     @Query("""
         SELECT r FROM Reservation r
         JOIN FETCH r.trip t
-        JOIN FETCH r.user u
+        LEFT JOIN FETCH r.user u
         WHERE r.trip.id = :tripId
-          AND UPPER(u.studentId) = UPPER(:studentId)
+          AND (
+              (u IS NOT NULL AND UPPER(u.studentId) = UPPER(:studentId))
+              OR (r.guestStudentId IS NOT NULL AND UPPER(r.guestStudentId) = UPPER(:studentId))
+          )
           AND r.status IN :statuses
         ORDER BY r.createdAt DESC
         """)

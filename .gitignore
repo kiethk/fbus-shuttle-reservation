@@ -38,6 +38,5 @@ docs/superpowers/
 graphify-out/
 graft/
 docs/diagrams/*.html
-docs/ba/local-redesign-proposal.md
 
 set-tunnel.ps1
