@@ -52,15 +52,7 @@ export function TripCard({
 
   return (
     <article
-      onClick={(e) => {
-        if (!onPreviewOnMap) return;
-        const target = e.target as HTMLElement;
-        if (target.closest("button, a")) return;
-        onPreviewOnMap();
-      }}
       className={`fbus-card rounded-2xl p-4 sm:p-5 transition hover:border-slate-300 ${
-        onPreviewOnMap ? "cursor-pointer" : ""
-      } ${
         isPreviewed
           ? "border-[#2563EB] ring-2 ring-[#2563EB]/15 bg-blue-50/20"
           : isPendingPayment
@@ -183,23 +175,19 @@ export function TripCard({
               />
             </div>
             <span className="text-[11px] text-slate-400">
-              {isPreviewed
-                ? "Đang xem trên bản đồ"
-                : onPreviewOnMap
-                  ? "Bấm thẻ để xem tuyến"
-                  : `${occupancyPct}% lấp đầy`}
+              {occupancyPct}% lấp đầy
             </span>
           </div>
         </div>
 
-        {/* Single-line crisp CTA */}
-        <div className="shrink-0">
+        {/* Single-line crisp CTA + outline Xem tuyến button */}
+        <div className="flex shrink-0 flex-col gap-1.5 sm:min-w-[148px]">
           {isPendingPayment ? (
             <button
               type="button"
               disabled={isPaying || countdown.isExpired}
               onClick={() => onPayPending(trip)}
-              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isPaying ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -217,7 +205,7 @@ export function TripCard({
           ) : isBooked ? (
             <Link
               href="/my-tickets"
-              className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0F172A] px-4 text-xs font-extrabold text-white transition hover:bg-slate-800 sm:w-auto"
+              className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0F172A] px-4 text-xs font-extrabold text-white transition hover:bg-slate-800"
             >
               <QrCode className="h-3.5 w-3.5 text-[#EA580C]" aria-hidden="true" />
               <span>Xem mã QR</span>
@@ -227,7 +215,7 @@ export function TripCard({
               type="button"
               disabled={disabled}
               onClick={() => onBook(trip)}
-              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 text-xs font-extrabold text-[#0F172A] transition hover:border-[#0F172A] hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
+              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 text-xs font-extrabold text-[#0F172A] transition hover:border-[#0F172A] hover:bg-slate-50 disabled:opacity-50"
             >
               <TicketPlus className="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
               <span>Vào hàng chờ</span>
@@ -237,10 +225,24 @@ export function TripCard({
               type="button"
               disabled={disabled}
               onClick={() => onBook(trip)}
-              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:opacity-50 sm:w-auto"
+              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EA580C] px-4 text-xs font-extrabold text-white transition hover:bg-[#DC5F14] disabled:opacity-50"
             >
               <span>Đặt chỗ ngay</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+
+          {onPreviewOnMap && (
+            <button
+              type="button"
+              onClick={onPreviewOnMap}
+              className={`inline-flex h-9 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition ${
+                isPreviewed
+                  ? "border-[#2563EB] bg-blue-50 text-[#2563EB]"
+                  : "border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50"
+              }`}
+            >
+              {isPreviewed ? "Đang xem tuyến" : "Xem tuyến"}
             </button>
           )}
         </div>
