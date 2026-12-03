@@ -408,8 +408,8 @@ export function BookTripModal({
                   aria-hidden="true"
                 />
                 <p>
-                  Hủy vé sau mốc <strong>T-30 phút</strong> trước giờ chạy sẽ tính{" "}
-                  <strong>+1 Strike</strong> (và không hoàn tiền vé lượt).
+                  Hủy vé muộn (trong vòng <strong>30 phút</strong> trước giờ xe chạy) sẽ bị ghi nhận{" "}
+                  <strong>1 lần vi phạm</strong> và không hoàn tiền vé lượt.
                 </p>
               </div>
             </div>
