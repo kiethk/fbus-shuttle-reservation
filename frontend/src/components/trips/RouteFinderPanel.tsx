@@ -32,6 +32,8 @@ interface RouteFinderPanelProps {
   locations: LocationItem[];
   date: string;
   originId: string;
+  externalDestId?: string;
+  mapStopTrigger?: number;
   userPin: { lat: number; lng: number } | null;
   destPin: { lat: number; lng: number } | null;
   pinTarget: PinTarget;
@@ -55,6 +57,8 @@ export function RouteFinderPanel({
   locations,
   date,
   originId,
+  externalDestId,
+  mapStopTrigger = 0,
   userPin,
   destPin,
   pinTarget,
@@ -154,6 +158,18 @@ export function RouteFinderPanel({
       onSelectOptionRef.current(null);
     }
   }, [userPin, originId]);
+
+  // Immediately calculate route when user clicks a stop dot directly on the map
+  useEffect(() => {
+    if (mapStopTrigger <= 0 || !originId) return;
+    const nextDestId = externalDestId || effectiveToId;
+    if (externalDestId) {
+      setToLocationId(externalDestId);
+    }
+    if (!nextDestId || originId === nextDestId) return;
+    void runSuggest(date, departureTime, originId, nextDestId, userPin, null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapStopTrigger]);
 
   async function handleUnifiedSubmit(e: React.FormEvent) {
     e.preventDefault();

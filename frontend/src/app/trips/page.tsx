@@ -43,6 +43,8 @@ export default function TripsPage() {
 
   const [date, setDate] = useState(todayIsoVN);
   const [originId, setOriginId] = useState("");
+  const [externalDestId, setExternalDestId] = useState("");
+  const [mapStopTrigger, setMapStopTrigger] = useState(0);
   const [directionFilter, setDirectionFilter] = useState<DirectionFilter>("ALL");
   const [minTimeFilter, setMinTimeFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -400,6 +402,8 @@ export default function TripsPage() {
               locations={locations}
               date={date}
               originId={originId}
+              externalDestId={externalDestId}
+              mapStopTrigger={mapStopTrigger}
               userPin={userPin}
               destPin={destPin}
               pinTarget={pinTarget}
@@ -626,8 +630,15 @@ export default function TripsPage() {
                   setDestPin({ lat, lng });
                 }}
                 onSelectStopFromMap={(locId) => {
+                  const previewLastStop = previewTrip?.stops?.[previewTrip.stops.length - 1];
+                  if (previewLastStop && previewLastStop.locationId !== locId) {
+                    setExternalDestId(previewLastStop.locationId);
+                  } else {
+                    setExternalDestId("");
+                  }
                   setPreviewTripId(null);
                   setOriginId(locId);
+                  setMapStopTrigger((c) => c + 1);
                 }}
                 heightClass="h-[540px]"
               />
