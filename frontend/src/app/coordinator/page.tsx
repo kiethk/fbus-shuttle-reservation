@@ -598,20 +598,28 @@ export default function CoordinatorPage() {
     );
   }
 
+  const switchView = useCallback((nextView: CoordinatorView) => {
+    setViewMode(nextView);
+    if (typeof window !== "undefined") {
+      const nextUrl = nextView === "manage" ? "/coordinator" : `/coordinator?view=${nextView}`;
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, []);
+
   const navItems: OpsNavItem[] = [
     {
       key: "trips",
       label: "Quản lý chuyến",
       icon: ClipboardList,
       active: viewMode === "manage",
-      onClick: () => setViewMode("manage"),
+      onClick: () => switchView("manage"),
     },
     {
       key: "live-map",
       label: "Bản đồ Live Fleet",
       icon: MapPin,
       active: viewMode === "live-map",
-      onClick: () => setViewMode("live-map"),
+      onClick: () => switchView("live-map"),
     },
     {
       key: "boarding",
@@ -619,7 +627,7 @@ export default function CoordinatorPage() {
       icon: QrCode,
       active: viewMode === "boarding",
       badge: kpis.boardingCount > 0 ? kpis.boardingCount : undefined,
-      onClick: () => setViewMode("boarding"),
+      onClick: () => switchView("boarding"),
     },
     {
       key: "history",
@@ -627,7 +635,7 @@ export default function CoordinatorPage() {
       icon: History,
       active: viewMode === "history",
       onClick: () => {
-        setViewMode("history");
+        switchView("history");
         setHistoryFilter("ALL");
       },
     },
