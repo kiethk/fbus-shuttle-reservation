@@ -40,7 +40,7 @@ export function WalkInPaymentModal({
   onPaidCash,
   onPaidQr,
 }: WalkInPaymentModalProps) {
-  const [busyMethod, setBusyMethod] = useState<"CASH" | "QR" | null>(null);
+  const [busyMethod, setBusyMethod] = useState<"CASH" | "QR" | "MOCK" | null>(null);
   const [qrSession, setQrSession] = useState<QrSession | null>(null);
   const [error, setError] = useState("");
   const [paidDone, setPaidDone] = useState(false);
@@ -57,12 +57,15 @@ export function WalkInPaymentModal({
     const timer = window.setInterval(async () => {
       try {
         const res = await apiFetch<{ status: string }>(
-          `/api/passes/payment-status/${qrSession.orderCode}`,
+          `/api/passes/status/${qrSession.orderCode}`,
         );
         if (res.status === "PAID") {
           setPaidDone(true);
           window.clearInterval(timer);
           onPaidQr(qrSession.ticketCode);
+        } else if (res.status === "CANCELLED") {
+          window.clearInterval(timer);
+          setError("Giao dịch chuyển khoản đã bị hủy hoặc hết hạn.");
         }
       } catch {
         // Keep polling transiently
@@ -70,6 +73,26 @@ export function WalkInPaymentModal({
     }, 3000);
     return () => window.clearInterval(timer);
   }, [qrSession, paidDone, onPaidQr]);
+
+  async function handleMockPay() {
+    if (!qrSession) return;
+    setBusyMethod("MOCK");
+    setError("");
+    try {
+      const res = await apiFetch<{ status: string }>(
+        `/api/passes/mock-pay/${qrSession.orderCode}`,
+        { method: "POST" },
+      );
+      if (res.status === "PAID") {
+        setPaidDone(true);
+        onPaidQr(qrSession.ticketCode);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể mô phỏng thanh toán.");
+    } finally {
+      setBusyMethod(null);
+    }
+  }
 
   if (!prompt) return null;
 
@@ -186,20 +209,24 @@ export function WalkInPaymentModal({
                 )}
               </div>
             </div>
-            <div className="flex w-full gap-2 pt-2">
+            <div className="flex w-full flex-col gap-2 pt-2">
+              {qrSession.mockMode && !paidDone && (
+                <button
+                  type="button"
+                  disabled={busyMethod === "MOCK"}
+                  onClick={handleMockPay}
+                  className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-amber-300 bg-amber-50 text-xs font-bold text-amber-800 transition hover:bg-amber-100 disabled:opacity-60"
+                >
+                  {busyMethod === "MOCK" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>Mô phỏng đã thanh toán (Mock)</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50"
+                className="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50"
               >
                 Đóng
-              </button>
-              <button
-                type="button"
-                onClick={() => onPaidQr(qrSession.ticketCode)}
-                className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center rounded-xl bg-emerald-600 text-xs font-extrabold text-white hover:bg-emerald-700"
-              >
-                Đã nhận CK &amp; Lên xe
               </button>
             </div>
           </div>
