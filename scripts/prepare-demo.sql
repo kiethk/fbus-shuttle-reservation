@@ -117,6 +117,21 @@ BEGIN
     FROM users
     WHERE email LIKE 'demo.sv%@fpt.edu.vn';
 
+    -- 2b. Ensure dedicated Demo Coordinator (demo.coordinator@fpt.edu.vn) owns both demo buses (Xe 17 & Xe 01) + spare (Xe 19, Xe 20)
+    INSERT INTO users (email, full_name, password_hash, role, email_verified, is_active)
+    VALUES ('demo.coordinator@fpt.edu.vn', 'ĐPV Demo (FB-04 & FB-01)', v_pwd_hash, 'COORDINATOR', true, true)
+    ON CONFLICT (email) DO UPDATE
+        SET role = 'COORDINATOR',
+            email_verified = true,
+            is_active = true;
+
+    INSERT INTO coordinator_vehicles (coordinator_id, vehicle_id)
+    SELECT u.id, v.id
+    FROM users u
+    JOIN vehicles v ON v.vehicle_code IN ('17', '01', '19', '20')
+    WHERE lower(u.email) = 'demo.coordinator@fpt.edu.vn' AND u.role = 'COORDINATOR'
+    ON CONFLICT DO NOTHING;
+
     -- 3. Populate realistic BOARDED + NO_SHOW rosters on all today's DEPARTED FB-04 trips
     --    (so kiethommi@gmail.com sees rich historical occupancy & reconciliation tables)
     FOR v_trip_rec IN
@@ -226,6 +241,22 @@ BEGIN
     DELETE FROM reservations WHERE trip_id IN (v_fb04_trip_id, v_fb01_trip_id);
     DELETE FROM notifications WHERE trip_id IN (v_fb04_trip_id, v_fb01_trip_id);
     DELETE FROM trips WHERE id IN (v_fb04_trip_id, v_fb01_trip_id);
+
+    -- Cancel any other OPEN trips on Xe 17 or Xe 01 in [now - 30m, now + 30m] so demo buses are strictly dedicated
+    UPDATE reservations r
+    SET status = 'CANCELLED', cancelled_at = v_now
+    FROM trips t
+    WHERE r.trip_id = t.id
+      AND t.vehicle_code IN ('17', '01')
+      AND t.status = 'OPEN'
+      AND t.departure_time BETWEEN (v_now - interval '30 minutes') AND (v_now + interval '30 minutes')
+      AND r.status IN ('CONFIRMED', 'WAITLISTED', 'PENDING_PAYMENT', 'BOARDED');
+
+    UPDATE trips
+    SET status = 'CANCELLED', updated_at = v_now
+    WHERE vehicle_code IN ('17', '01')
+      AND status = 'OPEN'
+      AND departure_time BETWEEN (v_now - interval '30 minutes') AND (v_now + interval '30 minutes');
 
     -- 6. Insert live upcoming FB-04-IN demo trip (NOW + 5 mins, 16 seats: 4 BOARDED + 6 CONFIRMED + 2 WAITLISTED)
     IF v_fb04_route IS NOT NULL AND v_fb04_orig IS NOT NULL AND v_fb04_dest IS NOT NULL THEN
