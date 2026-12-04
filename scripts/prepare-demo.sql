@@ -32,6 +32,7 @@ DECLARE
     v_upcoming_cnt INT;
     v_code_prefix  TEXT;
     v_demo_trip_ids UUID[] := ARRAY[]::UUID[];
+    v_custom_user_ids UUID[] := ARRAY[]::UUID[];
     i              INT;
 BEGIN
     -- 1. Close all past OPEN trips (< now() - 15 minutes) cleanly
@@ -131,6 +132,30 @@ BEGIN
     JOIN vehicles v ON v.vehicle_code IN ('17', '01', '19', '20')
     WHERE lower(u.email) = 'demo.coordinator@fpt.edu.vn' AND u.role = 'COORDINATOR'
     ON CONFLICT DO NOTHING;
+
+    -- 2c. Remove all manually registered / custom users (not seeded by migrations or demo.sv01..16)
+    SELECT COALESCE(ARRAY_AGG(id), ARRAY[]::UUID[])
+    INTO v_custom_user_ids
+    FROM users
+    WHERE lower(email) <> 'admin@fpt.edu.vn'
+      AND lower(email) <> 'demo.backup@fpt.edu.vn'
+      AND lower(email) NOT LIKE 'demo.student%@fpt.edu.vn'
+      AND lower(email) NOT LIKE 'demo.coordinator%@fpt.edu.vn'
+      AND lower(email) NOT LIKE 'demo.sv%@fpt.edu.vn';
+
+    IF COALESCE(array_length(v_custom_user_ids, 1), 0) > 0 THEN
+        UPDATE payment_transactions
+        SET reservation_id = NULL
+        WHERE reservation_id IN (SELECT id FROM reservations WHERE user_id = ANY(v_custom_user_ids));
+        DELETE FROM payment_transactions WHERE user_id = ANY(v_custom_user_ids);
+        DELETE FROM reservations WHERE user_id = ANY(v_custom_user_ids);
+        DELETE FROM monthly_passes WHERE user_id = ANY(v_custom_user_ids);
+        DELETE FROM notifications WHERE user_id = ANY(v_custom_user_ids);
+        UPDATE strike_appeals SET reviewed_by = NULL WHERE reviewed_by = ANY(v_custom_user_ids);
+        DELETE FROM strike_appeals WHERE user_id = ANY(v_custom_user_ids);
+        DELETE FROM audit_logs WHERE actor_id = ANY(v_custom_user_ids);
+        DELETE FROM users WHERE id = ANY(v_custom_user_ids);
+    END IF;
 
     -- 3. Populate realistic BOARDED + NO_SHOW rosters on all today's DEPARTED FB-04 trips
     --    (so kiethommi@gmail.com sees rich historical occupancy & reconciliation tables)
