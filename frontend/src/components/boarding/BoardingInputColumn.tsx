@@ -2,14 +2,12 @@
 
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { QrScannerBox } from "@/components/boarding/QrScannerBox";
-import type { MobileTab, RosterStopItem, ScanResultBanner } from "@/types/coordinator";
+import type { RosterStopItem, ScanResultBanner } from "@/types/coordinator";
 
 interface BoardingInputColumnProps {
   canScan: boolean;
   submitting: boolean;
   availableSeats: number;
-  confirmedCountTotal: number;
-  waitlistCountTotal: number;
   scanBanner: ScanResultBanner | null;
   manualIdentifier: string;
   onManualIdentifierChange: (val: string) => void;
@@ -18,8 +16,6 @@ interface BoardingInputColumnProps {
   walkInAlightingStop: number;
   onWalkInBoardingStopChange: (stopOrder: number) => void;
   onWalkInAlightingStopChange: (stopOrder: number) => void;
-  mobileTab: MobileTab;
-  onMobileTabChange: (tab: MobileTab) => void;
   onScanIdentifier: (identifier: string) => void;
 }
 
@@ -27,8 +23,6 @@ export function BoardingInputColumn({
   canScan,
   submitting,
   availableSeats,
-  confirmedCountTotal,
-  waitlistCountTotal,
   scanBanner,
   manualIdentifier,
   onManualIdentifierChange,
@@ -37,8 +31,6 @@ export function BoardingInputColumn({
   walkInAlightingStop,
   onWalkInBoardingStopChange,
   onWalkInAlightingStopChange,
-  mobileTab,
-  onMobileTabChange,
   onScanIdentifier,
 }: BoardingInputColumnProps) {
   return (
@@ -142,28 +134,6 @@ export function BoardingInputColumn({
           </button>
         </div>
       </form>
-
-      {/* Mobile Tabs Switcher */}
-      <div className="fbus-card grid grid-cols-2 gap-1 rounded-2xl p-1 lg:hidden">
-        <button
-          type="button"
-          onClick={() => onMobileTabChange("CONFIRMED")}
-          className={`rounded-xl py-2 text-xs font-bold transition ${
-            mobileTab === "CONFIRMED" ? "bg-slate-900 text-white shadow-xs" : "text-slate-600"
-          }`}
-        >
-          Có chỗ ({confirmedCountTotal})
-        </button>
-        <button
-          type="button"
-          onClick={() => onMobileTabChange("WAITLIST")}
-          className={`rounded-xl py-2 text-xs font-bold transition ${
-            mobileTab === "WAITLIST" ? "bg-slate-900 text-white shadow-xs" : "text-slate-600"
-          }`}
-        >
-          Hàng chờ ({waitlistCountTotal})
-        </button>
-      </div>
     </div>
   );
 }

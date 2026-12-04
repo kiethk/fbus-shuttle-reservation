@@ -11,7 +11,6 @@ import { ConfirmedRosterPanel } from "@/components/boarding/ConfirmedRosterPanel
 import { DepartConfirmModal } from "@/components/boarding/DepartConfirmModal";
 import { MobileDepartBar } from "@/components/boarding/MobileDepartBar";
 import { ReconciliationBar } from "@/components/boarding/ReconciliationBar";
-import { WaitlistPanel } from "@/components/boarding/WaitlistPanel";
 import {
   WalkInPaymentModal,
   type WalkInPaymentPrompt,
@@ -25,7 +24,6 @@ import {
   isBackendOfflineError,
 } from "@/lib/opsMockData";
 import type {
-  MobileTab,
   PassengerFilter,
   RosterPassenger,
   RosterResponse,
@@ -48,7 +46,6 @@ export default function BoardingPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [passengerFilter, setPassengerFilter] = useState<PassengerFilter>("ALL");
   const [stopFilterOrder, setStopFilterOrder] = useState<number | null>(null);
-  const [mobileTab, setMobileTab] = useState<MobileTab>("CONFIRMED");
   const [departModalMode, setDepartModalMode] = useState<"cutoff" | "depart" | null>(null);
   const [cutoffDoneStopOrder, setCutoffDoneStopOrder] = useState<number | null>(null);
   const [selectedStopFilter, setSelectedStopFilter] = useState<number>(1);
@@ -667,15 +664,6 @@ export default function BoardingPage() {
     });
   }, [stopConfirmed, searchQuery, passengerFilter]);
 
-  const filteredWaitlist = useMemo(() => {
-    if (!roster) return [];
-    return roster.waitlist.filter(
-      (w) =>
-        (w.boardingStopOrder ?? 1) <= selectedStopFilter &&
-        (w.alightingStopOrder ?? 99) > selectedStopFilter,
-    );
-  }, [roster, selectedStopFilter]);
-
   if (!user || loading || !roster) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6 text-sm text-slate-500">
@@ -901,8 +889,6 @@ export default function BoardingPage() {
               canScan={!isDeparted && isBoardingOpen}
               submitting={submitting}
               availableSeats={stopAvailableSeats}
-              confirmedCountTotal={stopConfirmed.length}
-              waitlistCountTotal={filteredWaitlist.length}
               scanBanner={scanBanner}
               manualIdentifier={manualIdentifier}
               onManualIdentifierChange={setManualIdentifier}
@@ -911,37 +897,19 @@ export default function BoardingPage() {
               walkInAlightingStop={walkInAlightingStop}
               onWalkInBoardingStopChange={setWalkInBoardingStop}
               onWalkInAlightingStopChange={setWalkInAlightingStop}
-              mobileTab={mobileTab}
-              onMobileTabChange={setMobileTab}
               onScanIdentifier={handleScanIdentifier}
             />
           )}
 
           <div className={`space-y-4 ${isDeparted ? "lg:col-span-12" : "lg:col-span-7"}`}>
             <ConfirmedRosterPanel
-              mobileTab={mobileTab}
               totalConfirmed={stopConfirmed.length}
               filteredConfirmed={filteredConfirmed}
-              waitlist={filteredWaitlist}
-              availableSeats={stopAvailableSeats}
-              isBoardingOpen={isBoardingOpen}
               isDeparted={isDeparted}
-              submitting={submitting}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               passengerFilter={passengerFilter}
               onFilterChange={setPassengerFilter}
-              onScanIdentifier={handleScanIdentifier}
-            />
-
-            <WaitlistPanel
-              mobileTab={mobileTab}
-              waitlist={filteredWaitlist}
-              availableSeats={stopAvailableSeats}
-              isBoardingOpen={isBoardingOpen}
-              isDeparted={isDeparted}
-              submitting={submitting}
-              onScanIdentifier={handleScanIdentifier}
             />
           </div>
         </div>
