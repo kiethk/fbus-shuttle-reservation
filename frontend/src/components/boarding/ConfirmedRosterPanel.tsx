@@ -2,45 +2,29 @@
 
 import { Search, Users } from "lucide-react";
 import { formatTimeVN } from "@/lib/format";
-import type { MobileTab, PassengerFilter, RosterPassenger, WaitlistPassenger } from "@/types/coordinator";
+import type { PassengerFilter, RosterPassenger } from "@/types/coordinator";
 
 interface ConfirmedRosterPanelProps {
-  mobileTab: MobileTab;
   totalConfirmed: number;
   filteredConfirmed: RosterPassenger[];
-  waitlist: WaitlistPassenger[];
-  availableSeats: number;
-  isBoardingOpen: boolean;
   isDeparted: boolean;
-  submitting: boolean;
   searchQuery: string;
   onSearchChange: (val: string) => void;
   passengerFilter: PassengerFilter;
   onFilterChange: (val: PassengerFilter) => void;
-  onScanIdentifier: (identifier: string) => void;
 }
 
 export function ConfirmedRosterPanel({
-  mobileTab,
   totalConfirmed,
   filteredConfirmed,
-  waitlist,
-  availableSeats,
-  isBoardingOpen,
   isDeparted,
-  submitting,
   searchQuery,
   onSearchChange,
   passengerFilter,
   onFilterChange,
-  onScanIdentifier,
 }: ConfirmedRosterPanelProps) {
   return (
-    <section
-      className={`fbus-card rounded-2xl p-4 sm:p-5 ${
-        mobileTab === "CONFIRMED" ? "block" : "hidden lg:block"
-      }`}
-    >
+    <section className="fbus-card rounded-2xl p-4 sm:p-5">
       <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <Users className="h-4 w-4 text-[#EA580C]" aria-hidden="true" />
@@ -142,28 +126,6 @@ export function ConfirmedRosterPanel({
           ))
         )}
       </div>
-
-      {/* Mobile Waitlist #1 Teaser */}
-      {!isDeparted && waitlist.length > 0 && availableSeats > 0 && (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-orange-200/70 bg-orange-50/70 p-3 lg:hidden">
-          <div className="min-w-0 text-xs">
-            <p className="font-bold text-[#EA580C]">
-              Hàng chờ #1: {waitlist[0].fullName} ({waitlist[0].studentId})
-            </p>
-            <p className="text-[11px] text-slate-600">
-              Còn {availableSeats} ghế trống · Sẵn sàng vớt FIFO
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={submitting || !isBoardingOpen}
-            onClick={() => onScanIdentifier(waitlist[0].ticketCode)}
-            className="min-h-[44px] shrink-0 rounded-xl bg-[#EA580C] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50"
-          >
-            Vớt ngay
-          </button>
-        </div>
-      )}
     </section>
   );
 }
