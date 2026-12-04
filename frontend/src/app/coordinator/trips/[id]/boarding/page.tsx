@@ -883,7 +883,7 @@ export default function BoardingPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {!isDeparted && (
             <BoardingInputColumn
               canScan={!isDeparted && isBoardingOpen}
@@ -901,7 +901,7 @@ export default function BoardingPage() {
             />
           )}
 
-          <div className={`space-y-4 ${isDeparted ? "lg:col-span-12" : "lg:col-span-7"}`}>
+          <div className={`flex flex-col ${isDeparted ? "lg:col-span-12" : "lg:col-span-7"}`}>
             <ConfirmedRosterPanel
               totalConfirmed={stopConfirmed.length}
               filteredConfirmed={filteredConfirmed}

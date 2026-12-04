@@ -24,7 +24,7 @@ export function ConfirmedRosterPanel({
   onFilterChange,
 }: ConfirmedRosterPanelProps) {
   return (
-    <section className="fbus-card rounded-2xl p-4 sm:p-5">
+    <section className="fbus-card flex flex-1 flex-col rounded-2xl p-4 sm:p-5">
       <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <Users className="h-4 w-4 text-[#EA580C]" aria-hidden="true" />
@@ -71,9 +71,9 @@ export function ConfirmedRosterPanel({
         ))}
       </div>
 
-      <div className="mt-3 space-y-2.5">
+      <div className="mt-3 flex flex-1 flex-col space-y-2.5">
         {filteredConfirmed.length === 0 ? (
-          <p className="py-8 text-center text-xs text-slate-500">
+          <p className="flex flex-1 items-center justify-center py-8 text-center text-xs text-slate-500">
             Không có hành khách nào khớp bộ lọc.
           </p>
         ) : (
